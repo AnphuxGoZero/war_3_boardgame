@@ -348,6 +348,24 @@ html, body {
   cursor: pointer;
 }
 .btn-salvar-partida:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+.btn-som-partida:not([hidden]) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--painel-borda);
+  border-radius: var(--raio);
+  background: var(--fundo);
+  color: var(--texto);
+  cursor: pointer;
+}
+.btn-som-partida:hover { border-color: var(--destaque); }
+.btn-som-partida:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+.btn-som-partida svg { width: 20px; height: 20px; }
+.btn-som-partida[aria-pressed="true"] .som-partida-mudo,
+.btn-som-partida[aria-pressed="false"] .som-partida-ondas { display: none; }
 .resultado-salvar-partida {
   flex-basis: 100%;
   margin: 0;
@@ -547,6 +565,8 @@ html, body {
 .cabecalho-carta-experiencia h2 { margin: 0; color: #fff0cd; font-size: clamp(1.12rem, 5vw, 1.37rem); }
 .cabecalho-carta-experiencia p { margin: 4px 0 0; color: #d5d7dc; font-size: .88rem; line-height: 1.4; }
 .cartao-combate h2 { margin: 0; }
+.cabecalho-combate { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cabecalho-combate .btn-som-partida { margin-inline-start: auto; }
 .cartao-forte {
   width: max-content;
   max-width: calc(100% - 24px);
@@ -1184,75 +1204,84 @@ html, body {
   padding: 0 4px 4px;
 }
 .cidade-rodape:not(:has(> :not([hidden]))) { display: none; }
-.cidade-evolucao {
-  min-width: 0;
-  border: 1px solid var(--painel-borda);
-  border-radius: var(--raio);
-  color: var(--texto);
-  --cor-perfil: var(--cor-cidade);
-  position: absolute;
-  z-index: 2;
-  inset: 3px 4px auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 36px;
-  grid-template-areas: "nome nome" "dados dados" "selos seta";
-  align-items: center;
-  justify-items: center;
-  gap: 2px 5px;
-  padding: 5px;
-  border-top-color: color-mix(in srgb, var(--cor-cidade) 58%, var(--painel-borda));
-  background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--cor-cidade) 22%, transparent), transparent 65%), #14181feb;
-}
+/* O brasão ocupa a lateral da arte e usa as mesmas linhas da planta do Fortalecimento. */
 .cidade-evolucao-nome {
-  grid-area: nome;
+  grid-area: vagas / 1;
+  align-self: center;
   margin: 0;
+  color: #fff3d2;
   text-align: center;
-  font-size: .78rem;
+  font-size: clamp(.72rem, 2.8vw, .84rem);
   line-height: 1.15;
 }
-.cidade-evolucao .perfil-unidade { display: contents; }
-.cidade-evolucao .perfil-unidade-dados {
-  grid-area: dados;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(1px, .4vw, 4px);
+.cidade-evolucao-selos {
+  grid-area: custos / 1;
+  align-self: start;
 }
-.cidade-evolucao .perfil-unidade-ficha { flex: none; width: min(60%, clamp(38px, 9vw, 62px)); height: auto; }
-.cidade-evolucao .perfil-unidade-forca {
-  align-items: center;
-  margin: 0;
-}
-.cidade-evolucao .perfil-unidade-forca strong { font-size: 1.4rem; }
-.cidade-evolucao .perfil-selos { grid-area: selos; }
-.cidade-evolucao .perfil-selo { min-width: 26px; min-height: 26px; gap: 1px; padding-inline: 2px; font-size: .7rem; }
-.cidade-evolucao .perfil-selo svg { width: 14px; height: 14px; }
-.cidade-evolucao .perfil-selo[aria-expanded="true"] {
+.cidade-evolucao-selos .perfil-selo { min-width: 23px; min-height: 23px; gap: 1px; padding-inline: 2px; font-size: .7rem; }
+.cidade-evolucao-selos .perfil-selo svg { width: 14px; height: 14px; }
+.cidade-evolucao-selos .perfil-selo[aria-expanded="true"] {
   border-color: currentColor;
   background: color-mix(in srgb, var(--cor-habilidade) 16%, var(--fundo));
 }
-.cidade-evolucao-seta {
-  grid-area: seta;
+.cidade-evolucao-brasao {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: -10px;
+  inset-block-end: 3px;
   display: grid;
   place-items: center;
-  width: 100%;
-  min-height: 29px;
+  width: clamp(44px, 8vw, 53px);
+  height: clamp(44px, 8vw, 53px);
   padding: 0;
-  border: 1px solid #468568;
-  border-radius: 6px;
-  background: #1e3c33;
-  color: #96efb9;
+  border: 1px solid #a0b594;
+  border-radius: 10px;
+  background: #243c34;
+  box-shadow: 0 2px 5px #12251ca8;
+  color: #cce9d4;
+  cursor: pointer;
 }
-.cidade-evolucao-seta svg { width: 20px; height: 20px; }
-button.cidade-evolucao-seta { cursor: pointer; }
-button.cidade-evolucao-seta:hover { background: #2c5343; }
-.cidade-evolucao:has([data-evoluir][aria-pressed="true"]),
-button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque); background: #514326; }
-.cidade-evolucao-bloqueada { --cor-perfil: #7d8798; border-color: #8b8e91; background: #23262ceb; }
-.cidade-evolucao-bloqueada:hover, .cidade-evolucao-bloqueada:has([aria-expanded="true"]) { border-color: #9299a7; }
-.cidade-evolucao-bloqueada .cidade-evolucao-seta { border-color: #555c66; background: #2c3038; color: #a0a8b4; }
-.cidade-evolucao-bloqueada .cidade-evolucao-seta::after { content: ""; position: absolute; inset: 0; }
+[data-tipo-edificio="voadora"] .cidade-evolucao-brasao { inset-inline: -10px auto; }
+.cidade-evolucao-brasao:hover { background: #315448; }
+.cidade-evolucao-brasao:focus-visible { outline: 2px solid var(--destaque); outline-offset: 3px; }
+.cidade-evolucao-brasao[aria-pressed="true"] { border-color: var(--destaque); background: #554221; color: #ffe495; }
+.cidade-evolucao-brasao[data-consulta-evolucao] { border-color: #9c9e8f; background: #303932; color: #dedccb; cursor: help; }
+.cidade-evolucao-brasao[data-consulta-evolucao]:is(:hover, [aria-expanded="true"]) { border-color: #e1dfca; background: #3b4a40; }
+.cidade-evolucao-ficha {
+  width: 88%;
+  height: auto;
+  color: var(--cor-cidade);
+  filter: drop-shadow(0 2px 2px #131f18a8);
+  pointer-events: none;
+}
+.cidade-evolucao-brasao[data-consulta-evolucao] .cidade-evolucao-ficha { filter: saturate(.6) drop-shadow(0 2px 2px #131f18a8); }
+.cidade-evolucao-forca, .cidade-evolucao-estado {
+  position: absolute;
+  inset-inline-end: -8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px #172a1a80;
+  pointer-events: none;
+}
+.cidade-evolucao-forca {
+  inset-block-start: -6px;
+  width: 20px;
+  height: 20px;
+  background: #263b31;
+  color: #fff2ca;
+  font-size: .76rem;
+  font-weight: 800;
+}
+.cidade-evolucao-estado {
+  inset-block-end: -5px;
+  width: 17px;
+  height: 17px;
+  background: inherit;
+}
+.cidade-evolucao-estado svg { width: 11px; height: 11px; }
 .cidade-orientacao:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1284,19 +1313,6 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   }
   .cidade-modo-acao[data-modo-cidade] svg { width: 15px; height: 15px; }
   .cidade-evolucao-requisito { font-size: .77rem; }
-}
-@media (max-width: 560px), (max-height: 420px) and (min-width: 600px) {
-  .cidade-evolucao {
-    grid-template-columns: minmax(0, 1fr) 26px;
-    inset-block-start: 2px;
-    gap: 2px;
-    padding: 3px 2px;
-  }
-  .cidade-evolucao-nome { font-size: clamp(.67rem, 2.75vw, .78rem); }
-  .cidade-evolucao .perfil-unidade-forca { font-size: .61rem; line-height: 1.1; }
-  .cidade-evolucao .perfil-unidade-forca strong { font-size: 1.12rem; }
-  .cidade-evolucao .perfil-selo { min-width: 23px; min-height: 23px; padding-inline: 1px; font-size: .64rem; }
-  .cidade-evolucao-seta { min-height: 27px; }
 }
 .cidade-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .cidade-planta {
@@ -1634,6 +1650,26 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
 .cidade-vaga-progresso { inset-inline-end: -3px; inset-block-end: -3px; width: 13px; height: 13px; pointer-events: none; }
 .cidade-vaga-progresso svg { width: 10px; height: 10px; }
 .cidade-vaga[data-estado="pronta"] .cidade-vaga-progresso { border-color: #b0e5be; background: #254232; color: #d4fbe0; }
+.cidade-vaga-marcada {
+  border-color: #34260f;
+  background: var(--destaque);
+  color: #34260f;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cidade-pulso-selecao::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--destaque);
+    border-radius: inherit;
+    pointer-events: none;
+    animation: cidade-pulso-fortalecimento 380ms ease-out both;
+  }
+  @keyframes cidade-pulso-fortalecimento {
+    from { opacity: 1; transform: scale(.88); }
+    to { opacity: 0; transform: scale(1.55); }
+  }
+}
 .cidade-linha-treino { display: none; }
 .cidade-em-compra .cidade-linha-treino { display: grid; place-items: center; width: 100%; height: var(--altura-linha-treino); }
 .cidade-em-fortalecimento .cidade-vista-planta { overflow: clip; }
