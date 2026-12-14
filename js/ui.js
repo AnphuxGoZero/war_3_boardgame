@@ -28,7 +28,7 @@ const MODOS_DA_CIDADE = {
   recrutamento: { categoria: "treino", rotulo: "Recrutar", confirmar: "Confirmar recrutamento",
     orientacao: "Marque as vagas e confirme." },
   evolucao: { categoria: "evolucao", rotulo: "Evoluir tropas", confirmar: "Confirmar evolução",
-    orientacao: "Marque as evoluções e confirme." },
+    orientacao: "Clique nos brasões para marcar as evoluções e confirme." },
   construcao: { categoria: "construcao", rotulo: "Construir", confirmar: "Confirmar construção",
     orientacao: "Marque as obras e confirme." }
 };
@@ -88,7 +88,9 @@ const EDIFICIOS_DA_CIDADE = {
 
 const SIMBOLOS_DE_PROGRESSO = {
   treino: '<path d="M4 2.5h8M4 13.5h8M5 2.5V5l3 3-3 3v2.5m6-11V5L8 8l3 3v2.5"/>',
-  pronto: '<path d="m3.5 8 3 3 6-6"/>'
+  pronto: '<path d="m3.5 8 3 3 6-6"/>',
+  evoluir: '<path d="M8 13V3M4 7l4-4 4 4"/>',
+  bloqueado: '<rect x="4" y="7" width="8" height="6" rx="1"/><path d="M6 7V5a2 2 0 1 1 4 0v2"/>'
 };
 
 function iconesDoCusto(custos, { exibirZeros = false } = {}) {
@@ -246,6 +248,7 @@ TD.Interface = class Interface {
     this.renderTabuleiro = renderTabuleiro;
     this.estado = estado;
     this.config = config;
+    this.somDaPartida = new TD.SomDaPartida(document.querySelectorAll("[data-som-partida]"));
     this.territorioDoDado = null;
     this.recolhendoTudo = false;
     this.avisoCentralAtivo = false;
@@ -515,6 +518,8 @@ TD.Interface = class Interface {
         this.cartao.edificiosPorTipo.querySelector("[data-tipo-evolucao]")?.focus();
       } else if (this.modoCidade === "recrutamento") {
         this.cartao.edificiosPorTipo.querySelector("[data-vaga-treino]")?.focus();
+      } else if (this.modoCidade === "evolucao") {
+        this.cartao.edificiosPorTipo.querySelector("[data-tipo-evolucao]")?.focus();
       }
     });
     this.cartao.encerrarTurno.addEventListener("click", () => {
@@ -710,6 +715,9 @@ TD.Interface = class Interface {
       this.atualizarTurno();
       this.atualizarJogadores();
       this.atualizarCombate();
+    });
+    estado.eventos.on("combate:dados-adicionais", quantidade => {
+      if (quantidade && this.combate.dialogo.open) this.somDaPartida.rolar();
     });
     estado.eventos.on("turno:mudou", () => {
       clearTimeout(this.temporizadorColocacao);
@@ -957,7 +965,8 @@ TD.Interface = class Interface {
         ? (operarios.length ? "Operários e fortes indefesos" : "Fortes indefesos") : "Operários indefesos";
       conteudo.innerHTML = this.painelRetirada(operarios, fortes);
     }
-    if (!dialogo.open) dialogo.showModal();
+    const abrindo = !dialogo.open;
+    if (abrindo) dialogo.showModal();
     const resultado = conteudo.querySelector(".resultado-sobreposto");
     if (resultado) {
       resultado.addEventListener("cancel", evento => evento.preventDefault());
@@ -970,7 +979,7 @@ TD.Interface = class Interface {
       }, 2400);
       return;
     }
-    if (tinhaFoco || document.activeElement?.matches(".tropa-consulta")) {
+    if (abrindo || tinhaFoco || document.activeElement?.matches(".tropa-consulta")) {
       const acao = conteudo.querySelector(".tropa-baixa, .tropa-alvo-carta, .alvo-faccao-carta") ||
         conteudo.querySelector(".batalha-dado-botao, .batalha-controle button:not(:disabled)") ||
         conteudo.querySelector("button:not(:disabled)");
@@ -1706,8 +1715,12 @@ TD.Interface = class Interface {
   }
 
   async animarDadosBatalha(ataques) {
+    if (!ataques.some(ataque => ataque.dados.length)) return;
+    const duracao = 360;
+    this.somDaPartida.rolar(true);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const animacoes = [];
+    let tocouRerrolagem = false;
     for (const { jogadorId, dados, dadosIniciais, forca, ataqueDeArea, dadoExtra, reducao = 0 } of ataques) {
       const grupo = this.combate.conteudo.querySelector(`[data-dados-batalha="${jogadorId}"]`);
       if (!grupo) continue;
@@ -1731,12 +1744,16 @@ TD.Interface = class Interface {
           { transform: "rotate(-28deg) scale(.75)", opacity: .6 },
           { transform: "rotate(165deg) scale(1.18)", offset: .58 },
           { transform: "rotate(360deg) scale(1)", opacity: 1 }
-        ], { duration: 360, delay: indice * 110, easing: "ease-out" });
+        ], { duration: duracao, delay: indice * 110, easing: "ease-out" });
         animacoes.push(giro.finished.catch(() => {}).then(async () => {
           const original = dadosIniciais?.[indice];
           if (original - reducao > forca) {
             dado.innerHTML = faceDoDado(original);
             dado.classList.add("dado-rerrolado");
+            if (!tocouRerrolagem) {
+              tocouRerrolagem = true;
+              this.somDaPartida.rolar();
+            }
             await dado.animate([{ opacity: 1 }, { opacity: .3, transform: "rotate(170deg)" },
               { opacity: 1, transform: "rotate(360deg)" }], { duration: 300 }).finished.catch(() => {});
           }
@@ -2063,13 +2080,29 @@ TD.Interface = class Interface {
 
   alternarVagaDeTreino(tipo, id) {
     const vagas = this.vagasDeTreinoSelecionadas;
-    if (!vagas.delete(id)) vagas.set(id, { tipo, id });
+    const marcou = !vagas.delete(id);
+    if (marcou) vagas.set(id, { tipo, id });
     this.atualizarCidade();
+    if (marcou && vagas.has(id)) {
+      this.destacarSelecaoNoFortalecimento(`[data-vaga-treino="${id}"]`);
+    }
   }
 
   alternarTipoDaCompra(tipo) {
-    if (!this.tiposSelecionadosNaCompra.delete(tipo)) this.tiposSelecionadosNaCompra.add(tipo);
+    const tipos = this.tiposSelecionadosNaCompra;
+    const marcou = !tipos.delete(tipo);
+    if (marcou) tipos.add(tipo);
     this.atualizarCidade();
+    if (marcou && this.modoCidade === "evolucao" && tipos.has(tipo)) {
+      this.destacarSelecaoNoFortalecimento(`[data-evoluir][data-tipo-evolucao="${tipo}"]`);
+    }
+  }
+
+  destacarSelecaoNoFortalecimento(seletor) {
+    const botao = this.cartao.edificiosPorTipo.querySelector(seletor);
+    if (!botao) return;
+    botao.classList.add("cidade-pulso-selecao");
+    this.somDaPartida.marcarOpcaoDeFortalecimento();
   }
 
   cancelarSelecaoDaCompra() {
@@ -2342,7 +2375,7 @@ TD.Interface = class Interface {
     const nivelDaTropa = tipo === "operarios" ? null : this.estado.perfilUnidade(tipo, jogador.id).nivel;
     const vagas = treinos.map((vaga, indice) => this.vagaNaCidade(tipo, vaga, indice, nivelDaTropa));
     const vazio = !nivel && !obras.length;
-    const evolucao = possuiClasse && this.modoCidade === "evolucao" ? this.cartaoDaEvolucao(tipo, jogador) : "";
+    const evolucao = possuiClasse && this.modoCidade === "evolucao";
     const concluir = this.cidadeAberta.acao !== "reforcos" && obras.find(obra => this.estado.podeConcluirQuartel(obra.id));
     const acao = vazio ? `Construir ${nome}` : `Ampliar ${nome}`;
     const emConstrucao = tipo !== "operarios" && this.modoCidade === "construcao";
@@ -2390,11 +2423,10 @@ TD.Interface = class Interface {
       : `<div class="cidade-predio-visual">${imagem}</div>`;
     return `<div class="cidade-predio${classe}" data-tipo-edificio="${tipo}"${reservado ? " inert" : ""}>
       ${fichas}
-      ${visual}
+      ${evolucao ? this.cartaoDaEvolucao(tipo, jogador, imagem) : visual}
       ${identificacao}
       <div class="cidade-predio-vagas" role="group" aria-label="Vagas de treino · ${nome}">${vagas.join("")}</div>
       <div class="cidade-linha-treino">${controles}</div>
-      ${evolucao}
     </div>`;
   }
 
@@ -2407,8 +2439,9 @@ TD.Interface = class Interface {
       const rotulo = `${ordem} livre`;
       const selecionada = this.vagasDeTreinoSelecionadas.has(id);
       const acao = `${ordem} · Selecionar ${this.nomeDaFichaDeTreino(tipo)}`;
+      const visto = selecionada ? `<span class="cidade-vaga-progresso cidade-vaga-marcada" aria-hidden="true">${this.simboloDoProgresso("pronto")}</span>` : "";
       return this.modoCidade === "recrutamento" && disponivel ? `<button type="button" class="cidade-vaga" data-estado="livre" data-vaga-treino="${id}"
-        data-tipo-vaga="${tipo}" title="${acao}" aria-label="${acao}" aria-pressed="${selecionada}">${ficha}</button>`
+        data-tipo-vaga="${tipo}" title="${acao}" aria-label="${acao}" aria-pressed="${selecionada}">${ficha}${visto}</button>`
         : `<span class="cidade-vaga" data-estado="livre" title="${rotulo}">${ficha}</span>`;
     }
     const pronto = treino.turnoDisponivel <= this.estado.turno;
@@ -2623,24 +2656,33 @@ TD.Interface = class Interface {
     }
   }
 
-  cartaoDaEvolucao(tipo, jogador) {
+  cartaoDaEvolucao(tipo, jogador, imagem) {
     const perfil = this.estado.perfilUnidade(tipo, jogador.id);
-    const habilidade = this.habilidadeDaUnidade(perfil);
     const { unidade, classe } = EDIFICIOS_DA_CIDADE[tipo];
-    const selos = (habilidade ? this.seloDeHabilidade(`evolucao-${tipo}-habilidade`, habilidade, { naCidade: true }) : "") +
-      this.seloDeVitoria(`evolucao-${tipo}-vitoria`, perfil.pontosVitoria, true);
-    const dados = this.perfilVisualDaUnidade(tipo, jogador, perfil, { selos });
-    const seta = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const disponivel = this.estado[`podeEvoluir${classe}`]();
+    const marcada = disponivel && this.tiposSelecionadosNaCompra.has(tipo);
+    const nivel = marcada ? perfil.nivel + 1 : perfil.nivel;
+    const exibido = marcada ? this._faccao(jogador.faccao)[`niveis${classe}`][perfil.nivel] : perfil;
+    const habilidade = this.habilidadeDaUnidade(exibido);
+    const selos = (habilidade ? this.seloDeHabilidade(`evolucao-${tipo}-habilidade`, habilidade, { naCidade: true }) : "") +
+      this.seloDeVitoria(`evolucao-${tipo}-vitoria`, exibido.pontosVitoria, true);
     const rotulo = disponivel ? `Evoluir ${unidade.toLowerCase()} para o nível ${perfil.nivel + 1}` : `Ver requisitos de evolução de ${unidade.toLowerCase()}`;
-    const acao = disponivel ? `data-evoluir aria-pressed="${this.tiposSelecionadosNaCompra.has(tipo)}"`
+    const acao = disponivel ? `data-evoluir aria-pressed="${marcada}"`
       : `data-consulta-evolucao="${tipo}" aria-controls="cidade-evolucao-requisito" aria-expanded="false"`;
-    const titulo = `cidade-evolucao-nome-${tipo}`;
-    return `<article class="cidade-evolucao${disponivel ? "" : " cidade-evolucao-bloqueada"}" aria-labelledby="${titulo}">
-      <h4 id="${titulo}" class="cidade-evolucao-nome">${unidade}</h4>
-      ${dados}
-      <button class="cidade-evolucao-seta" type="button" data-tipo-evolucao="${tipo}" ${acao} aria-label="${rotulo}" title="${rotulo}">${seta}</button>
-    </article>`;
+    const progresso = marcada ? "pronto" : disponivel ? "evoluir" : "bloqueado";
+    const descricao = `cidade-evolucao-perfil-${tipo}`;
+    return `<div class="cidade-predio-visual cidade-evolucao-visual">
+      ${imagem}
+      <button class="cidade-evolucao-brasao" type="button" data-tipo-evolucao="${tipo}" ${acao}
+        aria-label="${rotulo}" aria-describedby="${descricao}" title="${rotulo}">
+        <svg class="cidade-evolucao-ficha" viewBox="0 0 40 40" aria-hidden="true"><use href="#${TD.iconeDaMiniatura(tipo, nivel)}"/></svg>
+        <span class="cidade-evolucao-forca" aria-hidden="true">${exibido.forca}</span>
+        <span class="cidade-evolucao-estado" aria-hidden="true">${this.simboloDoProgresso(progresso)}</span>
+      </button>
+      <span id="${descricao}" class="somente-leitor">${marcada ? "Prévia do próximo nível. " : ""}Nível ${nivel} · Força ${exibido.forca}</span>
+    </div>
+    <h4 class="cidade-evolucao-nome">${unidade}</h4>
+    ${selos ? `<div class="perfil-selos cidade-evolucao-selos">${selos}</div>` : ""}`;
   }
 
   rotuloDoNivelDaUnidade(tipo, jogador, { nivel }) {
@@ -2819,9 +2861,9 @@ TD.Interface = class Interface {
     this.el.vezNoCentro.hidden = !this.avisoCentralAtivo || estado.camposParaEscolher().length > 0;
   }
 
-  async recolherTerritorio(id) {
+  async recolherTerritorio(id, prepararDados = true) {
     try {
-      return await this.estado.recolherTerritorio(id, resultado => this.apresentarRolagens(resultado));
+      return await this.estado.recolherTerritorio(id, resultado => this.apresentarRolagens(resultado, prepararDados));
     } catch (erro) {
       console.error(erro);
       this.territorioDoDado = id;
@@ -2845,7 +2887,7 @@ TD.Interface = class Interface {
     try {
       for (const [indice, { territorio }] of produtores.entries()) {
         if (estado.fase !== "recolha" || estado.jogadorAtual !== jogadorAtual || estado.turno !== turno) break;
-        if (!await this.recolherTerritorio(territorio.id)) break;
+        if (!await this.recolherTerritorio(territorio.id, indice === 0)) break;
         if (indice < produtores.length - 1) await new Promise(concluir => setTimeout(concluir, 300));
       }
     } finally {
@@ -2955,15 +2997,18 @@ TD.Interface = class Interface {
       <span class="somente-leitor"> de ${recurso}</span>`;
   }
 
-  async apresentarRolagens({ territorio, recurso, rolagens, total }) {
+  async apresentarRolagens({ territorio, recurso, rolagens, total }, prepararDados) {
     const espera = ms => new Promise(concluir => setTimeout(concluir, ms));
     const animar = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.territorioDoDado = territorio.id;
+    this.el.dado.textContent = "?";
     this.el.textoRecolha.textContent = "";
     this.el.resultado.hidden = false;
     this.posicionarDado();
 
+    const duracao = this.recolhendoTudo ? 300 : 420;
     for (const [indice, valor] of rolagens.entries()) {
+      this.somDaPartida.rolar(prepararDados && indice === 0);
       if (animar) {
         this.el.dado.textContent = "?";
         this.el.textoRecolha.textContent = "";
@@ -2971,7 +3016,7 @@ TD.Interface = class Interface {
           { transform: "rotate(-22deg) scale(.8)" },
           { transform: "rotate(165deg) scale(1.2)", offset: 0.55 },
           { transform: "rotate(360deg) scale(1)" }
-        ], { duration: this.recolhendoTudo ? 300 : 420, easing: "ease-out" });
+        ], { duration: duracao, easing: "ease-out" });
         await giro.finished;
       }
       this.el.dado.textContent = valor === 3 ? "3×" : String(valor);
