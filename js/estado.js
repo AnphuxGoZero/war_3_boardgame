@@ -607,6 +607,7 @@ TD.Estado = class Estado {
     ataque.dados.push(...extra.dados);
     ataque.acertos += extra.acertos;
     ataque.baixas += extra.baixas;
+    this.eventos.emit("combate:dados-adicionais", extra.dados.length);
   }
 
   _resolverInvocacoes(batalha, ataques) {
