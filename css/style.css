@@ -482,6 +482,7 @@ html, body {
   --largura-forte-cidade: clamp(116px, 18vw, 146px);
   --altura-forte-cidade: clamp(85px, 15dvh, 112px);
   --tamanho-icone-forte-cidade: clamp(42px, 8dvh, 60px);
+  --altura-operarios-cidade: 26px;
   --altura-custos-cidade: 24px;
   max-width: none;
   max-height: calc(100dvh - 12px);
@@ -1138,6 +1139,7 @@ html, body {
   font: inherit;
   font-size: .875rem;
   font-weight: 650;
+  line-height: 1.1;
 }
 .cidade-modo-acao[data-modo-cidade] svg { flex: none; }
 .cidade-modo-acao[data-modo-cidade][aria-disabled="true"] {
@@ -1296,6 +1298,7 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   .cidade-evolucao .perfil-selo { min-width: 23px; min-height: 23px; padding-inline: 1px; font-size: .64rem; }
   .cidade-evolucao-seta { min-height: 27px; }
 }
+.cidade-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .cidade-planta {
   --altura-predio: 78px;
   --recuo-planta: clamp(3px, calc(30vw - 118px), 110px);
@@ -1331,7 +1334,7 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
 .cidade-vista-planta[data-zoom-ativo] { touch-action: pan-y; user-select: none; }
 .cidade-vista-planta:focus-visible { outline: 2px solid var(--destaque); outline-offset: -2px; }
 .cidade-vista-planta[data-ampliada] { overflow-x: hidden; cursor: grab; }
-.cidade-vista-planta[data-arrastando], .cidade-vista-planta[data-arrastando] .cidade-predio-abrir { cursor: grabbing; }
+.cidade-vista-planta[data-arrastando], .cidade-vista-planta[data-arrastando] .cidade-predio-visual { cursor: grabbing; }
 .cidade-vista-planta[data-ampliada] .cidade-planta {
   width: calc(100% * var(--zoom-cidade));
   zoom: var(--zoom-cidade);
@@ -1451,7 +1454,7 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   padding: 2px 3px 3px;
   color: var(--cor-cidade);
 }
-.cidade-predio-abrir {
+.cidade-predio-visual {
   position: relative;
   display: grid;
   place-items: center;
@@ -1463,18 +1466,13 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   border-radius: 12px;
   background: transparent;
   color: inherit;
-  cursor: pointer;
 }
-.cidade-predio-abrir:hover {
+button.cidade-predio-visual { cursor: pointer; }
+button.cidade-predio-visual:hover {
   border-color: #dfc88a;
   background: radial-gradient(ellipse at 50% 66%, #f8e9ba33, #201f1c22 86%);
 }
-.cidade-predio-abrir[aria-expanded="true"] {
-  border-color: var(--destaque);
-  background: radial-gradient(ellipse at 50% 66%, #f8e9ba44, #201f1c44 86%);
-  box-shadow: inset 0 0 0 1px var(--destaque);
-}
-.cidade-predio-abrir:focus-visible, button.cidade-vaga:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+button.cidade-predio-visual:focus-visible, button.cidade-vaga:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
 .cidade-predio-imagem { display: block; width: min(100%, 128px); height: auto; max-height: var(--altura-predio); filter: drop-shadow(0 4px 4px #18201980); }
 .cidade-predio-imagem-militar { width: 100%; max-height: calc(var(--altura-predio) * 1.2); scale: 1.14; }
 .cidade-predio[data-tipo-edificio="operarios"] .cidade-predio-imagem { width: 100%; max-height: clamp(65px, 16dvh, 126px); }
@@ -1486,7 +1484,7 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   gap: 3px;
   pointer-events: none;
 }
-.cidade-operarios-disponiveis { min-height: 26px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.cidade-operarios-disponiveis { min-height: var(--altura-operarios-cidade, 26px); flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n + 1) { rotate: -14deg; translate: 0 2px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n + 2) { rotate: 9deg; translate: 0 -2px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n) { rotate: -5deg; translate: 0 3px; }
@@ -1503,11 +1501,11 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
 .cidade-operarios-em-obra .cidade-operario-ficha { width: clamp(15px, 4vw, 19px); }
 .cidade-operario-em-voo { position: fixed; z-index: 3; pointer-events: none; transform-origin: center; }
 .cidade-predio .aguardando-operario { visibility: hidden; }
-.cidade-predio-abrir[data-concluir-obra] {
+.cidade-predio-visual[data-concluir-obra] {
   border-color: #f3d981;
   background: #3938239c;
 }
-.cidade-predio-abrir[data-concluir-obra]:hover { background: #5c4b27c9; }
+.cidade-predio-visual[data-concluir-obra]:hover { background: #5c4b27c9; }
 .cidade-identificacao-predio {
   display: grid;
   gap: 2px;
@@ -1534,9 +1532,9 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   }
 }
 .lote-reservado { visibility: hidden; }
-.cidade-predio-abrir[data-construir-edificio] { border: 1px dashed #b1c7ae; background: #26372f; }
-.cidade-predio-abrir[data-construir-edificio]:hover { border-color: #dcebd4; background: #354a40; }
-.cidade-predio-abrir[data-construir-edificio][aria-pressed="true"] {
+.cidade-predio-visual[data-construir-edificio] { border: 1px dashed #b1c7ae; background: #26372f; }
+.cidade-predio-visual[data-construir-edificio]:hover { border-color: #dcebd4; background: #354a40; }
+.cidade-predio-visual[data-construir-edificio][aria-pressed="true"] {
   border-color: var(--destaque);
   border-style: solid;
   box-shadow: inset 0 0 0 2px var(--destaque);
@@ -1556,10 +1554,10 @@ button.cidade-evolucao-seta[aria-pressed="true"] { border-color: var(--destaque)
   pointer-events: none;
 }
 .cidade-lote-marcado svg { width: 12px; height: 12px; }
-.cidade-predio-abrir[data-construcao-bloqueada] { border-color: #a5a99c; background: #2c352fbb; cursor: help; }
-.cidade-predio-abrir[data-construcao-bloqueada]:hover { border-color: #d3d7ca; background: #39473b; }
+.cidade-predio-visual[data-construcao-bloqueada] { border-color: #a5a99c; background: #2c352fbb; cursor: help; }
+.cidade-predio-visual[data-construcao-bloqueada]:hover { border-color: #d3d7ca; background: #39473b; }
 .cidade-construir-forte[data-construcao-bloqueada] { border-color: #a5a99c; cursor: help; }
-.cidade-predio-abrir[data-construir-edificio]::after {
+.cidade-predio-visual[data-construir-edificio]::after {
   position: absolute;
   inset: 0 0 calc(-6px - var(--altura-linha-treino) - var(--tamanho-vaga));
   content: "";
@@ -1638,6 +1636,21 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
 .cidade-vaga[data-estado="pronta"] .cidade-vaga-progresso { border-color: #b0e5be; background: #254232; color: #d4fbe0; }
 .cidade-linha-treino { display: none; }
 .cidade-em-compra .cidade-linha-treino { display: grid; place-items: center; width: 100%; height: var(--altura-linha-treino); }
+.cidade-em-fortalecimento .cidade-vista-planta { overflow: clip; }
+.cidade-em-fortalecimento .cidade-vista-planta[data-ampliada] { overflow-y: auto; }
+/* As linhas da planta conservam espaço para vagas, rótulos e custos ao trocar de modo. */
+.cidade-em-compra .cidade-predio {
+  grid-template-rows: [arte] auto [vagas] var(--tamanho-vaga) [custos] var(--altura-linha-treino) [fim];
+}
+.cidade-em-compra .cidade-predio[data-tipo-edificio="operarios"] {
+  grid-template-rows: [operarios] var(--altura-operarios-cidade)
+    [arte] auto [vagas] var(--tamanho-vaga) [custos] var(--altura-linha-treino) [fim];
+}
+.cidade-em-compra .cidade-operarios-disponiveis { grid-row: operarios; grid-column: 1; }
+.cidade-em-compra .cidade-predio-visual { grid-row: arte; grid-column: 1; }
+.cidade-em-compra .cidade-predio-vagas { grid-row: vagas; grid-column: 1; }
+.cidade-em-compra .cidade-linha-treino { grid-row: custos; grid-column: 1; }
+.cidade-em-compra .cidade-identificacao-predio { grid-row: vagas / fim; grid-column: 1; align-self: start; }
 .cidade-custo-recrutar {
   padding: 1px 4px;
   border: 1px solid #788869;
@@ -1663,7 +1676,7 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
   #cartao-cidade .cidade-planta { --altura-predio: 44px; padding-block: 2px; }
   #cartao-cidade .cidade-predio { --altura-linha-treino: 24px; --tamanho-vaga: 23px; }
   #cartao-cidade .cidade-predio[data-tipo-edificio="operarios"] .cidade-predio-imagem { max-height: 54px; }
-  #cartao-cidade .cidade-operarios-disponiveis { min-height: 24px; }
+  #cartao-cidade { --altura-operarios-cidade: 24px; }
   .construcao-ativa .cidade-lote-rotulo { padding-block: 1px; font-size: .72rem; }
 }
 @media (max-height: 420px) and (min-width: 600px) {
@@ -1691,72 +1704,6 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
   }
   .cidade-destinos-fortes:not([hidden]) { grid-auto-flow: row; }
 }
-.edificio-cidade:not([hidden]) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 32px;
-  grid-template-areas: "cabecalho cabecalho fechar" "info acoes acoes";
-  align-items: center;
-  column-gap: 8px;
-  padding: 4px 8px 7px;
-  border: 1px solid var(--painel-borda);
-  border-inline-start: 3px solid var(--destaque);
-  border-radius: 8px;
-  background: var(--painel);
-  color: var(--texto);
-  font-size: .82rem;
-  line-height: 1.25;
-}
-.edificio-cabecalho {
-  grid-area: cabecalho;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-}
-.edificio-cabecalho h4 { margin: 0; font-size: .95rem; }
-.edificio-nivel { color: var(--texto-suave); white-space: nowrap; }
-#cidade-edificio-info { grid-area: info; }
-.edificio-producao {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  margin: 0;
-}
-.edificio-producao .custo-recursos { gap: 5px; padding: 0; border: 0; }
-.edificio-producao .custo-recurso svg { width: 16px; height: 16px; }
-.edificio-situacao { margin: 2px 0 0; padding: 0; list-style: none; color: var(--texto-suave); }
-.edificio-situacao li + li { margin-top: 2px; }
-.edificio-cidade .cidade-acoes { grid-area: acoes; }
-.edificio-cidade .cidade-acoes .btn-avancar {
-  min-height: 36px;
-  max-width: 100%;
-  padding: 4px 8px;
-  font: inherit;
-  font-weight: 700;
-}
-.cidade-fechar-detalhes {
-  grid-area: fechar;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--texto);
-  font-size: 1.3rem;
-  cursor: pointer;
-}
-.cidade-fechar-detalhes:hover { background: var(--fundo); }
-.cidade-rodape:has(.edificio-cidade:not([hidden])) .cidade-orientacao:has(> :empty) { display: none; }
-@media (max-width: 460px), (max-height: 420px) and (min-width: 600px) {
-  .edificio-cidade:has(.cidade-acoes:not(:empty)) {
-    grid-template-columns: minmax(0, 1fr) 32px;
-    grid-template-areas: "cabecalho fechar" "info info" "acoes acoes";
-    row-gap: 3px;
-  }
-}
-
 /* ---------- Tabuleiro ---------- */
 .espaco-miniatura-cidade { overflow: visible; }
 .miniatura-cidade {

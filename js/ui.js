@@ -263,7 +263,6 @@ TD.Interface = class Interface {
     this.cartaDeBatalhaAberta = null;
     this.recompensaDaBatalha = null;
     this.evolucaoConsultada = null;
-    this.edificioSelecionado = null;
     this.modoCidade = null;
     this.vagasDeTreinoSelecionadas = new Map();
     this.tiposSelecionadosNaCompra = new Set();
@@ -356,12 +355,7 @@ TD.Interface = class Interface {
       modoRecrutamento: document.getElementById("cidade-modo-recrutamento"),
       totalCompra: document.getElementById("cidade-total-compra"),
       vistaPlanta: document.getElementById("cidade-vista-planta"),
-      edificiosPorTipo: document.getElementById("cidade-edificios-por-tipo"),
-      detalhesEdificio: document.getElementById("cidade-detalhes-edificio"),
-      nomeEdificio: document.getElementById("cidade-edificio-nome"),
-      nivelEdificio: document.getElementById("cidade-edificio-nivel"),
-      infoEdificio: document.getElementById("cidade-edificio-info"),
-      acoesEdificio: document.getElementById("cidade-edificio-acoes")
+      edificiosPorTipo: document.getElementById("cidade-edificios-por-tipo")
     };
 
     this.el.botao.addEventListener("click", () => this.encerrarParticipacao());
@@ -508,19 +502,18 @@ TD.Interface = class Interface {
         return;
       }
       this.modoCidade = this.modoCidade === modo ? null : modo;
-      this.edificioSelecionado = null;
       this.evolucaoConsultada = null;
       this.vagasDeTreinoSelecionadas.clear();
       this.tiposSelecionadosNaCompra.clear();
       this.atualizarCidade();
+      if (e.detail !== 0) return;
       if (this.modoCidade === "construcao") {
         const { edificiosPorTipo, construirForte } = this.cartao;
         const lote = edificiosPorTipo.querySelector("[data-construir-edificio]");
-        if (e.detail === 0) (lote || (!construirForte.hidden ? construirForte : botao)).focus();
-        else lote?.scrollIntoView({ block: "nearest" });
-      } else if (this.modoCidade === "evolucao" && e.detail === 0) {
+        (lote || (!construirForte.hidden ? construirForte : botao)).focus();
+      } else if (this.modoCidade === "evolucao") {
         this.cartao.edificiosPorTipo.querySelector("[data-tipo-evolucao]")?.focus();
-      } else if (this.modoCidade === "recrutamento" && e.detail === 0) {
+      } else if (this.modoCidade === "recrutamento") {
         this.cartao.edificiosPorTipo.querySelector("[data-vaga-treino]")?.focus();
       }
     });
@@ -536,7 +529,7 @@ TD.Interface = class Interface {
     this.cartao.edificiosPorTipo.addEventListener("click", e => {
       const botao = e.target.closest("button");
       if (!botao) return;
-      const { abrirEdificio, construirEdificio, concluirObra, vagaTreino, tipoVaga, colocarReforco,
+      const { construirEdificio, concluirObra, vagaTreino, tipoVaga, colocarReforco,
         tipoEvolucao, consultaEvolucao } = botao.dataset;
       if (botao.hasAttribute("data-evoluir")) {
         this.evolucaoConsultada = null;
@@ -550,9 +543,16 @@ TD.Interface = class Interface {
         else this.alternarTipoDaCompra(construirEdificio);
       }
       else if (concluirObra) this.concluirObraNaCidade(concluirObra);
-      else if (abrirEdificio) this.selecionarEdificio(abrirEdificio, e.detail === 0);
       else if (vagaTreino) this.alternarVagaDeTreino(tipoVaga, vagaTreino);
-      else if (colocarReforco) this.acionarReforcoNaCidade({ tipo: tipoVaga, id: colocarReforco });
+      else if (colocarReforco) {
+        const reforco = { tipo: tipoVaga, id: colocarReforco };
+        if (this.cartao.destinosDosFortes.hidden) {
+          this.colocarReforcoDaPlanta(reforco, this.cidadeAberta.cidade.territorio);
+        } else {
+          const selecionado = this.reforcoSelecionadoNaCidade;
+          this.selecionarReforcoNaCidade(selecionado?.id === reforco.id ? null : reforco);
+        }
+      }
     });
     this.cartao.colocarNaCapital.addEventListener("click", e => {
       this.confirmarDestinoDaCidade(this.cidadeAberta.cidade.territorio, e.detail === 0);
@@ -590,34 +590,12 @@ TD.Interface = class Interface {
       } else if (this.vagasDeTreinoSelecionadas.size || this.tiposSelecionadosNaCompra.size) {
         e.preventDefault();
         this.cancelarSelecaoDaCompra();
-      } else if (this.edificioSelecionado) {
-        e.preventDefault();
-        this.fecharDetalhesEdificio();
       } else if (this.modoCidade === "construcao" || this.modoCidade === "evolucao") {
         e.preventDefault();
         const botao = this.cartao.acoesPlanta.querySelector(`[data-modo-cidade="${this.modoCidade}"]`);
         this.modoCidade = null;
         this.atualizarCidade();
         botao?.focus();
-      }
-    });
-    const detalhes = this.cartao.detalhesEdificio;
-    document.getElementById("cidade-fechar-detalhes").addEventListener("click", () => this.fecharDetalhesEdificio());
-    detalhes.addEventListener("click", e => {
-      const botao = e.target.closest("button[data-acao]");
-      if (!botao) return;
-      const { acao, vaga } = botao.dataset;
-      if (acao === "concluirQuartel") this.concluirObraNaCidade(vaga);
-      if (acao === "recrutar") {
-        this.cartao.modoRecrutamento.click();
-        this.cartao.edificiosPorTipo.querySelector(`[data-vaga-treino="${vaga}"]`)?.focus();
-      }
-      if (acao === "colocarReforco") {
-        this.acionarReforcoNaCidade({ tipo: this.edificioSelecionado, id: vaga });
-        if (this.reforcoSelecionadoNaCidade && e.detail === 0) {
-          const { colocarNaCapital, destinosDosFortes } = this.cartao;
-          (colocarNaCapital.disabled ? destinosDosFortes.querySelector("button:enabled") : colocarNaCapital)?.focus();
-        }
       }
     });
     this.cartao.dialogo.addEventListener("close", () => {
@@ -627,8 +605,6 @@ TD.Interface = class Interface {
       this.vagasDeTreinoSelecionadas.clear();
       this.tiposSelecionadosNaCompra.clear();
       this.ignorarCliqueDoArraste = false;
-      this.edificioSelecionado = null;
-      detalhes.hidden = true;
     });
     for (const { dialogo } of [this.cartao, this.cartaoAdversario]) {
       dialogo.addEventListener("close", () => {
@@ -1811,7 +1787,6 @@ TD.Interface = class Interface {
     }
     const { dialogo } = jogador.ehHumano ? this.cartao : this.cartaoAdversario;
     this.evolucaoConsultada = null;
-    this.edificioSelecionado = null;
     this.modoCidade = null;
     this.zoomDaCidade = 100;
     this.vagasDeTreinoSelecionadas.clear();
@@ -1871,14 +1846,6 @@ TD.Interface = class Interface {
   locaisDoReforcoNaCidade(tipo, id) {
     if (tipo === "operarios") return this.estado.locaisParaColocarOperario();
     return this.estado[`locaisParaColocar${EDIFICIOS_DA_CIDADE[tipo].classe}`](id);
-  }
-
-  acionarReforcoNaCidade(reforco) {
-    if (this.cartao.destinosDosFortes.hidden) {
-      this.colocarReforcoDaPlanta(reforco, this.cidadeAberta.cidade.territorio);
-    } else {
-      this.selecionarReforcoNaCidade(this.reforcoSelecionadoNaCidade?.id === reforco.id ? null : reforco);
-    }
   }
 
   selecionarReforcoNaCidade(reforco) {
@@ -2055,7 +2022,7 @@ TD.Interface = class Interface {
   async concluirObraNaCidade(id) {
     const obra = this.estado.construcoes.find(c => c.id === id);
     if (!this.estado.obraEmAndamento(obra)) return;
-    const { edificiosPorTipo, nome, nomeEdificio } = this.cartao;
+    const { edificiosPorTipo, nome } = this.cartao;
     const operarioId = obra.operario?.id;
     const partida = operarioId && this.prepararVooDoOperario(edificiosPorTipo.querySelector(`[data-operario-obra="${operarioId}"]`));
     const seletorDeChegada = `[data-operario-disponivel="${operarioId}"]`;
@@ -2068,7 +2035,7 @@ TD.Interface = class Interface {
       this.atualizarOrientacaoDaCidade(jogador, `${this.nomeDoEdificio(tipo, jogador, nivel)} · Nível ${nivel} concluído.`);
       const proximaAcao = edificiosPorTipo.querySelector("[data-concluir-obra]") ||
         edificiosPorTipo.querySelector("[data-colocar-reforco]");
-      (this.edificioSelecionado ? nomeEdificio : proximaAcao || nome).focus({ preventScroll: true });
+      (proximaAcao || nome).focus({ preventScroll: true });
 
       const predio = edificiosPorTipo.querySelector(`[data-tipo-edificio="${tipo}"]`);
       predio?.classList.add("cidade-obra-concluida");
@@ -2092,21 +2059,6 @@ TD.Interface = class Interface {
     this.cidadeAberta = null;
     if (!this.escolhendoForte) this.estado.eventos.emit("forte:alternar-escolha");
     if (focarLocal) this.el.tabuleiro.querySelector(`.territorio[data-id="${local}"]`)?.focus();
-  }
-
-  selecionarEdificio(tipo, peloTeclado) {
-    if (tipo === this.edificioSelecionado) return this.fecharDetalhesEdificio();
-    this.edificioSelecionado = tipo;
-    this.atualizarCidade();
-    if (peloTeclado) this.cartao.nomeEdificio.focus();
-    else this.cartao.detalhesEdificio.scrollIntoView({ block: "nearest" });
-  }
-
-  fecharDetalhesEdificio() {
-    const tipo = this.edificioSelecionado;
-    this.edificioSelecionado = null;
-    this.atualizarCidade();
-    this.cartao.edificiosPorTipo.querySelector(`[data-abrir-edificio="${tipo}"]`)?.focus({ preventScroll: true });
   }
 
   alternarVagaDeTreino(tipo, id) {
@@ -2336,12 +2288,10 @@ TD.Interface = class Interface {
   }
 
   atualizarEdificios(cidade, jogador, vez, operariosNaCidade) {
-    const { edificiosPorTipo, detalhesEdificio, nomeEdificio, nivelEdificio, infoEdificio, acoesEdificio } = this.cartao;
+    const { edificiosPorTipo } = this.cartao;
     const foco = document.activeElement;
-    const tipoEmFoco = foco?.dataset.abrirEdificio || foco?.dataset.construirEdificio || foco?.dataset.tipoVaga ||
-      foco?.closest("[data-tipo-edificio]")?.dataset.tipoEdificio;
+    const tipoEmFoco = foco?.closest("[data-tipo-edificio]")?.dataset.tipoEdificio;
     const vagaEmFoco = foco?.dataset.vagaTreino;
-    const acaoEmFoco = acoesEdificio.contains(foco) ? foco.dataset.acao : null;
     const { estado } = this;
     const compra = vez && estado.fase === "compra";
     const colocacao = vez && estado.fase === "colocar-em-jogo" && this.cidadeAberta.acao !== "obras";
@@ -2360,7 +2310,7 @@ TD.Interface = class Interface {
       const concluidos = estado[listarProntos](jogador.id);
       const emObra = obras.filter(obra => (obra.tipo || "infantaria") === tipo);
       if (compra || concluidos.length || emObra.length) edificios.push({
-        tipo, nome: this.nomeDoEdificio(tipo, jogador, concluidos.length), icone, nivel: concluidos.length, concluidos, obras: emObra,
+        tipo, nome: this.nomeDoEdificio(tipo, jogador, concluidos.length), icone, nivel: concluidos.length, obras: emObra,
         possuiClasse: concluidos.length > 0 || tiposEmJogo.has(tipo),
         treinos: concluidos.map(id => ({
           id, treino: estado[`${tipo}EmTreino`].get(id),
@@ -2381,40 +2331,19 @@ TD.Interface = class Interface {
       const reforco = foco?.dataset.colocarReforco && (edificiosPorTipo.querySelector(`[data-colocar-reforco][data-tipo-vaga="${tipoEmFoco}"]`) ||
         edificiosPorTipo.querySelector("[data-colocar-reforco]"));
       const predio = tipoEmFoco && edificiosPorTipo.querySelector(
-        `[data-tipo-edificio="${tipoEmFoco}"] .cidade-predio-abrir:not([inert])`);
+        `[data-tipo-edificio="${tipoEmFoco}"] button.cidade-predio-visual`);
       const consulta = foco?.dataset.consultaEvolucao && edificiosPorTipo.querySelector(`[data-consulta-evolucao="${foco.dataset.consultaEvolucao}"]`);
       const seta = foco?.dataset.tipoEvolucao && edificiosPorTipo.querySelector(`[data-tipo-evolucao="${foco.dataset.tipoEvolucao}"]`);
       (consulta || seta || vaga || reforco || predio)?.focus({ preventScroll: true });
-    }
-
-    const selecionado = edificios.find(edificio => edificio.tipo === this.edificioSelecionado && (edificio.nivel || edificio.obras.length));
-    detalhesEdificio.hidden = !selecionado;
-    if (!selecionado) {
-      this.edificioSelecionado = null;
-      return;
-    }
-
-    const { tipo, nome, nivel } = selecionado;
-    if (nomeEdificio.textContent !== nome) nomeEdificio.textContent = nome;
-    nivelEdificio.hidden = tipo === "operarios" || !nivel;
-    nivelEdificio.textContent = nivelEdificio.hidden ? "" : `Nível ${nivel}`;
-    const { info, acao } = this.detalhesDoEdificio(selecionado, jogador, vez, operariosNaCidade.length);
-    if (infoEdificio.innerHTML !== info) infoEdificio.innerHTML = info;
-    if (acoesEdificio.innerHTML !== acao) {
-      acoesEdificio.innerHTML = acao;
-      if (acaoEmFoco) {
-        (acoesEdificio.querySelector(`[data-acao="${acaoEmFoco}"]`) || nomeEdificio).focus({ preventScroll: true });
-      }
     }
   }
 
   predioNaCidade({ tipo, nome, icone, nivel, obras, treinos, operariosLocais = [], possuiClasse = false }, jogador) {
     const nivelDaTropa = tipo === "operarios" ? null : this.estado.perfilUnidade(tipo, jogador.id).nivel;
     const vagas = treinos.map((vaga, indice) => this.vagaNaCidade(tipo, vaga, indice, nivelDaTropa));
-    const situacao = obras.length ? (nivel ? "ampliação em construção" : "em construção") : "";
     const vazio = !nivel && !obras.length;
     const evolucao = possuiClasse && this.modoCidade === "evolucao" ? this.cartaoDaEvolucao(tipo, jogador) : "";
-    const concluir = this.cidadeAberta.acao === "obras" && obras.find(obra => this.estado.podeConcluirQuartel(obra.id));
+    const concluir = this.cidadeAberta.acao !== "reforcos" && obras.find(obra => this.estado.podeConcluirQuartel(obra.id));
     const acao = vazio ? `Construir ${nome}` : `Ampliar ${nome}`;
     const emConstrucao = tipo !== "operarios" && this.modoCidade === "construcao";
     const construivel = emConstrucao && this.estado[EDIFICIOS_DA_CIDADE[tipo].podeConstruir]();
@@ -2422,13 +2351,11 @@ TD.Interface = class Interface {
     const mostrarLote = construivel || consultarConstrucao;
     const nivelDoPredio = tipo !== "operarios" && nivel ? `Nível ${nivel}` : "";
     const rotulo = concluir ? `Concluir ${this.nomeDoEdificio(tipo, jogador, nivel + 1)} · nível ${nivel + 1}`
-      : consultarConstrucao ? `Consultar requisitos · ${acao}`
-      : mostrarLote ? acao : [nome, nivelDoPredio, situacao, ...vagas.map(vaga => vaga.rotulo)].filter(Boolean).join(" · ");
+      : consultarConstrucao ? `Consultar requisitos · ${acao}` : acao;
     const bloqueio = consultarConstrucao ? ' data-construcao-bloqueada aria-controls="cidade-evolucao-requisito"' : "";
     const selecionada = construivel && this.tiposSelecionadosNaCompra.has(tipo);
     const marcada = construivel ? ` aria-pressed="${selecionada}"` : "";
-    const atributos = concluir ? `data-concluir-obra="${concluir.id}"` : mostrarLote ? `data-construir-edificio="${tipo}"${bloqueio}${marcada}` : vazio ? ""
-      : `data-abrir-edificio="${tipo}" aria-controls="cidade-detalhes-edificio" aria-expanded="${this.edificioSelecionado === tipo}"`;
+    const atributos = concluir ? `data-concluir-obra="${concluir.id}"` : `data-construir-edificio="${tipo}"${bloqueio}${marcada}`;
     const legenda = nivelDoPredio || (obras.length ? "Em construção" : "");
     const identificacao = !this.modoCidade && !vazio ? `<div class="cidade-identificacao-predio">
       <strong>${nome}</strong>${legenda ? `<small>${legenda}</small>` : ""}
@@ -2457,13 +2384,15 @@ TD.Interface = class Interface {
     }
     const reservado = vazio && !mostrarLote && !evolucao;
     const classe = reservado ? " lote-reservado" : vazio ? " lote-em-potencial" : "";
+    const imagem = `${this.figuraDoEdificio(arte, tipo !== "operarios" && nivel > 0)}${operariosDaObra}${visto}`;
+    const visual = concluir || mostrarLote
+      ? `<button class="cidade-predio-visual" type="button" ${atributos} title="${rotulo}" aria-label="${rotulo}">${imagem}</button>`
+      : `<div class="cidade-predio-visual">${imagem}</div>`;
     return `<div class="cidade-predio${classe}" data-tipo-edificio="${tipo}"${reservado ? " inert" : ""}>
       ${fichas}
-      <button class="cidade-predio-abrir" type="button" ${atributos} title="${rotulo}" aria-label="${rotulo}"${evolucao ? " inert" : ""}>
-        ${this.figuraDoEdificio(arte, tipo !== "operarios" && nivel > 0)}${operariosDaObra}${visto}
-      </button>
+      ${visual}
       ${identificacao}
-      <div class="cidade-predio-vagas" role="group" aria-label="Vagas de treino · ${nome}">${vagas.map(vaga => vaga.conteudo).join("")}</div>
+      <div class="cidade-predio-vagas" role="group" aria-label="Vagas de treino · ${nome}">${vagas.join("")}</div>
       <div class="cidade-linha-treino">${controles}</div>
       ${evolucao}
     </div>`;
@@ -2478,22 +2407,18 @@ TD.Interface = class Interface {
       const rotulo = `${ordem} livre`;
       const selecionada = this.vagasDeTreinoSelecionadas.has(id);
       const acao = `${ordem} · Selecionar ${this.nomeDaFichaDeTreino(tipo)}`;
-      const conteudo = this.modoCidade === "recrutamento" && disponivel ? `<button type="button" class="cidade-vaga" data-estado="livre" data-vaga-treino="${id}"
+      return this.modoCidade === "recrutamento" && disponivel ? `<button type="button" class="cidade-vaga" data-estado="livre" data-vaga-treino="${id}"
         data-tipo-vaga="${tipo}" title="${acao}" aria-label="${acao}" aria-pressed="${selecionada}">${ficha}</button>`
         : `<span class="cidade-vaga" data-estado="livre" title="${rotulo}">${ficha}</span>`;
-      return { rotulo, conteudo };
     }
     const pronto = treino.turnoDisponivel <= this.estado.turno;
     const estado = pronto ? "pronta" : "em-treino";
     const rotulo = pronto ? `${ordem} com reforço pronto` : `${ordem} em treino até o turno ${treino.turnoDisponivel}`;
     const icones = `${ficha}<span class="cidade-vaga-progresso" aria-hidden="true">${this.simboloDoProgresso(pronto ? "pronto" : "treino")}</span>`;
     const acao = `Colocar ${this.nomeDaFichaDeTreino(tipo)} · ${ordem}`;
-    return {
-      rotulo,
-      conteudo: colocavel ? `<button type="button" class="cidade-vaga" data-estado="${estado}" data-colocar-reforco="${id}"
+    return colocavel ? `<button type="button" class="cidade-vaga" data-estado="${estado}" data-colocar-reforco="${id}"
         data-tipo-vaga="${tipo}" title="${acao}" aria-label="${acao}">${icones}</button>`
-        : `<span class="cidade-vaga" data-estado="${estado}" title="${rotulo}">${icones}</span>`
-    };
+      : `<span class="cidade-vaga" data-estado="${estado}" title="${rotulo}">${icones}</span>`;
   }
 
   nomeDaFichaDeTreino(tipo) {
@@ -2502,68 +2427,6 @@ TD.Interface = class Interface {
 
   simboloDoProgresso(tipo) {
     return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${SIMBOLOS_DE_PROGRESSO[tipo]}</svg>`;
-  }
-
-  detalhesDoEdificio({ tipo, nivel, obras, treinos }, jogador, vez, operariosNaCidade) {
-    const { estado } = this;
-    const unidade = this.nomeDaFichaDeTreino(tipo);
-    const regra = tipo === "operarios" ? TD.Operarios : TD[EDIFICIOS_DA_CIDADE[tipo].classe];
-    const { custoEmOuro, custoEmMadeira } = regra;
-    const custo = iconesDoCusto({ ouro: custoEmOuro, madeira: custoEmMadeira });
-    const producao = `<p class="edificio-producao"><span>Treina ${unidade}</span>${custo}</p>`;
-    const livres = treinos.filter(vaga => !vaga.treino);
-    const prontos = treinos.filter(({ treino }) => treino && treino.turnoDisponivel <= estado.turno);
-    const emTreino = treinos.filter(({ treino }) => treino && treino.turnoDisponivel > estado.turno);
-    const reforco = prontos.find(vaga => vaga.colocavel);
-    const podeConcluir = vez && this.cidadeAberta.acao !== "reforcos";
-    const obraPronta = podeConcluir && obras.find(obra => estado.podeConcluirQuartel(obra.id));
-    const acao = (nome, texto, vaga) =>
-      `<button class="btn-avancar" type="button" data-acao="${nome}" data-vaga="${vaga}">${texto}</button>`;
-    const situacoes = [];
-
-    if (livres.length) situacoes.push(livres.length === 1 ? "1 vaga livre" : `${livres.length} vagas livres`);
-    if (prontos.length) {
-      const podeColocar = vez && estado.fase === "colocar-em-jogo" && this.cidadeAberta.acao !== "obras";
-      const prontosParaColocar = prontos.length === 1 ? "1 reforço pronto" : `${prontos.length} reforços prontos`;
-      const espera = !vez ? "aguarde sua vez" : estado.fase !== "colocar-em-jogo" ? "colocação em Colocar em Jogo"
-        : podeColocar && !reforco ? "sem vaga para colocar" : "";
-      situacoes.push([prontosParaColocar, espera].filter(Boolean).join(" · "));
-    }
-    for (const turno of [...new Set(emTreino.map(({ treino }) => treino.turnoDisponivel))].sort((a, b) => a - b)) {
-      const quantidade = emTreino.filter(({ treino }) => treino.turnoDisponivel === turno).length;
-      situacoes.push(`${quantidade} em treino · colocação a partir do turno ${turno}`);
-    }
-    if (obras.length) {
-      const rotulo = nivel ? "Ampliação em andamento" : "Em construção";
-      const turno = Math.min(...obras.map(obra => obra.turnoDisponivel));
-      const prazo = obraPronta ? "pronta para concluir" : turno > estado.turno ? `conclusão a partir do turno ${turno}`
-        : vez && estado.fase === "colocar-em-jogo" && operariosNaCidade >= 3 && obras.some(obra => obra.operario)
-          ? "libere uma vaga de operário na cidade" : "conclusão na fase Colocar em Jogo";
-      situacoes.push(`${rotulo} · ${prazo}`);
-    }
-
-    let proximaAcao = "";
-    if (reforco) {
-      const escolherDestino = estado.fortesDoJogador(jogador.id).length > 0;
-      proximaAcao = acao("colocarReforco", escolherDestino ? "Escolher destino" : `Colocar ${unidade}`, reforco.id);
-    } else if (obraPronta) {
-      proximaAcao = acao("concluirQuartel", nivel ? "Concluir ampliação" : "Concluir construção", obraPronta.id);
-    } else if (livres.length) {
-      const vaga = livres.find(item => item.disponivel);
-      if (!vez) situacoes.push("Aguarde sua vez para recrutar");
-      else if (estado.fase !== "compra") situacoes.push("Recrutamento no Fortalecimento");
-      else if (estado.opcaoCompraAtual) situacoes.push("Fortalecimento já confirmado");
-      else if (vaga && this.modoCidade !== "recrutamento") proximaAcao = acao("recrutar", "Abrir Recrutar", vaga.id);
-      else if (!vaga) {
-        const { custo: custoDaVaga, impedimento } = estado.avaliarRecrutamento([{ tipo, id: livres[0].id }]);
-        if (impedimento === "recursos") situacoes.push(avisoDeRecursosEmFalta(estado.recursosQueFaltamParaConstruir(custoDaVaga)));
-        else if (impedimento === "reserva") situacoes.push("Limite de unidades atingido");
-        else situacoes.push("Recrutamento indisponível");
-      }
-    }
-
-    const status = situacoes.map(texto => `<li>${texto}</li>`).join("");
-    return { info: `${nivel ? producao : ""}<ul class="edificio-situacao">${status}</ul>`, acao: proximaAcao };
   }
 
   configurarGestosDaPlanta() {
@@ -2640,13 +2503,32 @@ TD.Interface = class Interface {
       ponteiros.clear();
       vistaPlanta.removeAttribute("data-arrastando");
     });
+    window.addEventListener("resize", () => {
+      if (dialogo.open && vistaPlanta.style.blockSize) this.reservarAlturaDaPlantaAmpliada();
+    });
+  }
+
+  reservarAlturaDaPlantaAmpliada() {
+    const { vistaPlanta } = this.cartao;
+    const ampliada = vistaPlanta.hasAttribute("data-ampliada");
+    const { scrollLeft, scrollTop } = vistaPlanta;
+    vistaPlanta.removeAttribute("data-ampliada");
+    vistaPlanta.style.removeProperty("block-size");
+    vistaPlanta.style.blockSize = `${vistaPlanta.getBoundingClientRect().height}px`;
+    if (ampliada) {
+      vistaPlanta.setAttribute("data-ampliada", "");
+      vistaPlanta.scrollTo(scrollLeft, scrollTop);
+    }
   }
 
   atualizarZoomDaCidade(nivel = this.zoomDaCidade, x, deslocamento = 0) {
-    const { vistaPlanta } = this.cartao;
+    const { vistaPlanta, dialogo } = this.cartao;
     const anterior = Number(vistaPlanta.style.getPropertyValue("--zoom-cidade")) || 1;
     this.zoomDaCidade = Math.max(100, Math.min(130, nivel));
     const escala = vistaPlanta.hasAttribute("data-zoom-ativo") ? this.zoomDaCidade / 100 : 1;
+    const manterAltura = escala > 1 && dialogo.classList.contains("cidade-em-fortalecimento");
+    if (manterAltura && !vistaPlanta.style.blockSize) this.reservarAlturaDaPlantaAmpliada();
+    else if (!manterAltura) vistaPlanta.style.removeProperty("block-size");
     if (escala === anterior && !deslocamento) return;
     const ancora = x === undefined ? vistaPlanta.clientWidth / 2 : x - vistaPlanta.getBoundingClientRect().left;
     const posicao = (vistaPlanta.scrollLeft + ancora) * escala / anterior - ancora + deslocamento;
