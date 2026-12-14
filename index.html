@@ -68,6 +68,13 @@
   <div id="app" hidden>
     <header class="topo">
       <h1>Warcraft III - Boardgame</h1>
+      <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9v6h4l5 4V5L7 9Z"/>
+          <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+          <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
+        </svg>
+      </button>
       <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
       <a class="voltar-menu" href="index.html">Menu inicial</a>
       <div class="turno" id="indicador-turno" tabindex="-1">
@@ -287,7 +294,16 @@
   </dialog>
 
   <dialog id="cartao-combate" class="cartao-cidade cartao-combate" aria-labelledby="combate-titulo">
-    <h2 id="combate-titulo">Combate</h2>
+    <header class="cabecalho-combate">
+      <h2 id="combate-titulo">Combate</h2>
+      <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9v6h4l5 4V5L7 9Z"/>
+          <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+          <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
+        </svg>
+      </button>
+    </header>
     <div id="combate-conteudo"></div>
     <div id="sorteio-cartas-batalha" class="sorteio-cartas-batalha" aria-live="polite"></div>
   </dialog>
@@ -337,6 +353,7 @@
   <!-- visual -->
   <script src="js/icones.js"></script>
   <script src="js/render.js?v=589b94956a2a"></script>
+  <script src="js/som-da-partida.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

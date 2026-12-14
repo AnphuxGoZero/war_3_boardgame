@@ -1,0 +1,46 @@
+# Planejamento
+
+A fase atual é a reprodução fiel das regras do manual, conforme as decisões aprovadas em [PROJETO.md](PROJETO.md).
+
+| Etapa | Status | Entrega ou dependência |
+|---|---|---|
+| 1. Base funcional | Concluída | Seleção, coordenadas, vizinhança, dois jogadores e alternância básica. |
+| 2. Tabuleiro | Concluída | Montagem por configuração editável, com diagnóstico opcional de conexões e testes independentes do mapa atual. Decisão revista em 04/12/2026. |
+| Zoom e miniaturas no celular | Ajustados e verificados em 13/12/2026 | Pinça ajusta o zoom entre 80% e 300%. Cada miniatura fica no espaço livre mais próximo da respectiva cidade. |
+| Arte dos hexágonos | Concluída e verificada em 10/12/2026 | Base comum de grama, detalhes de terreno transparentes, oito artes de objetivo sorteadas por partida e bandeiras de 1 e 2 PV conforme o mapa. |
+| 3A. Preparação dos recursos | Concluída e verificada em 02/12/2026 | Ambos os jogadores iniciam com 5 de madeira e 5 de ouro. Saldos, painel e preservação do mapa verificados conforme o registro em `PROJETO.md`. |
+| 3B. Bases da Coleta | Concluída e verificada em 02/12/2026 | Operários nas cidades, Movimento automático da Rubra, controle da Azul pela pessoa jogadora e entrada na fase de Coleta. |
+| 3C. Coleta e exaustão | Concluída e ajuste de interface verificado em 10/12/2026 | Dado de seis faces, coleta manual por hexágono e coleta automática da Rubra. Minas e florestas têm artes próprias para os estados cheio, parcial e exaurido. O cartão responsivo soma madeira e ouro. **Coletar tudo** muda para **Concluir** para enviar o total ao estoque antes de avançar. |
+| 4A. Colocar em Jogo | Concluída e ajuste de interface verificado em 10/12/2026 | Colocação respeitando a vaga e o turno de disponibilidade. **Colocar unidades** e **Finalizar construção** são atalhos separados que abrem diretamente a ação correspondente na cidade. As fichas mantêm seu tamanho durante o arraste. A partida vai direto para o Fortalecimento quando ninguém puder colocar peças ou concluir obras. |
+| 4B. Fortalecimento e treino de operários | Concluída e ajuste de interface verificado em 13/12/2026 | Treino por 1 ouro, automação da Rubra e retorno ao Movimento com a iniciativa alternada. A aba ativa vira **Confirmar** quando há uma seleção. Trocar de aba descarta as escolhas pendentes e preserva as dimensões do cartão. Depois da confirmação, as três abas da cidade dão lugar a **Encerrar turno**. |
+| 5A. Quartel e infantaria | Concluída e verificada | Três unidades iniciais, distribuídas uma por hexágono vazio adjacente à cidade no Jogo normal. Treino de infantaria corpo a corpo, ficha no quartel e colocação condicionada a uma vaga. |
+| 5B. Movimento e encontros da infantaria | Concluída e verificada | Movimento de um hexágono, vagas na cidade e identificação de encontros. |
+| 5C. Combate de infantaria | Concluída para unidades corpo a corpo | Dados, flancos, baixas e retirada visual de operários indefesos em cada hexágono afetado. Efeitos de cartas permanecem pendentes. |
+| 5D. Ocupação de cidades | Concluída e verificada | Batalha nas fortalezas, marcador permanente, reforços e vitória por eliminação. |
+| 6A. Quartéis anexos | Concluída e ajuste de interface verificado em 10/12/2026 | Construção com operário, conclusão na cidade, escolha da categoria de Fortalecimento e treino de infantaria em paralelo. A planta distingue lotes demarcados, obras com andaime e edifícios concluídos. **Construir** abre sua área mesmo depois que a cidade atinge o limite de edifícios. Obras marcadas recebem borda dourada e um visto. O aviso informa quanto falta para confirmar a seleção. |
+| 6B. Evolução da infantaria | Concluída e verificada em 02/12/2026 | Níveis e Forças de cada facção, requisitos de quartéis, Ataque de Área rubro, ponto de vitória ao atingir o nível máximo e consulta da unidade pelo mapa. |
+| 7A. Pontuação e vitória | Concluída para as fontes atuais | A própria cidade garante 3 pontos mesmo sem guarnição enquanto estiver livre de tropas inimigas. Objetivos pontuam pela presença de tropas. Vitória aos 15 pontos verificada em teste. |
+| 7B. Fortes no mapa | Concluída e ajuste visual verificado em 10/12/2026 | Construção pelo hexágono ou pela ficha do operário, conclusão no turno seguinte, colocação de reforços pelo mapa ou pela planta da cidade e destruição após o Movimento. Cada forte usa o ícone da sua facção no mapa. A planta mostra o terreno de cada forte próprio e permite escolher o destino por arraste ou seleção. |
+| 8A. Unidades à distância | Concluída e verificada | Edifício, treino, colocação, movimento e fase de combate anterior ao corpo a corpo. |
+| 8B. Evolução à distância | Concluída e verificada em 02/12/2026 | Três níveis por facção e ponto de vitória no nível máximo. Cura e Sede de Sangue aparecem no cartão da unidade e têm seus efeitos destacados na batalha. |
+| 9A. Unidades voadoras | Concluída e verificada em 02/12/2026 | Edifício, treino, colocação, voo sobre montanhas e ataque aéreo entre a distância e o corpo a corpo. O modo Batalha inclui as três classes. |
+| 9B. Evolução das voadoras | Concluída e verificada em 03/12/2026 | Três níveis para Humanos e dois para Orcs, com ponto de vitória no nível máximo. Ataque de Área dos Humanos no nível 3, com teste disponível no modo Batalha. |
+| 10A. Cartas de experiência | Concluída e verificada em 03/12/2026 | Baralhos de 21 cartas com composição estimada aprovada para Humanos e Orcs. Compra inicial e em batalha, descarte reciclável, mão no painel lateral e Pontos de Vitória jogáveis. |
+| 10B. Efeitos das cartas de experiência | Concluída e ajuste verificado em 10/12/2026 | Recursos, Rapidez, Portal de Cidade e os oito efeitos exclusivos. Rapidez pode ser usada durante o próprio Movimento nas fichas que ainda não se deslocaram. O botão **Cancelar** e Esc interrompem a escolha de alvos ou a preparação do Portal. |
+| 11A. Movimento de combate da IA | Concluída e verificada em 03/12/2026 | Guarnição, disputa de objetivos, apoio de flancos, avanço animado e escolha automática dos campos nos ataques dos Orcs. |
+| Menu e escolha de raças | Concluída e verificada em 10/12/2026 | Jogo normal e Batalha teste permitem escolher entre quatro raças para a pessoa e o computador. Em Batalha teste, Mortos-Vivos e Elfos Noturnos começam com as cartas exclusivas e os níveis necessários para testar suas habilidades. |
+| Escolha de mapa | Concluída e verificada em 10/12/2026 | Jogo normal oferece seis mapas de dois jogadores com miniaturas geradas da montagem. O Passo das Duas Serras acrescenta duas rotas em torno de um vão usando os moldes existentes. |
+| Mapas para três e quatro facções | Implementada e verificada em 10/12/2026 | Três livres, quatro livres e 2×2 disponíveis no Jogo normal, com uma facção humana e as demais sob controle da IA. Meta de 15 pontos individuais ou 30 por equipe, respectivamente. Equilíbrio em partidas completas pendente. |
+| Salvamento e tela inicial | Implementada e atualizada em 13/12/2026 | Tela para gravar e retomar partidas em três espaços locais, no Jogo normal ou em Batalha teste. A tela inicial tem título em duas linhas, chuva e névoa leves, com suporte a movimento reduzido. |
+| Nome e cartões da seleção | Implementada e verificada em 10/12/2026 | Warcraft III - Boardgame na interface e na documentação. Escolha de facção pelos cartões fixos no topo da configuração, verificada a 320 e 1.024 px. |
+| Artes das construções e sedes | Implementada e verificada em 10/12/2026 | 36 ícones para os três níveis dos edifícios militares. A vista principal própria exibe nomes, níveis e controle de zoom. A Arquearia humana passa a Santuário Arcano a partir do nível 2. Os cartões e as miniaturas ao lado do mapa usam as mesmas quatro artes de sede do tabuleiro. |
+| Consulta de prédios na vila própria | Ajustada e verificada em 13/12/2026 | Durante Colocar em Jogo, obras prontas podem ser concluídas pela planta ou pelo atalho. As demais ilustrações na vista de consulta são estáticas. |
+| Som dos dados | Implementado e verificado em 13/12/2026 | Os MP3 originais tocam sobrepostos e podem continuar após o término da animação. O controle de som guarda a preferência no navegador. |
+| Feedback de recrutamento | Implementado e verificado em 13/12/2026 | Pulso, visto e som ao marcar uma vaga. O visto fica até desmarcar ou confirmar. O movimento reduzido e o controle de som da partida são respeitados. |
+| Brasões de evolução | Implementados e verificados em 13/12/2026 | Brasão ao lado do prédio, Força na bolinha superior e prévia do próximo nível com pulso e som ao marcar. Desmarcar restaura a ficha atual. As artes conservam posição e tamanho nas três abas. |
+
+A ordem das etapas futuras permanece em discussão. Os assuntos incluem outros tipos de unidade de combate, seu treinamento, colocação e evolução, cidades, construções, combate, cartas, habilidades, condições de vitória, expansão da inteligência artificial e um modo para dois jogadores humanos. Registre o andamento, os testes e as decisões conforme cada etapa for autorizada.
+
+As miniaturas das classes das etapas 6B, 8B e 9B exibem a gradação aprovada de nível por divisas douradas.
+
+As fases de aperfeiçoamento e expansão dependem de aprovação para começar.
