@@ -139,6 +139,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.consulta = window.matchMedia(config.tabuleiro.consultaVertical);
     this.arraste = null;
     this.arrasteMapa = null;
+    this.toques = new Map();
+    this.pinca = null;
     this.ignorarCliqueAposArraste = false;
     this.escolhendoForte = false;
     this.alvosDaCarta = null;
@@ -155,6 +157,12 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.svg.setAttribute("role", "group");
     this._desenhar();
     this._marcarDestinos();
+    this.svg.addEventListener("click", e => {
+      if (this.ignorarCliqueAposArraste && e.detail > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
     this.svg.addEventListener("click", e => this._aoClicar(e));
     this.svg.addEventListener("dblclick", e => {
       if (this.alvosDaCarta) return;
@@ -177,12 +185,12 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.svg.addEventListener("pointerdown", e => this._iniciarArraste(e));
     this.svg.addEventListener("pointermove", e => this._acompanharArraste(e));
     this.svg.addEventListener("pointerup", e => this._soltarFicha(e));
-    this.svg.addEventListener("pointercancel", e => this._encerrarArraste(e.pointerId));
+    this.svg.addEventListener("pointercancel", e => this._encerrarPonteiro(e));
     this.svg.addEventListener("lostpointercapture", e => {
       if (e.target === this.svg) this._encerrarArraste(e.pointerId);
     });
     this.svg.addEventListener("pointerleave", e => {
-      if (!this.svg.hasPointerCapture(e.pointerId)) this._encerrarArraste(e.pointerId);
+      if (!this.svg.hasPointerCapture(e.pointerId)) this._encerrarPonteiro(e);
     });
     estado.eventos.on("selecao:mudou", () => {
       if (this.arraste && !estado.pecasSelecionadas.some(peca => peca.id === this.arraste.pecaId)) this._encerrarArraste();
@@ -231,6 +239,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     // Ao girar o celular / redimensionar, redesenha na orientação certa.
     this.consulta.addEventListener("change", () => {
       this._encerrarArraste();
+      this.pinca = null;
       this._desenhar();
       this._marcarDestinos();
     });
@@ -258,8 +267,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
 
   _ajustarZoom(nivel, posicao, ponto) {
     const zoom = Math.max(80, Math.min(300, nivel));
-    if (zoom === this.zoom) return;
-    this._encerrarArraste();
+    if (zoom === this.zoom && !ponto) return;
+    if (zoom !== this.zoom) this._encerrarArraste();
     const area = this.svg.parentElement;
     const { left, top } = area.getBoundingClientRect();
     const clientX = posicao?.clientX ?? left + area.clientWidth / 2;
@@ -319,35 +328,57 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const width = this.raio * 2.5;
     const height = this.raio * 1.65;
     const folga = this.raio * .36;
-    const vertical = this.vertical;
-    const eixo = vertical ? "y" : "x";
-    const transversal = vertical ? "x" : "y";
-    const tamanho = vertical ? height : width;
-    const metade = (vertical ? width : height) / 2;
-    const minimo = vertical ? "minY" : "minX";
-    const maximo = vertical ? "maxY" : "maxX";
-    const meio = (limites[minimo] + limites[maximo]) / 2;
+    const ocupadas = [...caixas.values()];
+    const eixoPrincipal = this.vertical ? "y" : "x";
+    const meio = {
+      x: (limites.minX + limites.maxX) / 2,
+      y: (limites.minY + limites.maxY) / 2
+    };
+    const sobrepoe = (a, b) => a.minX < b.maxX + folga && a.maxX > b.minX - folga &&
+      a.minY < b.maxY + folga && a.maxY > b.minY - folga;
+
     for (const cidade of tab.cidades.values()) {
       const centro = this._centro(tab.obter(cidade.territorio));
-      const sentidoPositivo = centro[eixo] >= meio;
-      const faixa = caixas.filter(caixa => vertical
-        ? caixa.minX < centro.x + metade && caixa.maxX > centro.x - metade
-        : caixa.minY < centro.y + metade && caixa.maxY > centro.y - metade);
-      const borda = sentidoPositivo ? Math.max(...faixa.map(caixa => caixa[maximo])) : Math.min(...faixa.map(caixa => caixa[minimo]));
-      const posicao = {
-        [eixo]: sentidoPositivo ? borda + folga : borda - folga - tamanho,
-        [transversal]: centro[transversal] - metade
-      };
+      const caixaCidade = caixas.get(cidade.territorio);
+      const outroEixo = eixoPrincipal === "x" ? "y" : "x";
+      const candidatos = [eixoPrincipal, outroEixo].flatMap(eixo => {
+        const positivo = centro[eixo] >= meio[eixo] ? 1 : -1;
+        return [positivo, -positivo].map(sentido => {
+          const horizontal = eixo === "x";
+          const tamanho = horizontal ? width : height;
+          const min = horizontal ? "minX" : "minY";
+          const max = horizontal ? "maxX" : "maxY";
+          const borda = sentido === 1 ? max : min;
+          const caixa = { minX: centro.x - width / 2, minY: centro.y - height / 2 };
+          caixa.maxX = caixa.minX + width;
+          caixa.maxY = caixa.minY + height;
+          let limite = caixaCidade[borda];
+          // Avança apenas quando há uma peça ou miniatura no espaço escolhido.
+          for (;;) {
+            caixa[min] = sentido === 1 ? limite + folga : limite - folga - tamanho;
+            caixa[max] = caixa[min] + tamanho;
+            const obstaculos = ocupadas.filter(item => sobrepoe(caixa, item) &&
+              sentido * (item[borda] - limite) > 0);
+            if (!obstaculos.length) break;
+            limite = sentido === 1 ? Math.max(...obstaculos.map(item => item[borda]))
+              : Math.min(...obstaculos.map(item => item[borda]));
+          }
+          return { caixa, distancia: Math.abs(limite - caixaCidade[borda]) };
+        });
+      });
+      candidatos.sort((a, b) => a.distancia - b.distancia);
+      const { caixa } = candidatos[0];
+      ocupadas.push(caixa);
       const id = cidade.id;
       const espaco = this.camMiniaturas.querySelector(`[data-cidade-id="${id}"]`) || this._el("foreignObject", {
         class: "espaco-miniatura-cidade", "data-cidade-id": id, "data-nome-cidade": cidade.nome, width, height
       }, this.camMiniaturas);
-      espaco.setAttribute("x", posicao.x);
-      espaco.setAttribute("y", posicao.y);
-      limites.minX = Math.min(limites.minX, posicao.x);
-      limites.minY = Math.min(limites.minY, posicao.y);
-      limites.maxX = Math.max(limites.maxX, posicao.x + width);
-      limites.maxY = Math.max(limites.maxY, posicao.y + height);
+      espaco.setAttribute("x", caixa.minX);
+      espaco.setAttribute("y", caixa.minY);
+      limites.minX = Math.min(limites.minX, caixa.minX);
+      limites.minY = Math.min(limites.minY, caixa.minY);
+      limites.maxX = Math.max(limites.maxX, caixa.maxX);
+      limites.maxY = Math.max(limites.maxY, caixa.maxY);
     }
   }
 
@@ -360,16 +391,17 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.svg.classList.toggle("vertical", this.vertical);
 
     // Limites para o viewBox.
-    const caixas = tab.todos().map(t => {
+    const caixas = new Map(tab.todos().map(t => {
       const pontos = this._vertices(t);
-      return {
+      return [t.id, {
         minX: Math.min(...pontos.map(p => p.x)), maxX: Math.max(...pontos.map(p => p.x)),
         minY: Math.min(...pontos.map(p => p.y)), maxY: Math.max(...pontos.map(p => p.y))
-      };
-    });
+      }];
+    }));
+    const territorios = [...caixas.values()];
     const limites = {
-      minX: Math.min(...caixas.map(c => c.minX)), maxX: Math.max(...caixas.map(c => c.maxX)),
-      minY: Math.min(...caixas.map(c => c.minY)), maxY: Math.max(...caixas.map(c => c.maxY))
+      minX: Math.min(...territorios.map(c => c.minX)), maxX: Math.max(...territorios.map(c => c.maxX)),
+      minY: Math.min(...territorios.map(c => c.minY)), maxY: Math.max(...territorios.map(c => c.maxY))
     };
     this._posicionarMiniaturas(limites, caixas);
     const { minX, maxX, minY, maxY } = limites;
@@ -648,7 +680,6 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   _aoClicar(e) {
-    if (this.ignorarCliqueAposArraste && e.detail > 0) return;
     if (this.alvosDaCarta) {
       const id = e.target.closest(".territorio[data-alvo-carta='sim']")?.dataset.id;
       if (id) this.estado.eventos.emit("carta-mapa:escolha", id);
@@ -819,7 +850,37 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     return ponto.matrixTransform(matriz.inverse());
   }
 
+  _medirPinca() {
+    const [a, b] = this.toques.values();
+    return {
+      clientX: (a.clientX + b.clientX) / 2,
+      clientY: (a.clientY + b.clientY) / 2,
+      distancia: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+    };
+  }
+
+  _encerrarPonteiro(e) {
+    if (this.toques.delete(e.pointerId) && this.pinca) {
+      this.pinca = this.toques.size >= 2 ? this._medirPinca() : null;
+    }
+    this._encerrarArraste(e.pointerId);
+  }
+
   _iniciarArraste(e) {
+    if (e.pointerType === "touch") {
+      this.toques.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+      if (this.toques.size >= 2) {
+        if (!this.pinca) {
+          this._encerrarArraste();
+          this.ignorarCliqueAposArraste = true;
+          this.pinca = this._medirPinca();
+          for (const id of this.toques.keys()) this.svg.setPointerCapture(id);
+        } else {
+          this.svg.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+    }
     if (this.arraste || this.arrasteMapa || !e.isPrimary || e.button !== 0) return;
     this.ignorarCliqueAposArraste = false;
     if (e.target.closest(".miniatura-cidade")) return;
@@ -844,6 +905,16 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   _acompanharArraste(e) {
+    if (this.toques.has(e.pointerId)) {
+      this.toques.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+      if (this.pinca) {
+        const anterior = this.pinca;
+        const atual = this._medirPinca();
+        this.pinca = atual;
+        this._ajustarZoom(this.zoom * atual.distancia / anterior.distancia, atual, this._pontoSvg(anterior));
+        return;
+      }
+    }
     if (this.arrasteMapa?.ponteiro === e.pointerId) {
       const { x, y, scrollLeft, scrollTop } = this.arrasteMapa;
       const dx = e.clientX - x;
@@ -883,6 +954,11 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   _soltarFicha(e) {
+    if (this.pinca) {
+      this._encerrarPonteiro(e);
+      return;
+    }
+    this.toques.delete(e.pointerId);
     if (this.arrasteMapa?.ponteiro === e.pointerId) {
       this._encerrarArraste(e.pointerId);
       return;
