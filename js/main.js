@@ -1,0 +1,418 @@
+/**
+ * main.js — Ponto de entrada: monta o estado e liga render + interface.
+ * Novos sistemas (movimentação, combate, construção, IA) devem ser criados
+ * aqui, recebendo o mesmo "estado" e ouvindo/emitindo eventos.
+ */
+(async function () {
+  const entrada = new URLSearchParams(window.location.search);
+  const salvamento = TD.Salvamento;
+  const carregando = entrada.get("modo") === "carregar";
+  const espacoSolicitado = Number(entrada.get("espaco") ?? "1");
+  const leitura = carregando ? salvamento.ler(espacoSolicitado) : {};
+  const partidaSalva = leitura.partida;
+  const parametros = partidaSalva ? new URLSearchParams(partidaSalva.parametros) : entrada;
+  const modo = parametros.get("modo");
+  if (carregando && (!partidaSalva || modo !== partidaSalva.modo)) {
+    mostrarMenu(leitura.aviso || (partidaSalva ? "Salvamento incompatível." : "Este espaço está vazio."));
+    return;
+  }
+  if (modo !== "normal" && modo !== "batalha") {
+    mostrarMenu();
+    return;
+  }
+  let config = TD.CONFIG;
+  const batalha = modo === "batalha";
+  const mapasDisponiveis = Object.entries(TD.MAPAS);
+  const idMapa = parametros.get("mapa");
+  if (parametros.get("configurar") === "1") {
+    mostrarEntrada();
+    return;
+  }
+  if (!batalha && idMapa !== null && !mapasDisponiveis.some(([id]) => id === idMapa)) {
+    mostrarEntrada("Escolha um mapa disponível.");
+    return;
+  }
+  config = { ...config, mapa: batalha ? TD.CENARIO_BATALHA.mapa : idMapa ?? config.mapa };
+  let mapa = TD.MAPAS[config.mapa];
+  const racaJogador = parametros.get("jogador");
+  const racaAdversario = parametros.get("adversario");
+  if (mapa.jogadores > 2) {
+    const humano = racaJogador ?? "azul";
+    if (!Object.hasOwn(config.faccoes, humano)) {
+      mostrarEntrada("Escolha uma raça disponível.");
+      return;
+    }
+    const porLado = faccoesPorLado(mapa, humano);
+    const reserva = config.jogadores.find(jogador => jogador.tipo === "humano").recursos;
+    const jogadores = [...porLado.values()].map((faccao, i) => ({
+      id: i + 1, nome: config.faccoes[faccao].nome, faccao, cor: config.faccoes[faccao].cor,
+      tipo: faccao === humano ? "humano" : "computador", recursos: reserva,
+      equipe: mapa.formato === "equipes"
+        ? Object.keys(config.equipes).find(id => config.equipes[id].includes(faccao)) : undefined
+    }));
+    mapa = { ...mapa, pecas: mapa.pecas.map(peca => peca.cidade
+      ? { ...peca, faccao: porLado.get(peca.faccao), cidade: { ...peca.cidade, nome: config.faccoes[porLado.get(peca.faccao)].cidade } }
+      : peca) };
+    config = { ...config, jogadores };
+  } else if (racaJogador !== null || racaAdversario !== null) {
+    if (!Object.hasOwn(config.faccoes, racaJogador) || !Object.hasOwn(config.faccoes, racaAdversario) ||
+      racaJogador === racaAdversario) {
+      mostrarEntrada("Escolha duas raças disponíveis e diferentes.");
+      return;
+    }
+    const porLado = new Map(config.jogadores.map(jogador => [jogador.faccao,
+      config.faccoes[jogador.tipo === "humano" ? racaJogador : racaAdversario]]));
+    const jogadores = config.jogadores.map(jogador => {
+      const { id: faccao, cor } = porLado.get(jogador.faccao);
+      return { ...jogador, faccao, cor };
+    });
+    const pecas = mapa.pecas.map(peca => {
+      const raca = porLado.get(peca.faccao);
+      if (!raca || raca.id === peca.faccao) return peca;
+      const cidade = peca.cidade && { ...peca.cidade, nome: raca.cidade };
+      return { ...peca, faccao: raca.id, cidade };
+    });
+    config = { ...config, jogadores };
+    mapa = { ...mapa, pecas };
+  }
+  const estado = new TD.Estado(config, mapa);
+  let artesSalvas;
+  if (partidaSalva) {
+    try {
+      artesSalvas = salvamento.restaurar(estado, partidaSalva);
+    } catch {
+      mostrarMenu("Não foi possível carregar. O salvamento está danificado ou o mapa mudou.");
+      return;
+    }
+  } else if (batalha) {
+    prepararBatalha(estado, {
+      comEvolucaoDistancia: parametros.get("evoluir-distancia") === "1",
+      voadorasNoMaximo: parametros.get("voadoras-no-maximo") === "1"
+    });
+  }
+  document.getElementById("tela-inicial").hidden = true;
+  TD.instalarIcones();
+
+  // Acesso pelo console do navegador. A leitura de validacao executa o diagnóstico.
+  TD.jogo = {
+    estado,
+    modo,
+    get validacao() {
+      const faccoes = Object.fromEntries(estado.jogadores.map(({ faccao }) => [faccao, config.faccoes[faccao]]));
+      return TD.Conexoes.validar(estado.tabuleiro, faccoes);
+    }
+  };
+
+  const app = document.getElementById("app");
+  app.inert = true;
+  app.classList.add("aguardando-cartas");
+  app.hidden = false;
+  const render = new TD.RenderTabuleiro(document.getElementById("tabuleiro"), estado, config, artesSalvas);
+  const interfaceJogo = new TD.Interface(estado, config, render);
+  if (!partidaSalva) await TD.Interface.apresentarCartasIniciais(estado);
+  app.classList.remove("aguardando-cartas");
+  app.inert = false;
+  interfaceJogo.anunciarVez();
+  TD.IA.acompanhar(estado, (peca, caminho) => render.animarMovimento(peca, caminho), { retomada: Boolean(partidaSalva) });
+  document.getElementById("indicador-turno").focus({ preventScroll: true });
+  if (!batalha) {
+    window.scrollTo(0, 0);
+    render.enquadrarCidadeInicial();
+  }
+
+  const resultadoSalvar = document.getElementById("resultado-salvar-partida");
+  function informar(texto) {
+    resultadoSalvar.hidden = false;
+    resultadoSalvar.textContent = texto;
+  }
+  estado.eventos.on("turno:mudou", () => {
+    resultadoSalvar.hidden = true;
+    resultadoSalvar.textContent = "";
+  });
+  const botaoSalvar = document.getElementById("salvar-partida");
+  function podeSalvarAgora() {
+    return salvamento.podeSalvar(estado) && !interfaceJogo.recolhendoTudo && !interfaceJogo.transferindoColeta;
+  }
+  const abrirParaSalvar = configurarTelaDeSalvamentos(botaoSalvar, {
+    salvar(espaco) {
+      if (!podeSalvarAgora()) return "Salve na sua vez, após concluir a ação em andamento.";
+      salvamento.gravar(estado, parametros, render.artesDosObjetivos, espaco);
+      informar(`Partida salva no espaço ${espaco}.`);
+    }
+  });
+  botaoSalvar.addEventListener("click", () => {
+    if (!podeSalvarAgora()) {
+      informar("Salve na sua vez, após concluir o combate ou a ação em andamento.");
+      return;
+    }
+    abrirParaSalvar(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }));
+  });
+
+  function mostrarMenu(mensagem) {
+    const botao = document.getElementById("carregar-partida");
+    const abrir = configurarTelaDeSalvamentos(botao, { mensagem });
+    botao.addEventListener("click", () => abrir());
+    if (mensagem) {
+      botao.focus();
+      abrir();
+    }
+  }
+
+  function configurarTelaDeSalvamentos(botao, { salvar, mensagem } = {}) {
+    const dialogo = document.getElementById("tela-salvamentos");
+    const titulo = document.getElementById("titulo-salvamentos");
+    const contexto = document.getElementById("contexto-salvamentos");
+    const lista = document.getElementById("espacos-salvamentos");
+    const aviso = document.getElementById("aviso-salvamentos");
+    const resumoMenu = document.getElementById("resumo-partidas-salvas");
+    const acao = salvar ? "Salvar" : "Carregar";
+    let mensagemDaTela = mensagem;
+    titulo.textContent = `${acao} partida`;
+
+    function avisar(texto) {
+      aviso.textContent = texto || "";
+      aviso.hidden = !texto;
+    }
+
+    function escolher(espaco) {
+      const { partida, ocupado, bloqueado, aviso: avisoEspaco } = salvamento.ler(espaco);
+      if (bloqueado || (!salvar && !partida)) {
+        atualizar();
+        avisar(avisoEspaco || "Este espaço está vazio.");
+        return;
+      }
+      if (!salvar) {
+        window.location.assign(`?modo=carregar&espaco=${espaco}`);
+        return;
+      }
+      if (ocupado && !window.confirm(`Substituir o salvamento do espaço ${espaco}?`)) return;
+      try {
+        const erro = salvar(espaco);
+        if (erro) avisar(erro);
+        else dialogo.close();
+      } catch {
+        avisar("Não foi possível salvar. Confira se há espaço e se o navegador permite armazenamento local.");
+      }
+    }
+
+    function atualizar(antesDeAbrir = false) {
+      const espacos = salvamento.listar();
+      if (!salvar) {
+        const ocupados = espacos.filter(({ ocupado }) => ocupado).length;
+        resumoMenu.textContent = espacos.every(({ bloqueado }) => bloqueado) ? "Armazenamento indisponível"
+          : ocupados ? `${ocupados} de ${espacos.length} espaços ocupados` : "Nenhuma partida salva";
+      }
+      if (!antesDeAbrir && !dialogo.open) return;
+      const foco = document.activeElement?.dataset.espaco;
+      lista.replaceChildren(...espacos.map(({ espaco, partida, ocupado, bloqueado, aviso }) => {
+        const item = document.createElement("li");
+        const detalhes = document.createElement("div");
+        const nome = document.createElement("h3");
+        const resumo = document.createElement("p");
+        const botaoEspaco = document.createElement("button");
+        const falhouAoCarregar = Boolean(mensagemDaTela) && espaco === espacoSolicitado && partida;
+        nome.textContent = `Espaço ${espaco}`;
+        resumo.id = `resumo-salvamento-${espaco}`;
+        resumo.textContent = falhouAoCarregar ? "Não foi possível carregar este salvamento."
+          : partida ? salvamento.resumo(partida) : aviso || "Vazio";
+        detalhes.append(nome, resumo);
+        const data = new Date(partida?.salvoEm);
+        if (Number.isFinite(data.getTime())) {
+          const horario = document.createElement("time");
+          horario.dateTime = data.toISOString();
+          horario.textContent = data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+          detalhes.append(horario);
+        }
+        const rotulo = salvar && ocupado ? "Substituir" : acao;
+        botaoEspaco.type = "button";
+        botaoEspaco.className = "btn-salvar-partida";
+        botaoEspaco.dataset.espaco = espaco;
+        botaoEspaco.textContent = rotulo;
+        botaoEspaco.setAttribute("aria-label", salvar ? `${rotulo} no espaço ${espaco}` : `Carregar espaço ${espaco}`);
+        botaoEspaco.setAttribute("aria-describedby", resumo.id);
+        botaoEspaco.disabled = bloqueado || (!salvar && (!partida || falhouAoCarregar));
+        botaoEspaco.addEventListener("click", () => escolher(espaco));
+        item.append(detalhes, botaoEspaco);
+        return item;
+      }));
+      if (foco) (lista.querySelector(`button[data-espaco="${foco}"]:enabled`) || titulo).focus();
+    }
+
+    atualizar();
+    window.addEventListener("pageshow", () => atualizar());
+    window.addEventListener("storage", () => {
+      mensagemDaTela = undefined;
+      avisar();
+      atualizar();
+    });
+    dialogo.addEventListener("close", () => botao.focus());
+    return texto => {
+      contexto.textContent = texto || "";
+      contexto.hidden = !texto;
+      atualizar(true);
+      avisar(mensagemDaTela);
+      dialogo.showModal();
+    };
+  }
+
+  function mostrarEntrada(erro) {
+    if (carregando) mostrarMenu("O mapa ou as facções da partida salva ficaram indisponíveis.");
+    else mostrarConfiguracao(erro);
+  }
+
+  function faccoesPorLado(mapa, humano) {
+    const faccoes = mapa.pecas.filter(peca => peca.cidade).map(peca => peca.faccao);
+    const usaRaca = faccoes.includes(humano);
+    return new Map(faccoes.map(faccao => [faccao, !usaRaca && faccao === "azul" ? humano : faccao]));
+  }
+
+  function mostrarConfiguracao(erro) {
+    const formulario = document.getElementById("configurar-partida");
+    const titulo = document.getElementById("titulo-configurar-partida");
+    const opcoes = document.getElementById("opcoes-cenario-batalha");
+    formulario.elements.modo.value = modo;
+    titulo.textContent = batalha ? "Batalha teste" : "Jogo normal";
+    formulario.classList.toggle("modo-batalha", batalha);
+    opcoes.hidden = opcoes.disabled = !batalha;
+    if (!batalha) {
+      const escolha = document.getElementById("escolha-mapa");
+      const opcoesMapa = document.getElementById("opcoes-mapa");
+      const selecionado = mapasDisponiveis.some(([id]) => id === idMapa) ? idMapa : TD.CONFIG.mapa;
+      TD.instalarIcones();
+      for (const [id, mapa] of mapasDisponiveis) {
+        const cartao = document.createElement("label");
+        const radio = document.createElement("input");
+        const nome = document.createElement("span");
+        cartao.className = "opcao-mapa";
+        radio.type = "radio";
+        radio.name = "mapa";
+        radio.value = id;
+        radio.required = true;
+        radio.checked = id === selecionado;
+        nome.textContent = mapa.jogadores > 2
+          ? `${mapa.nome} · ${mapa.formato === "equipes" ? "2×2" : `${mapa.jogadores} livres`}`
+          : mapa.nome;
+        cartao.append(radio, TD.miniaturaDoMapa(mapa), nome);
+        opcoesMapa.append(cartao);
+      }
+      escolha.hidden = escolha.disabled = false;
+    }
+    const tituloSeuLado = document.getElementById("titulo-seu-lado");
+    const tituloOutroLado = document.getElementById("titulo-outro-lado");
+    const cartoesSeuLado = document.getElementById("cartoes-seu-lado");
+    const cartoesOutroLado = document.getElementById("cartoes-outro-lado");
+    const racas = Object.entries(config.faccoes);
+    const jogador = criarSeletor(cartoesSeuLado, "jogador", "Sua raça", "humano");
+    const adversario = criarSeletor(cartoesOutroLado, "adversario", "Raça da IA", "computador");
+
+    function criarSeletor(lista, nome, rotulo, tipo) {
+      const campo = document.createElement("select");
+      campo.name = nome;
+      campo.required = true;
+      campo.setAttribute("aria-label", rotulo);
+      for (const [id, { nome }] of racas) campo.add(new Option(nome, id));
+      campo.value = config.jogadores.find(j => j.tipo === tipo).faccao;
+      const cartao = criarCartao();
+      cartao.append(campo);
+      lista.append(cartao);
+      return campo;
+    }
+    function criarCartao() {
+      const cartao = document.createElement("li");
+      const arte = document.createElement("img");
+      const rotulo = document.createElement("span");
+      cartao.className = "cartao-faccao-partida";
+      arte.alt = "";
+      cartao.append(arte, rotulo);
+      return cartao;
+    }
+    function atualizarCartoes(lista, faccoes) {
+      faccoes.forEach((faccao, indice) => {
+        const { nome, cor } = config.faccoes[faccao];
+        const cartao = lista.children[indice] ?? lista.appendChild(criarCartao());
+        cartao.style.setProperty("--cor-faccao", cor);
+        cartao.querySelector("img").src = `assets/terrenos/cidade-${faccao}.webp`;
+        cartao.querySelector("span").textContent = nome;
+      });
+      while (lista.children.length > faccoes.length) lista.lastElementChild.remove();
+    }
+    function atualizarLados() {
+      const selecionado = formulario.querySelector("input[name=mapa]:checked");
+      const mapa = !batalha && TD.MAPAS[selecionado?.value];
+      const multiplayer = mapa?.jogadores > 2;
+      adversario.hidden = adversario.disabled = multiplayer;
+
+      for (const opcao of adversario.options) {
+        opcao.disabled = opcao.value === jogador.value;
+      }
+      if (!multiplayer && jogador.value === adversario.value) {
+        adversario.value = racas.find(([id]) => id !== jogador.value)[0];
+      }
+      const faccoes = multiplayer ? [...faccoesPorLado(mapa, jogador.value).values()] : [jogador.value, adversario.value];
+      const equipe = mapa?.formato === "equipes"
+        ? Object.values(config.equipes).find(grupo => grupo.includes(jogador.value)) : null;
+      const aliados = faccoes.filter(id => id !== jogador.value && equipe?.includes(id));
+      const rivais = faccoes.filter(id => id !== jogador.value && !equipe?.includes(id));
+      tituloSeuLado.textContent = equipe ? "Sua equipe" : "Você";
+      tituloOutroLado.textContent = equipe ? "Equipe rival" : rivais.length > 1 ? "Adversários" : "Adversário";
+      atualizarCartoes(cartoesSeuLado, [jogador.value, ...aliados]);
+      atualizarCartoes(cartoesOutroLado, rivais);
+    }
+    formulario.addEventListener("change", evento => {
+      if (["mapa", "jogador", "adversario"].includes(evento.target.name)) atualizarLados();
+    });
+    atualizarLados();
+    if (erro) {
+      const aviso = document.getElementById("aviso-configurar-partida");
+      aviso.textContent = erro;
+      aviso.hidden = false;
+    }
+    document.getElementById("modos-jogo").hidden = true;
+    formulario.hidden = false;
+    titulo.focus();
+  }
+
+  function prepararBatalha(estado, { comEvolucaoDistancia, voadorasNoMaximo }) {
+    const { recursos, nivelDistancia, anexos, lados, testesPorFaccao } = TD.CENARIO_BATALHA;
+    const primeiro = estado.jogadores.findIndex(jogador => jogador.ehHumano);
+    estado.indicePrimeiroJogador = primeiro;
+    estado.indiceJogador = primeiro;
+
+    for (const jogador of estado.jogadores) {
+      const { id: jogadorId, faccao } = jogador;
+      const { infantaria, distancia, voadora } = lados[jogador.tipo];
+      const teste = testesPorFaccao[faccao];
+      Object.assign(jogador.recursos, recursos);
+      for (const unidade of estado.infantaria.filter(unidade => unidade.jogadorId === jogadorId)) {
+        unidade.territorioId = infantaria[unidade.numero - 1];
+      }
+      estado.distancia.push(TD.Distancia.criar(jogadorId, 1, distancia));
+      estado.voadora.push(TD.Voadora.criar(jogadorId, 1, voadora));
+      if (teste?.tresTropasDistancia) {
+        estado.distancia.push(TD.Distancia.criar(jogadorId, 2, distancia), TD.Distancia.criar(jogadorId, 3, voadora));
+      }
+      if (teste?.cartasExclusivas) estado.experiencia.set(jogadorId, TD.Experiencia.preparar(faccao, { maoExclusiva: true }));
+      if (!comEvolucaoDistancia) {
+        const evolucao = estado.evolucaoDistancia.get(jogadorId);
+        evolucao.nivel = teste?.distanciaNoMaximo ? evolucao.perfis.length : nivelDistancia;
+      }
+      if (voadorasNoMaximo || teste?.voadoraNoMaximo) {
+        const evolucao = estado.evolucaoVoadora.get(jogadorId);
+        evolucao.nivel = evolucao.perfis.length;
+      }
+      for (const { tipo, numero } of anexos) {
+        const criarId = { infantaria: TD.Construcoes.idQuartel, distancia: TD.Construcoes.idEdificioDistancia,
+          voadora: TD.Construcoes.idEdificioVoadora }[tipo];
+        const id = criarId(jogadorId, numero);
+        estado.construcoes.push({ id, tipo, numero, jogadorId, operario: null, turnoDisponivel: estado.turno });
+      }
+    }
+    if (estado.jogadores.some(jogador => jogador.faccao === "elfos")) {
+      const cidade = [...estado.tabuleiro.cidades.values()].find(c => c.faccao === "elfos");
+      const local = cidade && estado.tabuleiro.obter(cidade.territorio);
+      const floresta = local && estado.tabuleiro.todos().filter(t => t.tipo === "floresta")
+        .sort((a, b) => TD.Hex.distancia(local, a) - TD.Hex.distancia(local, b))[0];
+      if (floresta) estado.exaustaoPorTerritorio.set(floresta.id, "parcial");
+    }
+  }
+})();

@@ -1,0 +1,152 @@
+/** Escolhas de movimento e de campo de batalha do jogador controlado pelo computador. */
+window.TD = window.TD || {};
+
+TD.MovimentoIA = class MovimentoIA {
+  constructor(estado, jogador) {
+    this.estado = estado;
+    this.jogador = jogador;
+    this.tabuleiro = estado.tabuleiro;
+    const cidades = [...this.tabuleiro.cidades.values()];
+    this.casa = cidades.find(cidade => cidade.faccao === jogador.faccao).territorio;
+    this.objetivos = this.tabuleiro.todos().filter(territorio => territorio.tipo === "objetivo");
+    const inimigos = estado.jogadoresAtivos.filter(j => !estado.saoAliados(j.id, jogador.id));
+    this.cidadesInimigas = cidades.filter(cidade => inimigos.some(j => j.faccao === cidade.faccao)).map(cidade => cidade.territorio);
+    this.distancias = new Map();
+  }
+
+  melhorMovimento() {
+    this._atualizarPosicoes();
+    let melhor = null;
+    for (const unidade of this.aliadas.filter(u => u.jogadorId === this.jogador.id)) {
+      const origem = unidade.territorioId;
+      if (origem === this.casa && this._noLocal(this.aliadas, origem).length <= this.guarnicaoAlvo) continue;
+      for (const destino of this.estado.destinosDaPeca(unidade)) {
+        const nota = this._avaliar(unidade, destino.territorio.id);
+        if (nota > (melhor?.nota ?? 0)) melhor = { unidade, destino, nota };
+      }
+    }
+    return melhor;
+  }
+
+  escolherCampo(campos) {
+    this._atualizarPosicoes();
+    if (campos.includes(this.casa)) return this.casa;
+    return campos.map(id => ({ id, nota: this._valorDoCampo(id) }))
+      .sort((a, b) => b.nota - a.nota)[0]?.id;
+  }
+
+  _atualizarPosicoes() {
+    const unidades = this.estado.unidadesDeCombate;
+    this.aliadas = unidades.filter(u => this.estado.saoAliados(u.jogadorId, this.jogador.id));
+    this.inimigas = unidades.filter(u => !this.estado.saoAliados(u.jogadorId, this.jogador.id));
+    const ameacas = this.inimigas.filter(u => this._distancia(u.territorioId, this.casa, u.tipo) <=
+      (u.tipo === "voadora" ? 2 : 1));
+    this.guarnicao = this._noLocal(this.aliadas, this.casa).length;
+    this.guarnicaoAlvo = Math.min(3, ameacas.length + 1);
+    this.campos = this.estado.camposDeBatalha();
+    this.pontosDosObjetivos = this.objetivos.reduce((pontos, objetivo) =>
+      pontos + (this._noLocal(this.aliadas, objetivo.id).length ? this.estado.pontosDoTerritorio(objetivo) : 0), 0);
+  }
+
+  _avaliar(unidade, id) {
+    const origem = unidade.territorioId;
+    const grupo = this._noLocal(this.aliadas, id);
+    if (grupo.length >= 3) return -Infinity;
+
+    const oposicao = this._noLocal(this.inimigas, id);
+    const apoioInimigo = this._apoio(this.inimigas, id);
+    const apoioAliado = this._apoio(this.aliadas.filter(u => u !== unidade), id);
+    const vantagem = this._forca([...apoioAliado, unidade]) - this._forca(apoioInimigo);
+    const confrontoPorPontos = this.estado.jogadores.length > 2 &&
+      (this.objetivos.some(t => t.id === id) || this.cidadesInimigas.includes(id));
+    const vantagemMinima = confrontoPorPontos ? -.25 : id === this.casa ? -.12 : .1;
+    if (oposicao.length && !grupo.length && vantagem < vantagemMinima) return -Infinity;
+
+    const avanco = this._melhorAvanco(unidade, id);
+    const flanco = this._ganhoDeApoio(origem, id);
+    const pontosNaOrigem = origem === this.casa ? 0 : this.estado.pontosDoTerritorio(this.tabuleiro.obter(origem));
+    const ultimaNaOrigem = this._noLocal(this.aliadas, origem).length === 1;
+    const manterControle = ultimaNaOrigem ? pontosNaOrigem * 7 : 0;
+    const manterBatalha = ultimaNaOrigem && this.campos.includes(origem) &&
+      this._forca(this._apoio(this.aliadas, origem)) >= this._forca(this._apoio(this.inimigas, origem)) ? 10 : 0;
+    const risco = Math.max(0, -vantagem) * 4;
+    const confrontar = oposicao.length ? Math.min(4, vantagem * 4) : 0;
+    return avanco + flanco + confrontar - manterControle - manterBatalha - risco - grupo.length;
+  }
+
+  _melhorAvanco(unidade, id) {
+    let nota = 0;
+    const origem = unidade.territorioId;
+    const ganho = alvo => this._distancia(origem, alvo, unidade.tipo) - this._distancia(id, alvo, unidade.tipo);
+    if (this.guarnicao < this.guarnicaoAlvo && ganho(this.casa) > 0) {
+      nota = (this.guarnicaoAlvo > 1 ? 14 : 7) * ganho(this.casa) + (id === this.casa ? 12 : 0);
+    }
+    for (const objetivo of this.objetivos) {
+      const aliadosNoObjetivo = this._noLocal(this.aliadas, objetivo.id).some(u => u !== unidade);
+      if (aliadosNoObjetivo && !this._noLocal(this.inimigas, objetivo.id).length) continue;
+      const passos = ganho(objetivo.id);
+      if (!(passos > 0)) continue;
+      const valor = this.estado.pontosDoTerritorio(objetivo);
+      nota = Math.max(nota, (3 + valor) * passos + (id === objetivo.id ? 3 * valor : 0));
+    }
+    for (const cidade of this.cidadesInimigas) {
+      if (this._noLocal(this.aliadas, cidade).some(u => u !== unidade) && !this._noLocal(this.inimigas, cidade).length) continue;
+      const passos = ganho(cidade);
+      if (!(passos > 0)) continue;
+      const peso = this.pontosDosObjetivos >= 2 ? 4 : 2;
+      nota = Math.max(nota, peso * passos + (id === cidade ? 6 : 0));
+    }
+    return nota;
+  }
+
+  _ganhoDeApoio(origem, destino) {
+    let ganho = 0;
+    for (const campo of this.campos) {
+      const locais = this._campoEFlancos(campo);
+      if (locais.has(origem) === locais.has(destino)) continue;
+      ganho += locais.has(destino) ? 11 : -13;
+    }
+    return ganho;
+  }
+
+  _valorDoCampo(id) {
+    const terreno = this.tabuleiro.obter(id);
+    return 2 * this.estado.pontosDoTerritorio(terreno) +
+      this._forca(this._apoio(this.aliadas, id)) - this._forca(this._apoio(this.inimigas, id));
+  }
+
+  _noLocal(unidades, id) { return unidades.filter(unidade => unidade.territorioId === id); }
+
+  _campoEFlancos(id) {
+    return new Set([id, ...this.tabuleiro.vizinhos(this.tabuleiro.obter(id)).map(territorio => territorio.id)]);
+  }
+
+  _apoio(unidades, id) {
+    return TD.Combate.participantes(this.tabuleiro, unidades, id);
+  }
+
+  _forca(unidades) {
+    return unidades.reduce((total, unidade) => {
+      const perfil = this.estado.perfilUnidade(unidade.tipo, unidade.jogadorId);
+      return total + ((perfil.forca || 0) + Number(Boolean(perfil.ataqueDeArea))) / 6;
+    }, 0);
+  }
+
+  _distancia(origem, alvo, tipo) {
+    const voa = tipo === "voadora";
+    const chave = `${alvo}-${voa}`;
+    if (!this.distancias.has(chave)) {
+      const distancias = new Map([[alvo, 0]]);
+      const fila = [this.tabuleiro.obter(alvo)];
+      for (const territorio of fila) {
+        for (const vizinho of this.tabuleiro.vizinhos(territorio)) {
+          if (distancias.has(vizinho.id) || (!voa && vizinho.tipo === "montanha")) continue;
+          distancias.set(vizinho.id, distancias.get(territorio.id) + 1);
+          fila.push(vizinho);
+        }
+      }
+      this.distancias.set(chave, distancias);
+    }
+    return this.distancias.get(chave).get(origem) ?? Infinity;
+  }
+};

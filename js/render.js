@@ -1,0 +1,1109 @@
+/**
+ * render.js — Desenha o tabuleiro em SVG e repassa as interações ao estado.
+ * Não guarda regras: só lê o estado e reage a eventos.
+ *
+ * Camadas (de baixo para cima):
+ *   territorios → arte e polígono interativo de cada território
+ *   destaque    → destinos válidos de movimento
+ *   ocupacao   → marcas permanentes de ocupação das cidades
+ *   fortes      → marcadores de fortes
+ *   operarios   → fichas individuais com a cor de cada facção
+ *   combate     → fichas corpo a corpo, à distância e voadoras
+ *   atalhos     → ícones de fortalecimento e de colocação sobre a cidade
+ */
+window.TD = window.TD || {};
+
+const terrenosParciais = {
+  floresta: { curto: "Floresta pela metade", cor: "#83ad62", icone: "ic-floresta-parcial" },
+  mina: { curto: "Mina de ouro pela metade", cor: "#c1aa76", icone: "ic-mina-parcial" }
+};
+
+TD.aparenciaDoTerritorio = function (estado, territorio) {
+  const nivel = estado.exaustaoPorTerritorio.get(territorio.id);
+  if (nivel === "total") return TD.TERRENOS.vazio;
+  if (nivel === "parcial") return terrenosParciais[territorio.tipo];
+  return TD.TERRENOS[territorio.tipo];
+};
+
+const artesDeObjetivo = Array.from({ length: 8 }, (_, i) => `objetivo-${i + 1}`);
+const inclinacaoDosTerrenosNaturais = 30;
+const arteSobreGrama = (nome, plano, exaustao) => {
+  if (nome === "vazio" || nome === "cidade") return null;
+  if (nome === "objetivo") return plano;
+  if (exaustao === "parcial") return `${nome}-parcial`;
+  if (exaustao === "total") return `${nome}-exaurida`;
+  return nome;
+};
+
+function sortearArtesDosObjetivos(tabuleiro) {
+  const artes = [...artesDeObjetivo];
+  for (let i = artes.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [artes[i], artes[j]] = [artes[j], artes[i]];
+  }
+  const objetivos = tabuleiro.todos().filter(t => t.tipo === "objetivo");
+  return new Map(objetivos.map((t, i) => [t.id, artes[i % artes.length]]));
+}
+
+const arquivoDeArte = nome => `assets/terrenos/${nome}.webp`;
+TD.arquivoDeArteDaCidade = faccao => arquivoDeArte(`cidade-${faccao}`);
+
+/** Adapta o terreno à orientação do hexágono e mantém as construções e bandeiras em pé. */
+function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, exaustao, arteObjetivo, valor }) {
+  const { x, y } = centro;
+  const altura = Math.sqrt(3) * raio;
+  const arte = criar("g", { "aria-hidden": "true", class: "arte-hexagono" });
+  const imagem = (nome, atributos) => criar("image", { href: arquivoDeArte(nome), ...atributos });
+  const terreno = criar("g", { class: "arte-camada-terreno" });
+  terreno.appendChild(imagem("vazio", {
+    x: x - raio, y: y - altura / 2, width: 2 * raio, height: altura,
+    class: "arte-terreno",
+    preserveAspectRatio: "none",
+    ...(vertical ? {} : { transform: `rotate(30 ${x} ${y})` })
+  }));
+  const sobreGrama = arteSobreGrama(territorio.tipo, arteObjetivo, exaustao);
+  if (sobreGrama) {
+    // Compensa a inclinação dos recortes naturais em relação ao eixo da tela.
+    const alinhamento = territorio.tipo === "objetivo" ? {} : {
+      transform: `rotate(${inclinacaoDosTerrenosNaturais} ${x} ${y})`
+    };
+    terreno.appendChild(imagem(sobreGrama, {
+      x: x - raio * .96, y: y - altura * .475, width: raio * 1.92, height: altura * .95,
+      class: "arte-sobre-grama", ...alinhamento
+    }));
+  }
+  arte.appendChild(terreno);
+  if (territorio.tipo === "cidade") {
+    if (faccao) arte.appendChild(criar("image", { href: TD.arquivoDeArteDaCidade(faccao),
+      x: x - raio * .66, y: y - raio * .66, width: raio * 1.32, height: raio * 1.32 }));
+    else arte.appendChild(criar("use", { href: "#ic-cidade",
+      x: x - raio * .65, y: y - raio * .65, width: raio * 1.3, height: raio * 1.3 }));
+  }
+  if (territorio.tipo === "objetivo" && valor) {
+    const cantoX = x + raio * .44;
+    const cantoY = y + raio * .20;
+    if (valor === 1 || valor === 2) {
+      arte.appendChild(imagem(`pv-${valor}`, {
+        x: cantoX - raio * .29, y: cantoY - raio * .395,
+        width: raio * .58, height: raio * .79, class: "marcador-pontos"
+      }));
+    } else {
+      const marcador = criar("g", { class: "marcador-pontos" });
+      marcador.appendChild(criar("circle", { cx: cantoX, cy: cantoY, r: raio * .2 }));
+      marcador.appendChild(criar("text", { x: cantoX, y: cantoY })).textContent = valor;
+      arte.appendChild(marcador);
+    }
+  }
+  return arte;
+}
+
+/** Gera uma prévia estática com os mesmos territórios da partida. */
+TD.miniaturaDoMapa = function (mapa) {
+  const criar = (nome, atributos) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", nome);
+    for (const [chave, valor] of Object.entries(atributos)) el.setAttribute(chave, valor);
+    return el;
+  };
+  const raio = 10;
+  const margem = raio + 2;
+  const svg = criar("svg", { class: "miniatura-mapa", "aria-hidden": "true", focusable: "false" });
+  const tabuleiro = new TD.Tabuleiro(mapa);
+  const valores = TD.CONFIG.pontosDosObjetivos?.[mapa.id] || {};
+  let indiceObjetivo = 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const territorio of tabuleiro.todos()) {
+    const { x, y } = TD.Hex.axialParaPixel(territorio.q, territorio.r, raio);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+    const points = TD.Hex.vertices(x, y, raio).map(p => `${p.x},${p.y}`).join(" ");
+    const faccao = tabuleiro.cidades.get(territorio.cidade)?.faccao;
+    const arteObjetivo = territorio.tipo === "objetivo" ? artesDeObjetivo[indiceObjetivo++ % artesDeObjetivo.length] : undefined;
+    const valor = TD.Pontuacao.valorDoTerritorio(territorio, valores);
+    svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor }));
+    svg.append(criar("polygon", { points, fill: "transparent", stroke: "#222a33", "stroke-width": .7 }));
+  }
+  svg.setAttribute("viewBox", [minX - margem, minY - margem,
+    maxX - minX + 2 * margem, maxY - minY + 2 * margem].join(" "));
+  return svg;
+};
+
+TD.RenderTabuleiro = class RenderTabuleiro {
+  constructor(svg, estado, config, artesDosObjetivos = sortearArtesDosObjetivos(estado.tabuleiro)) {
+    this.svg = svg;
+    this.estado = estado;
+    this.config = config;
+    this.artesDosObjetivos = artesDosObjetivos;
+    this.raio = config.tabuleiro.raioHex;
+    this.consulta = window.matchMedia(config.tabuleiro.consultaVertical);
+    this.arraste = null;
+    this.arrasteMapa = null;
+    this.ignorarCliqueAposArraste = false;
+    this.escolhendoForte = false;
+    this.alvosDaCarta = null;
+    this.botaoGrupo = document.getElementById("btn-mover-grupo");
+    this.atalhosDaCidade = document.querySelectorAll("[data-atalho-cidade]");
+    this.zoom = 100;
+    this.camMiniaturas = this._el("g", { id: "miniaturas-cidades", role: "group", "aria-label": "Fichas de cidade" }, this.svg);
+    this.svg.parentElement.addEventListener("wheel", evento => {
+      if (evento.ctrlKey || evento.deltaY === 0) return;
+      evento.preventDefault();
+      this._ajustarZoom(this.zoom - Math.sign(evento.deltaY) * 10, evento);
+    }, { passive: false });
+
+    this.svg.setAttribute("role", "group");
+    this._desenhar();
+    this._marcarDestinos();
+    this.svg.addEventListener("click", e => this._aoClicar(e));
+    this.svg.addEventListener("dblclick", e => {
+      if (this.alvosDaCarta) return;
+      const ficha = e.target.closest(".ficha-movel");
+      if (!ficha || this.ignorarCliqueAposArraste) return;
+      this.estado.selecionarGrupo(this._idDaFicha(ficha));
+    });
+    this.botaoGrupo.addEventListener("click", e => {
+      const peca = this.estado.pecaSelecionada;
+      if (peca && this.estado.selecionarGrupo(peca.id) && e.detail === 0) this._focarDestino();
+    });
+    for (const botao of this.atalhosDaCidade) {
+      botao.addEventListener("click", () => {
+        if (botao.hidden) return;
+        botao.focus({ preventScroll: true });
+        this.estado.eventos.emit("cidade:solicitada", { id: botao.dataset.cidadeId, acao: botao.dataset.atalhoCidade });
+      });
+    }
+    this.svg.addEventListener("keydown", e => this._aoTeclar(e));
+    this.svg.addEventListener("pointerdown", e => this._iniciarArraste(e));
+    this.svg.addEventListener("pointermove", e => this._acompanharArraste(e));
+    this.svg.addEventListener("pointerup", e => this._soltarFicha(e));
+    this.svg.addEventListener("pointercancel", e => this._encerrarArraste(e.pointerId));
+    this.svg.addEventListener("lostpointercapture", e => {
+      if (e.target === this.svg) this._encerrarArraste(e.pointerId);
+    });
+    this.svg.addEventListener("pointerleave", e => {
+      if (!this.svg.hasPointerCapture(e.pointerId)) this._encerrarArraste(e.pointerId);
+    });
+    estado.eventos.on("selecao:mudou", () => {
+      if (this.arraste && !estado.pecasSelecionadas.some(peca => peca.id === this.arraste.pecaId)) this._encerrarArraste();
+      this._marcarDestinos();
+    });
+    estado.eventos.on("forte:alternar-escolha", () => {
+      if (this.escolhendoForte || (estado.jogadorAtual.ehHumano && estado.locaisParaConstruirForte().length)) {
+        this._definirEscolhaForte(!this.escolhendoForte);
+      }
+    });
+    for (const tipo of ["operario", ...TD.Combate.ordemDosAtaques, "grupo"]) {
+      estado.eventos.on(`${tipo}:moveu`, () => this._desenharFichas());
+    }
+    estado.eventos.on("combate:mudou", () => {
+      this._desenharFichas();
+      this._marcarDestinos();
+    });
+    estado.eventos.on("cartas-fase:mudou", () => {
+      this._desenharFichas();
+      this._marcarDestinos();
+    });
+    estado.eventos.on("carta-mapa:alvos", selecao => {
+      const mudouModo = Boolean(this.alvosDaCarta) !== Boolean(selecao);
+      this.alvosDaCarta = selecao;
+      if (mudouModo) this._desenharFichas();
+      this._marcarDestinos();
+    });
+    estado.eventos.on("treino:mudou", ({ operarioDoForte } = {}) => {
+      const fichaEmObra = operarioDoForte && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? this.camOperarios.querySelector(`.operario-em-obra[data-operario-id="${operarioDoForte.id}"]`) : null;
+      this._desenharFichas();
+      if (fichaEmObra) this.animarRetornoDoForte(operarioDoForte, fichaEmObra);
+      if (this.escolhendoForte && !estado.locaisParaConstruirForte().length) this._definirEscolhaForte(false);
+      else this._marcarDestinos();
+    });
+    estado.eventos.on("recolha:mudou", () => {
+      this._atualizarTerrenosProdutores();
+      this._marcarDestinos();
+    });
+    estado.eventos.on("turno:mudou", () => {
+      if (this.escolhendoForte) this._definirEscolhaForte(false);
+      this._desenharFichas();
+      this._atualizarTerrenosProdutores();
+      this._desenharOcupacao();
+    });
+    // Ao girar o celular / redimensionar, redesenha na orientação certa.
+    this.consulta.addEventListener("change", () => {
+      this._encerrarArraste();
+      this._desenhar();
+      this._marcarDestinos();
+    });
+    window.addEventListener("resize", () => this._atualizarBotaoGrupo());
+    this.svg.parentElement.addEventListener("scroll", () => this._atualizarEnquadramento(), { passive: true });
+  }
+
+  get vertical() { return this.consulta.matches; }
+
+  enquadrarCidadeInicial() {
+    const { tabuleiro, jogadores } = this.estado;
+    const humano = jogadores.find(jogador => jogador.ehHumano);
+    const cidade = [...tabuleiro.cidades.values()].find(cidade => cidade.faccao === humano?.faccao);
+    if (!cidade) return;
+
+    const { x, y } = this._centro(tabuleiro.obter(cidade.territorio));
+    const area = this.svg.parentElement;
+    const { left, top } = area.getBoundingClientRect();
+    const alturaVisivel = Math.min(area.clientHeight, window.innerHeight - top);
+    this._ajustarZoom(180, {
+      clientX: left + area.clientWidth / 2,
+      clientY: top + alturaVisivel / 2
+    }, new DOMPoint(x, y));
+  }
+
+  _ajustarZoom(nivel, posicao, ponto) {
+    const zoom = Math.max(80, Math.min(300, nivel));
+    if (zoom === this.zoom) return;
+    this._encerrarArraste();
+    const area = this.svg.parentElement;
+    const { left, top } = area.getBoundingClientRect();
+    const clientX = posicao?.clientX ?? left + area.clientWidth / 2;
+    const clientY = posicao?.clientY ?? top + area.clientHeight / 2;
+    const ancora = ponto ?? this._pontoSvg({ clientX, clientY });
+    this.zoom = zoom;
+    this.svg.style.setProperty("--zoom-mapa", `${zoom}%`);
+    this.svg.classList.toggle("mapa-ampliado", zoom > 100);
+    const matriz = this.svg.getScreenCTM();
+    if (ancora && matriz) {
+      const depois = ancora.matrixTransform(matriz);
+      area.scrollTo(area.scrollLeft + depois.x - clientX, area.scrollTop + depois.y - clientY);
+    }
+    this._atualizarEnquadramento();
+  }
+
+  _atualizarEnquadramento() {
+    const area = this.svg.parentElement;
+    area.style.setProperty("--deslocamento-mapa-x", `${area.scrollLeft}px`);
+    area.style.setProperty("--deslocamento-mapa-y", `${area.scrollTop}px`);
+    this._atualizarBotaoGrupo();
+    this.estado.eventos.emit("mapa:enquadramento");
+  }
+
+  /**
+   * Converte um ponto do tabuleiro "deitado" para a tela.
+   * Em pé: gira 90° para o lado da Facção Rubra (oeste) ficar embaixo.
+   */
+  _tela(p) { return this.vertical ? { x: p.y, y: -p.x } : p; }
+
+  _centro(t) { return this._tela(TD.Hex.axialParaPixel(t.q, t.r, this.raio)); }
+
+  _vertices(t) {
+    const c = TD.Hex.axialParaPixel(t.q, t.r, this.raio);
+    return TD.Hex.vertices(c.x, c.y, this.raio).map(p => this._tela(p));
+  }
+
+  _el(nome, attrs = {}, pai) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", nome);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (pai) pai.appendChild(el);
+    return el;
+  }
+
+  _pontos(pts) { return pts.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" "); }
+
+  ilustrarTerritorio(territorio, centro, raio, vertical) {
+    return ilustrarHexagono((nome, atributos) => this._el(nome, atributos), {
+      territorio, centro, raio, vertical, faccao: this.estado.tabuleiro.cidades.get(territorio.cidade)?.faccao,
+      exaustao: this.estado.exaustaoPorTerritorio.get(territorio.id),
+      arteObjetivo: this.artesDosObjetivos.get(territorio.id), valor: this.estado.pontosDoTerritorio(territorio)
+    });
+  }
+
+  _posicionarMiniaturas(limites, caixas) {
+    const tab = this.estado.tabuleiro;
+    const width = this.raio * 2.5;
+    const height = this.raio * 1.65;
+    const folga = this.raio * .36;
+    const vertical = this.vertical;
+    const eixo = vertical ? "y" : "x";
+    const transversal = vertical ? "x" : "y";
+    const tamanho = vertical ? height : width;
+    const metade = (vertical ? width : height) / 2;
+    const minimo = vertical ? "minY" : "minX";
+    const maximo = vertical ? "maxY" : "maxX";
+    const meio = (limites[minimo] + limites[maximo]) / 2;
+    for (const cidade of tab.cidades.values()) {
+      const centro = this._centro(tab.obter(cidade.territorio));
+      const sentidoPositivo = centro[eixo] >= meio;
+      const faixa = caixas.filter(caixa => vertical
+        ? caixa.minX < centro.x + metade && caixa.maxX > centro.x - metade
+        : caixa.minY < centro.y + metade && caixa.maxY > centro.y - metade);
+      const borda = sentidoPositivo ? Math.max(...faixa.map(caixa => caixa[maximo])) : Math.min(...faixa.map(caixa => caixa[minimo]));
+      const posicao = {
+        [eixo]: sentidoPositivo ? borda + folga : borda - folga - tamanho,
+        [transversal]: centro[transversal] - metade
+      };
+      const id = cidade.id;
+      const espaco = this.camMiniaturas.querySelector(`[data-cidade-id="${id}"]`) || this._el("foreignObject", {
+        class: "espaco-miniatura-cidade", "data-cidade-id": id, "data-nome-cidade": cidade.nome, width, height
+      }, this.camMiniaturas);
+      espaco.setAttribute("x", posicao.x);
+      espaco.setAttribute("y", posicao.y);
+      limites.minX = Math.min(limites.minX, posicao.x);
+      limites.minY = Math.min(limites.minY, posicao.y);
+      limites.maxX = Math.max(limites.maxX, posicao.x + width);
+      limites.maxY = Math.max(limites.maxY, posicao.y + height);
+    }
+  }
+
+  _desenhar() {
+    const tab = this.estado.tabuleiro;
+    const raio = this.raio;
+    for (const camada of [...this.svg.children]) {
+      if (camada !== this.camMiniaturas) camada.remove();
+    }
+    this.svg.classList.toggle("vertical", this.vertical);
+
+    // Limites para o viewBox.
+    const caixas = tab.todos().map(t => {
+      const pontos = this._vertices(t);
+      return {
+        minX: Math.min(...pontos.map(p => p.x)), maxX: Math.max(...pontos.map(p => p.x)),
+        minY: Math.min(...pontos.map(p => p.y)), maxY: Math.max(...pontos.map(p => p.y))
+      };
+    });
+    const limites = {
+      minX: Math.min(...caixas.map(c => c.minX)), maxX: Math.max(...caixas.map(c => c.maxX)),
+      minY: Math.min(...caixas.map(c => c.minY)), maxY: Math.max(...caixas.map(c => c.maxY))
+    };
+    this._posicionarMiniaturas(limites, caixas);
+    const { minX, maxX, minY, maxY } = limites;
+    const m = this.config.tabuleiro.margem;
+    const largura = (maxX - minX + 2 * m).toFixed(1);
+    const altura = (maxY - minY + 2 * m).toFixed(1);
+    this.svg.setAttribute("viewBox", `${(minX - m).toFixed(1)} ${(minY - m).toFixed(1)} ${largura} ${altura}`);
+    this.svg.parentElement.style.setProperty("--proporcao-mapa", `${largura} / ${altura}`);
+
+    this.camTerritorios = this._el("g", { class: "camada-territorios" }, this.svg);
+    this.camDestaque = this._el("g", { class: "camada-destaque" }, this.svg);
+    this.camOcupacao = this._el("g", { class: "camada-ocupacao" }, this.svg);
+    this.camFortes = this._el("g", { class: "camada-fortes" }, this.svg);
+    this.camOperarios = this._el("g", { class: "camada-operarios" }, this.svg);
+    this.camCombate = this._el("g", { class: "camada-combate" }, this.svg);
+
+    // Territórios
+    for (const t of tab.todos()) {
+      const terreno = TD.TERRENOS[t.tipo];
+      const cidade = tab.cidades.get(t.cidade);
+      const g = this._el("g", { class: `territorio tipo-${t.tipo}`, "data-id": t.id }, this.camTerritorios);
+      const valor = this.estado.pontosDoTerritorio(t);
+      g.appendChild(this.ilustrarTerritorio(t, this._centro(t), raio, this.vertical));
+      this._el("polygon", { points: this._pontos(this._vertices(t)), fill: "transparent" }, g);
+      const titulo = this._el("title", {}, g);
+      titulo.textContent = cidade?.nome || terreno.curto;
+      if (t.tipo === "objetivo" && valor) {
+        titulo.textContent += ` · ${valor} ${valor === 1 ? "ponto" : "pontos"} de vitória`;
+      }
+    }
+
+    this._desenharFichas();
+    this._atualizarTerrenosProdutores();
+    this._desenharOcupacao();
+  }
+
+  _atualizarTerrenosProdutores() {
+    for (const hexagono of this.camTerritorios.querySelectorAll(".tipo-floresta, .tipo-mina")) {
+      const territorio = this.estado.tabuleiro.obter(hexagono.dataset.id);
+      const terreno = TD.aparenciaDoTerritorio(this.estado, territorio);
+      hexagono.querySelector("title").textContent = terreno.curto;
+      const arte = arteSobreGrama(territorio.tipo, undefined, this.estado.exaustaoPorTerritorio.get(territorio.id));
+      const imagem = hexagono.querySelector(".arte-sobre-grama");
+      const href = arquivoDeArte(arte);
+      if (imagem.getAttribute("href") !== href) imagem.setAttribute("href", href);
+    }
+  }
+
+  _desenharOcupacao() {
+    this.camOcupacao.innerHTML = "";
+    for (const id of this.estado.cidadesMarcadas) {
+      const cidade = this.estado.tabuleiro.cidades.get(id);
+      const { x, y } = this._centro(this.estado.tabuleiro.obter(cidade.territorio));
+      const cx = x + this.raio * 0.63;
+      const cy = y - this.raio * 0.12;
+      const marcador = this._el("g", {
+        class: "marcador-ocupacao",
+        "data-territorio-id": cidade.territorio,
+        role: "img",
+        "aria-label": `${cidade.nome}: marca permanente de ocupação`
+      }, this.camOcupacao);
+      this._el("circle", { cx, cy, r: this.raio * 0.15 }, marcador);
+      this._el("text", { x: cx, y: cy }, marcador).textContent = "/";
+    }
+  }
+
+  _desenharFichas() {
+    this._encerrarArraste();
+    this.camFortes.innerHTML = "";
+    this.camOperarios.innerHTML = "";
+    this.camCombate.innerHTML = "";
+    const construtores = new Set(this.estado.jogadorAtual.ehHumano ? this.estado.operariosParaConstruirForte() : []);
+    const unidades = this.estado.unidadesDeCombate.filter(u => !this.estado.batalhaAtual?.cartas.devoradas.has(u.id));
+    for (const territorio of this.estado.tabuleiro.todos()) {
+      const operarios = this.estado.operariosEm(territorio.id).filter(o => !this.estado.cartasFase.armados.has(o.id));
+      const tropas = unidades.filter(u => u.territorioId === territorio.id);
+      const fortes = this.estado.fortes.filter(f => f.territorioId === territorio.id);
+      const quantidade = tropas.length + operarios.length + fortes.length;
+      if (!quantidade) continue;
+      const { x, y } = this._centro(territorio);
+      const posicoes = fortes.length || tropas.length > 3 || operarios.length > 3
+        ? this._posicoesEmFileiras(quantidade) : this._posicoesPorClasse(tropas, operarios);
+
+      for (const [indice, peca] of [...tropas, ...operarios, ...fortes].entries()) {
+        const { dx, dy, tamanho, angulo } = posicoes[indice];
+        const centroX = x + dx * this.raio;
+        const centroY = y + dy * this.raio;
+        const largura = tamanho * this.raio;
+        if (indice < tropas.length) this._desenharFichaCombate(peca, centroX, centroY, largura);
+        else if (indice < tropas.length + operarios.length) {
+          this._desenharFichaOperario(peca, centroX, centroY, largura, { angulo, construtor: construtores.has(peca) });
+        } else this._desenharFichaForte(peca, centroX, centroY, largura);
+      }
+    }
+  }
+
+  _posicoesPorClasse(tropas, operarios) {
+    const posicoesDasTropas = tropas.map((_, i) => {
+      const dx = (i - (tropas.length - 1) / 2) * 0.52;
+      return { dx, dy: Math.abs(dx) > 0.3 ? -0.34 : -0.46, tamanho: 0.50 };
+    });
+    const espacosDosOperarios = [
+      { dx: -0.44, dy: 0.22, angulo: -19 },
+      { dx: 0.43, dy: 0.21, angulo: 13 },
+      { dx: 0.025, dy: 0.59, angulo: -7 }
+    ];
+    // Mantém a posição ligada ao número da ficha sempre que houver vaga.
+    const livres = new Set(espacosDosOperarios.keys());
+    const posicoesDosOperarios = operarios.map(operario => {
+      const preferida = (operario.numero - 1) % espacosDosOperarios.length;
+      const posicao = livres.has(preferida) ? preferida : livres.values().next().value;
+      livres.delete(posicao);
+      return { ...espacosDosOperarios[posicao], tamanho: 0.54 };
+    });
+    return [...posicoesDasTropas, ...posicoesDosOperarios];
+  }
+
+  _posicoesEmFileiras(quantidade) {
+    const colunas = Math.ceil(Math.sqrt(quantidade));
+    const linhas = Math.ceil(quantidade / colunas);
+    // A fileira central comporta uma ficha a mais perto das bordas inclinadas.
+    const fichasPorLinha = quantidade === 7 ? [2, 3, 2]
+      : Array.from({ length: linhas }, (_, linha) => Math.min(colunas, quantidade - linha * colunas));
+    const passo = quantidade <= 7 ? 0.54 : 1.34 / colunas;
+    const passoVertical = quantidade === 7 ? 0.47 : passo;
+    const tamanho = quantidade === 1 ? 0.62 : passo - 0.03;
+    return fichasPorLinha.flatMap((fichas, linha) => Array.from({ length: fichas }, (_, coluna) => ({
+      dx: (coluna - (fichas - 1) / 2) * passo,
+      dy: (linha - (linhas - 1) / 2) * passoVertical,
+      tamanho
+    })));
+  }
+
+  _desenharFichaCombate(unidade, x, y, tamanho) {
+    const jogador = this.estado.jogadores.find(j => j.id === unidade.jogadorId);
+    const movel = this.estado.jogadorAtual.ehHumano && this.estado.podeMover(unidade);
+    const consultar = !this.alvosDaCarta && (!this.estado.combateEmResolucao || this.estado.batalhaAtual);
+    const { nivel } = this.estado.perfilUnidade(unidade.tipo, unidade.jogadorId);
+    const cartas = this.estado.cartasFase;
+    const efeito = cartas.enraizadas.has(unidade.armado || unidade) ? "Raiz da Ruína"
+      : unidade.armado ? "Apelo às Armas" : cartas.rapidas.has(unidade) ? "Rapidez" : "";
+    const acao = movel ? "Selecionar" : "Consultar";
+    const faccao = this.config.faccoes[jogador.faccao]?.nome || jogador.nome;
+    const rotulo = `${acao} ${this.estado.rotuloDaTropa(unidade, nivel)} · ${faccao}${efeito ? ` · ${efeito}` : ""}`;
+    this._el("use", {
+      href: `#${TD.iconeDaMiniatura(unidade.tipo, nivel)}`,
+      class: `ficha-combate ficha-${unidade.tipo}${movel ? " ficha-movel" : ""}`,
+      "data-unidade-id": unidade.id,
+      [`data-${unidade.tipo}-id`]: unidade.id,
+      "data-territorio-id": unidade.territorioId,
+      ...(efeito ? { "data-efeito-carta": efeito } : {}),
+      ...(consultar ? { tabindex: 0, role: "button", "aria-label": rotulo } : { "aria-hidden": "true" }),
+      x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
+      color: jogador.cor
+    }, this.camCombate);
+  }
+
+  _desenharFichaForte(forte, x, y, tamanho) {
+    const jogador = this.estado.jogadores.find(j => j.id === forte.jogadorId);
+    const recebeReforcos = !this.alvosDaCarta && this.estado.jogadorAtual.ehHumano && this.estado.reforcosParaForte(forte).length > 0;
+    const classe = `ficha-forte${forte.operario ? " em-obras" : ""}${recebeReforcos ? " forte-recebe-reforcos" : ""}`;
+    const rotulo = forte.operario ? "Forte em obras" : "Forte concluído";
+    const ficha = this._el("g", { class: classe, "data-forte-id": forte.id,
+      "data-territorio-id": forte.territorioId,
+      ...(recebeReforcos ? { tabindex: 0, role: "button", "aria-label": `Colocar reforços no forte · ${forte.territorioId}` }
+        : { role: "img", "aria-label": `${rotulo} · ${jogador.nome}` }),
+      color: jogador.cor }, this.camFortes);
+    this._el("circle", { cx: x, cy: y, r: tamanho * .61 - 1 }, ficha);
+    const icone = tamanho * 1.05;
+    this._el("image", {
+      href: `assets/fortes/${jogador.faccao}.webp`,
+      x: x - icone / 2, y: y - icone / 2, width: icone, height: icone,
+      "aria-hidden": "true", "pointer-events": "none"
+    }, ficha);
+    if (forte.operario && !this.estado.cartasFase.armados.has(forte.operario.id)) {
+      this._desenharFichaOperario(forte.operario, x + tamanho * .46, y + tamanho * .39,
+        this.raio * .54, { emObra: true });
+    }
+  }
+
+  _desenharFichaOperario(operario, x, y, tamanho, { angulo = 0, emObra = false, construtor = false } = {}) {
+    const jogador = this.estado.jogadores.find(j => j.id === operario.jogadorId);
+    const movel = this.estado.jogadorAtual.ehHumano && this.estado.podeMover(operario);
+    const rotulo = construtor ? `Ver opção de forte com o operário ${operario.numero}`
+      : `Selecionar operário ${operario.numero}${emObra ? " · em obra" : ""}`;
+    const cartas = this.estado.cartasFase;
+    const efeito = cartas.enraizadas.has(operario) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
+    this._el("use", {
+      href: "#ic-operario",
+      class: `ficha-operario${movel ? " ficha-movel" : ""}${emObra ? " operario-em-obra" : ""}${construtor ? " ficha-construtora" : ""}`,
+      ...(efeito ? { "data-efeito-carta": efeito } : {}),
+      ...(!this.alvosDaCarta && (movel || construtor)
+        ? { tabindex: 0, role: "button", "aria-label": efeito ? `${rotulo} · ${efeito}` : rotulo } : { "aria-hidden": "true" }),
+      "data-operario-id": operario.id,
+      "data-territorio-id": operario.territorioId,
+      x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
+      transform: `rotate(${angulo} ${x} ${y})`, color: jogador.cor
+    }, this.camOperarios);
+  }
+
+  animarRetornoDoForte(operario, fichaEmObra) {
+    const vertical = this.vertical;
+    const territorioId = operario.territorioId;
+    const seletor = `[data-operario-id="${operario.id}"][data-territorio-id="${territorioId}"]`;
+    const posicao = ficha => {
+      const tamanho = Number(ficha.getAttribute("width"));
+      return { x: Number(ficha.getAttribute("x")) + tamanho / 2,
+        y: Number(ficha.getAttribute("y")) + tamanho / 2, tamanho };
+    };
+    const origem = posicao(fichaEmObra);
+    const inicio = performance.now();
+    let ficha;
+    let transformacao;
+    const quadro = agora => {
+      const atual = this.camOperarios.querySelector(seletor);
+      if (atual !== ficha) {
+        ficha = atual;
+        transformacao = ficha?.getAttribute("transform");
+      }
+      if (!ficha) return;
+      const progresso = Math.min((agora - inicio) / 420, 1);
+      if (progresso >= 1 || this.vertical !== vertical) {
+        ficha.setAttribute("transform", transformacao);
+        return;
+      }
+      const destino = posicao(ficha);
+      const restante = (1 - progresso) ** 2;
+      const x = (origem.x - destino.x) * restante;
+      const y = (origem.y - destino.y) * restante;
+      const escala = 1 + (origem.tamanho / destino.tamanho - 1) * restante;
+      ficha.setAttribute("transform", `translate(${x} ${y}) translate(${destino.x} ${destino.y}) ` +
+        `scale(${escala}) translate(${-destino.x} ${-destino.y}) ${transformacao}`);
+      requestAnimationFrame(quadro);
+    };
+    quadro(inicio);
+  }
+
+  animarMovimento(peca, caminho) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const duracaoPorPasso = 300;
+    const passos = caminho.length - 1;
+    let inicio;
+    let ficha;
+    let rotacao;
+
+    return new Promise(concluir => {
+      const quadro = agora => {
+        const camada = peca.tipo ? this.camCombate : this.camOperarios;
+        const atual = [...camada.children].find(f => (f.dataset.unidadeId || f.dataset.operarioId) === peca.id);
+        if (!atual) {
+          concluir();
+          return;
+        }
+        if (atual !== ficha) {
+          ficha = atual;
+          rotacao = ficha.getAttribute("transform") || "";
+        }
+
+        inicio ??= agora;
+        const progresso = Math.min((agora - inicio) / duracaoPorPasso, passos);
+        const passo = Math.min(Math.floor(progresso), passos - 1);
+        const t = progresso - passo;
+        const suavizado = t * t * (3 - 2 * t);
+        const origem = this._centro(caminho[0]);
+        const de = this._centro(caminho[passo]);
+        const para = this._centro(caminho[passo + 1]);
+        const dx = de.x - origem.x + (para.x - de.x) * suavizado;
+        const dy = de.y - origem.y + (para.y - de.y) * suavizado;
+        ficha.setAttribute("transform", `translate(${dx} ${dy}) ${rotacao}`);
+
+        if (progresso < passos) requestAnimationFrame(quadro);
+        else concluir();
+      };
+      requestAnimationFrame(quadro);
+    });
+  }
+
+  _aoClicar(e) {
+    if (this.ignorarCliqueAposArraste && e.detail > 0) return;
+    if (this.alvosDaCarta) {
+      const id = e.target.closest(".territorio[data-alvo-carta='sim']")?.dataset.id;
+      if (id) this.estado.eventos.emit("carta-mapa:escolha", id);
+      return;
+    }
+    if (this.svg.classList.contains("escolhendo-campo")) {
+      const id = e.target.closest("[data-territorio-id]")?.dataset.territorioId || e.target.closest(".territorio")?.dataset.id;
+      if (id) this._ativarTerritorio(id);
+      return;
+    }
+    const forte = e.target.closest(".forte-recebe-reforcos");
+    if (forte) {
+      this.estado.eventos.emit("forte:reforcos-solicitados", forte.dataset.forteId);
+      return;
+    }
+    const ficha = e.target.closest(".ficha-operario") || e.target.closest(".ficha-combate");
+    if (ficha?.classList.contains("ficha-movel")) {
+      const id = this._idDaFicha(ficha);
+      if (e.detail <= 1) {
+        if (this.estado.grupoSelecionado.length || this.estado.pecaSelecionada?.id !== id) this.estado.selecionarPeca(id);
+        else if (ficha.dataset.unidadeId) this.estado.eventos.emit("unidade:consultada", id);
+      }
+      return;
+    }
+    if (ficha?.dataset.unidadeId) {
+      this._consultarUnidade(ficha.dataset.unidadeId);
+      return;
+    }
+    if (ficha?.classList.contains("ficha-construtora")) {
+      this._ativarConstrutor(ficha);
+      return;
+    }
+    const id = ficha?.dataset.territorioId || e.target.closest(".territorio")?.dataset.id;
+    if (id) this._ativarTerritorio(id);
+  }
+
+  _consultarUnidade(id) {
+    this.estado.limparSelecao();
+    this.estado.eventos.emit("unidade:consultada", id);
+  }
+
+  _ativarConstrutor(ficha, focarAcao = false) {
+    const { operarioId } = ficha.dataset;
+    this.estado.eventos.emit("forte:operario-consultado", { operarioId, focarAcao });
+  }
+
+  _solicitarMovimento(id, aoMover) {
+    const { estado } = this;
+    const { jogadorAtual, turno, pecasSelecionadas } = estado;
+    const mover = () => {
+      const moveu = estado.moverSelecao(id);
+      if (moveu) aoMover?.();
+      return moveu;
+    };
+    const abandonaObra = jogadorAtual.ehHumano && estado.fortes.some(forte =>
+      forte.operario && forte.territorioId !== id && pecasSelecionadas.includes(forte.operario));
+    if (!abandonaObra) return mover();
+    if (!estado.destinosDaSelecao().some(({ territorio }) => territorio.id === id)) return false;
+
+    estado.eventos.emit("forte:abandono-solicitado", () => {
+      const atuais = estado.pecasSelecionadas;
+      if (estado.jogadorAtual === jogadorAtual && estado.turno === turno && atuais.length === pecasSelecionadas.length &&
+          atuais.every(peca => pecasSelecionadas.includes(peca))) mover();
+    });
+    return true;
+  }
+
+  _ativarTerritorio(id, aoMover, peloTeclado = false) {
+    const jogador = this.estado.jogadorAtual;
+    if (this.estado.combateEmResolucao) {
+      if (jogador.ehHumano) this.estado.iniciarBatalha(id);
+      return false;
+    }
+    if (this._solicitarMovimento(id, aoMover)) return true;
+    const cidade = this._cidadeNoTerritorio(id);
+    if (jogador.ehHumano) {
+      if (this.escolhendoForte && cidade?.faccao !== jogador.faccao) {
+        const operario = this.estado.operariosParaConstruirForte().find(o => o.territorioId === id);
+        if (operario) this.estado.eventos.emit("forte:operario-consultado", { operarioId: operario.id, focarAcao: peloTeclado });
+        return false;
+      }
+      if (this.escolhendoForte) this._definirEscolhaForte(false);
+      const forte = this.estado.fortesParaConcluir().find(f => f.territorioId === id);
+      if (forte && this.estado.concluirForte(jogador.id, forte.id)) return false;
+    }
+    if (cidade) {
+      this.estado.eventos.emit("cidade:solicitada", { id: cidade.id });
+      return false;
+    }
+    if (jogador.ehHumano && this.estado.fase === "colocar-em-jogo") {
+      const forte = this.estado.fortes.find(f => f.territorioId === id && this.estado.reforcosParaForte(f).length);
+      if (forte) this.estado.eventos.emit("forte:reforcos-solicitados", forte.id);
+    }
+    if (this.estado.fase === "recolha") {
+      this.estado.eventos.emit("recolha:solicitada", id);
+    }
+    return false;
+  }
+
+  _definirEscolhaForte(ativa) {
+    this.escolhendoForte = ativa;
+    this._marcarDestinos();
+    this.estado.eventos.emit("forte:modo", ativa);
+  }
+
+  _cidadeNoTerritorio(id) {
+    const territorio = this.estado.tabuleiro.obter(id);
+    return this.estado.tabuleiro.cidades.get(territorio?.cidade);
+  }
+
+  _aoTeclar(e) {
+    if (e.target === this.svg && ["+", "-", "0"].includes(e.key) && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      this._ajustarZoom(e.key === "0" ? 100 : this.zoom + (e.key === "+" ? 10 : -10));
+      return;
+    }
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (this.alvosDaCarta) {
+      const alvo = e.target.closest(".territorio[data-alvo-carta='sim']");
+      if (!alvo) return;
+      e.preventDefault();
+      if (!e.repeat) this.estado.eventos.emit("carta-mapa:escolha", alvo.dataset.id);
+      return;
+    }
+    const forte = e.target.closest(".forte-recebe-reforcos");
+    const construtor = e.target.closest(".ficha-construtora");
+    const ficha = e.target.closest(".ficha-combate") || e.target.closest(".ficha-movel");
+    const destino = e.target.closest(".territorio[role='button']");
+    if (!ficha && !destino && !construtor && !forte) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (forte) {
+      this.estado.eventos.emit("forte:reforcos-solicitados", forte.dataset.forteId);
+      return;
+    }
+    if (construtor) {
+      this._ativarConstrutor(construtor, true);
+      return;
+    }
+    if (ficha) {
+      if (!ficha.classList.contains("ficha-movel")) {
+        this._consultarUnidade(ficha.dataset.unidadeId);
+        return;
+      }
+      const id = this._idDaFicha(ficha);
+      const selecionou = e.shiftKey ? this.estado.selecionarGrupo(id) : this.estado.selecionarPeca(id);
+      if (selecionou) this._focarDestino();
+    } else {
+      this._ativarTerritorio(destino.dataset.id, () => {
+        (this.camOperarios.querySelector(".ficha-movel") || this.camCombate.querySelector(".ficha-movel"))?.focus();
+      }, true);
+    }
+  }
+
+  _idDaFicha(ficha) { return ficha.dataset.unidadeId || ficha.dataset.operarioId; }
+
+  _focarDestino() {
+    const id = this.estado.destinosDaSelecao()[0]?.territorio.id;
+    if (id) this.camTerritorios.querySelector(`[data-id="${id}"]`)?.focus();
+  }
+
+  _pontoSvg(e) {
+    const matriz = this.svg.getScreenCTM();
+    if (!matriz) return null;
+    const ponto = this.svg.createSVGPoint();
+    ponto.x = e.clientX;
+    ponto.y = e.clientY;
+    return ponto.matrixTransform(matriz.inverse());
+  }
+
+  _iniciarArraste(e) {
+    if (this.arraste || this.arrasteMapa || !e.isPrimary || e.button !== 0) return;
+    this.ignorarCliqueAposArraste = false;
+    if (e.target.closest(".miniatura-cidade")) return;
+    const ficha = !this.alvosDaCarta && e.target.closest(".ficha-movel");
+    if (!ficha) {
+      if (this.zoom > 100) {
+        const { scrollLeft, scrollTop } = this.svg.parentElement;
+        this.arrasteMapa = { ponteiro: e.pointerId, x: e.clientX, y: e.clientY, scrollLeft, scrollTop };
+      }
+      return;
+    }
+    const origem = this._pontoSvg(e);
+    if (!origem) return;
+    this.arraste = {
+      ponteiro: e.pointerId,
+      pecaId: this._idDaFicha(ficha),
+      inicioX: e.clientX,
+      inicioY: e.clientY,
+      origem,
+      fichas: []
+    };
+  }
+
+  _acompanharArraste(e) {
+    if (this.arrasteMapa?.ponteiro === e.pointerId) {
+      const { x, y, scrollLeft, scrollTop } = this.arrasteMapa;
+      const dx = e.clientX - x;
+      const dy = e.clientY - y;
+      if (!this.ignorarCliqueAposArraste) {
+        if (Math.hypot(dx, dy) < 5) return;
+        this.ignorarCliqueAposArraste = true;
+        this.svg.classList.add("arrastando-mapa");
+        this.svg.setPointerCapture(e.pointerId);
+      }
+      this.svg.parentElement.scrollTo(scrollLeft - dx, scrollTop - dy);
+      return;
+    }
+    const arraste = this.arraste;
+    if (arraste?.ponteiro !== e.pointerId) return;
+    if (!arraste.fichas.length) {
+      if (Math.hypot(e.clientX - arraste.inicioX, e.clientY - arraste.inicioY) < 5) return;
+      if (!this.estado.pecasSelecionadas.some(peca => peca.id === arraste.pecaId) &&
+          !this.estado.selecionarPeca(arraste.pecaId)) {
+        this._encerrarArraste(e.pointerId);
+        return;
+      }
+      const ids = new Set(this.estado.pecasSelecionadas.map(peca => peca.id));
+      arraste.fichas = [...this.svg.querySelectorAll(".ficha-movel")]
+        .filter(ficha => ids.has(this._idDaFicha(ficha)))
+        .map(ficha => ({ ficha, transformacao: ficha.getAttribute("transform") || "" }));
+      this.svg.setPointerCapture(e.pointerId);
+      this.svg.classList.add("arrastando-ficha");
+    }
+    const ponto = this._pontoSvg(e);
+    if (!ponto) return;
+    const dx = ponto.x - arraste.origem.x;
+    const dy = ponto.y - arraste.origem.y;
+    for (const { ficha, transformacao } of arraste.fichas) {
+      ficha.setAttribute("transform", `translate(${dx} ${dy}) ${transformacao}`);
+    }
+  }
+
+  _soltarFicha(e) {
+    if (this.arrasteMapa?.ponteiro === e.pointerId) {
+      this._encerrarArraste(e.pointerId);
+      return;
+    }
+    if (this.arraste?.ponteiro !== e.pointerId) return;
+    this.ignorarCliqueAposArraste = this.arraste.fichas.length > 0;
+    const alvo = this.ignorarCliqueAposArraste && document.elementFromPoint(e.clientX, e.clientY)?.closest(".territorio");
+    this._encerrarArraste(e.pointerId);
+    if (alvo && this.svg.contains(alvo)) this._solicitarMovimento(alvo.dataset.id);
+  }
+
+  _encerrarArraste(ponteiro = this.arraste?.ponteiro ?? this.arrasteMapa?.ponteiro) {
+    if (this.arrasteMapa && this.arrasteMapa.ponteiro === ponteiro) {
+      this.arrasteMapa = null;
+      this.svg.classList.remove("arrastando-mapa");
+      if (this.svg.hasPointerCapture(ponteiro)) this.svg.releasePointerCapture(ponteiro);
+    }
+    const arraste = this.arraste;
+    if (!arraste || arraste.ponteiro !== ponteiro) return;
+    this.arraste = null;
+    for (const { ficha, transformacao } of arraste.fichas) {
+      if (transformacao) ficha.setAttribute("transform", transformacao);
+      else ficha.removeAttribute("transform");
+    }
+    this.svg.classList.toggle("arrastando-ficha", false);
+    if (this.svg.hasPointerCapture(ponteiro)) this.svg.releasePointerCapture(ponteiro);
+  }
+
+  _atualizarBotaoGrupo() {
+    const peca = this.estado.pecaSelecionada;
+    const grupo = this.estado.grupoSelecionado.length ? [] : this.estado.grupoDaPeca(peca);
+    const botao = this.botaoGrupo;
+    botao.hidden = grupo.length < 2;
+    if (botao.hidden) return;
+    botao.textContent = `Mover grupo (${grupo.length})`;
+    const area = this.svg.parentElement;
+    const hexagono = this.camTerritorios.querySelector(`[data-id="${peca.territorioId}"] polygon`);
+    const hex = hexagono.getBoundingClientRect();
+    const borda = area.getBoundingClientRect();
+    const centro = ({ left, top, width, height }) => ({ x: left + width / 2 - borda.left, y: top + height / 2 - borda.top });
+    const { x: centroX } = centro(hex);
+    const meiaLargura = botao.offsetWidth / 2;
+    const altura = botao.offsetHeight;
+    const margem = meiaLargura + 6;
+    const limitarX = x => Math.max(margem, Math.min(area.clientWidth - margem, x));
+    const acima = hex.top - borda.top - altura - 6;
+    const abaixo = hex.bottom - borda.top + 6;
+    const posicoes = [acima, abaixo].flatMap(y => [centroX, centroX - hex.width / 2, centroX + hex.width / 2]
+      .map(x => ({ x: limitarX(x), y })));
+    const canto = { x: margem, y: 4 };
+    posicoes.push(canto, { x: area.clientWidth - margem, y: 4 });
+    const centrosDosDestinos = this.estado.destinosDaSelecao().map(({ territorio }) =>
+      centro(this.camTerritorios.querySelector(`[data-id="${territorio.id}"] polygon`).getBoundingClientRect()));
+    const { x, y } = posicoes.find(posicao => posicao.y >= 4 && posicao.y + altura <= area.clientHeight - 4 &&
+      !centrosDosDestinos.some(destino => Math.abs(destino.x - posicao.x) < meiaLargura + 4 &&
+        destino.y >= posicao.y - 4 && destino.y <= posicao.y + altura + 4)) || canto;
+    botao.style.left = `${x + area.scrollLeft}px`;
+    botao.style.top = `${y + area.scrollTop}px`;
+  }
+
+  _marcarDestinos() {
+    this.camDestaque.innerHTML = "";
+    const idsDoGrupo = new Set(this.estado.grupoSelecionado.map(peca => peca.id));
+    for (const ficha of this.svg.querySelectorAll(".ficha-movel")) {
+      ficha.classList.toggle("ficha-em-grupo", idsDoGrupo.has(this._idDaFicha(ficha)));
+    }
+    this._atualizarBotaoGrupo();
+    if (this._marcarAlvosDaCarta()) {
+      this._atualizarAtalhoDaCidade();
+      return;
+    }
+    const camposParaEscolher = this.estado.camposParaEscolher();
+    this._marcarCamposDeBatalha(camposParaEscolher);
+    if (camposParaEscolher.length) {
+      this._atualizarAtalhoDaCidade();
+      return;
+    }
+    const jogador = this.estado.jogadorAtual;
+    const cidadeAtiva = [...this.estado.tabuleiro.cidades.values()].find(cidade => cidade.faccao === jogador.faccao);
+    const compra = jogador.ehHumano && this.estado.fase === "compra" &&
+      (Boolean(this.estado.opcaoCompraAtual) || this.estado.podeFazerCompra());
+    const reforcos = jogador.ehHumano && (this.estado.reforcosParaCidade(cidadeAtiva).length > 0 ||
+      this.estado.fortesDoJogador(jogador.id).some(forte => this.estado.reforcosParaForte(forte).length > 0));
+    const obras = jogador.ehHumano && this.estado.obrasDaCidadeParaConcluir().length > 0;
+    const acaoDaCidade = compra ? "Fortalecimento" : reforcos && obras ? "Reforços e obras" : obras ? "Concluir obras" : reforcos ? "Colocar reforços" : "";
+    const notaDoAtalho = acaoDaCidade ? ` · ${acaoDaCidade}` : "";
+    this._atualizarAtalhoDaCidade(acaoDaCidade ? cidadeAtiva : null, { compra, reforcos, obras }, acaoDaCidade);
+    const recolha = this.estado.fase === "recolha" && jogador.ehHumano;
+    const conclutiveis = jogador.ehHumano ? this.estado.fortesParaConcluir() : [];
+    const locaisDosFortes = this.escolhendoForte ? this.estado.locaisParaConstruirForte()
+      : conclutiveis.map(f => f.territorioId);
+    const alvos = locaisDosFortes.length ? locaisDosFortes.map(id => ({ territorio: this.estado.tabuleiro.obter(id) }))
+      : recolha ? this.estado.territoriosParaRecolher() : this.estado.destinosDaSelecao();
+    const destinos = new Map(alvos
+      .map(({ territorio }) => [territorio.id, territorio]));
+    const acao = this.escolhendoForte ? "Selecionar local para forte em"
+      : conclutiveis.length ? "Concluir forte em" : recolha ? "Recolher em" : "Mover para";
+    for (const elemento of this.camTerritorios.children) {
+      const alvo = destinos.get(elemento.dataset.id);
+      const cidade = (!this.escolhendoForte || elemento.dataset.id === cidadeAtiva?.territorio) &&
+        this._cidadeNoTerritorio(elemento.dataset.id);
+      if ((alvo && !this.estado.recolhaEmAndamento) || cidade) {
+        elemento.setAttribute("role", "button");
+        elemento.setAttribute("tabindex", 0);
+        elemento.setAttribute("aria-label", alvo
+          ? `${acao} ${TD.aparenciaDoTerritorio(this.estado, alvo).curto}, ${alvo.id}`
+          : `Abrir cidade · ${cidade.nome}${cidade === cidadeAtiva ? notaDoAtalho : ""}`);
+      } else if (elemento.hasAttribute("tabindex")) {
+        for (const atributo of ["role", "tabindex", "aria-label"]) elemento.removeAttribute(atributo);
+      }
+    }
+    for (const alvo of destinos.values()) {
+      this._el("polygon", {
+        points: this._pontos(this._vertices(alvo)),
+        class: locaisDosFortes.length ? "destaque-forte" : recolha ? "destaque-recolha" : "destaque-destino"
+      }, this.camDestaque);
+    }
+    const campos = new Set(this.estado.camposDeBatalha());
+    for (const id of this.estado.encontrosPendentes()) {
+      const territorio = this.estado.tabuleiro.obter(id);
+      const batalha = campos.has(id);
+      this._el("polygon", {
+        points: this._pontos(this._vertices(territorio)),
+        class: batalha ? "destaque-encontro" : "destaque-encontro encontro-ocupacao",
+        role: "img",
+        "aria-label": `${id}: ${batalha ? "campo de batalha" : "ocupação sem batalha"}`
+      }, this.camDestaque);
+    }
+    if (!recolha) return;
+    for (const id of this.estado.territoriosRecolhidos) {
+      if (this.estado.exaustaoPorTerritorio.get(id) === "total") continue;
+      const territorio = this.estado.tabuleiro.obter(id);
+      this._el("polygon", {
+        points: this._pontos(this._vertices(territorio)),
+        class: "destaque-recolhido",
+        role: "img",
+        "aria-label": `${id}: recolha concluída`
+      }, this.camDestaque);
+      const { x, y } = this._centro(territorio);
+      const marca = this._el("text", {
+        x: x - this.raio * 0.4,
+        y: y - this.raio * 0.45,
+        class: "marca-recolhido",
+        "aria-hidden": "true"
+      }, this.camDestaque);
+      marca.textContent = "✓";
+    }
+  }
+
+  _atualizarAtalhoDaCidade(cidade, disponiveis = {}, rotulo = "") {
+    const { compra } = disponiveis;
+    const acao = compra ? "fortalecer" : "colocar";
+    for (const botao of this.atalhosDaCidade) {
+      botao.hidden = !cidade || !disponiveis[botao.dataset.atalhoCidade];
+      if (!botao.hidden) botao.dataset.cidadeId = cidade.id;
+    }
+    for (const espaco of this.camMiniaturas.children) {
+      const { cidadeId, nomeCidade } = espaco.dataset;
+      const ativa = cidade?.id === cidadeId;
+      if (ativa) espaco.dataset.acaoCidade = acao;
+      else delete espaco.dataset.acaoCidade;
+      const botao = espaco.querySelector("button");
+      if (botao) {
+        botao.setAttribute("aria-label", `Abrir cidade · ${nomeCidade}${ativa ? ` · ${rotulo}` : ""}`);
+        botao.title = ativa ? rotulo : "";
+      }
+    }
+  }
+
+  _marcarAlvosDaCarta() {
+    const selecao = this.alvosDaCarta;
+    if (!selecao && !this.svg.classList.contains("escolhendo-alvo-carta")) return false;
+    this.svg.classList.toggle("escolhendo-alvo-carta", Boolean(selecao));
+    for (const elemento of this.camTerritorios.children) {
+      if (!selecao) {
+        delete elemento.dataset.alvoCarta;
+        continue;
+      }
+      const id = elemento.dataset.id;
+      const ativo = selecao.locais.includes(id);
+      elemento.dataset.alvoCarta = ativo ? "sim" : selecao.marcados.includes(id) ? "marcado" : "nao";
+      if (ativo) {
+        elemento.setAttribute("role", "button");
+        elemento.setAttribute("tabindex", "0");
+        elemento.setAttribute("aria-label", `${selecao.acao} · ${elemento.querySelector("title").textContent} · ${id}`);
+      } else {
+        for (const atributo of ["role", "tabindex", "aria-label"]) elemento.removeAttribute(atributo);
+      }
+    }
+    return Boolean(selecao);
+  }
+
+  _marcarCamposDeBatalha(campos) {
+    const escolhendo = campos.length > 0;
+    if (!escolhendo && !this.svg.classList.contains("escolhendo-campo")) return;
+    this.svg.classList.toggle("escolhendo-campo", escolhendo);
+    const camadas = [this.camTerritorios, this.camOcupacao, this.camFortes, this.camOperarios, this.camCombate];
+
+    const tabuleiro = this.estado.tabuleiro;
+    const ativos = new Set(campos);
+    const vizinhos = new Set(campos.flatMap(id => tabuleiro.vizinhos(tabuleiro.obter(id)).map(t => t.id)));
+    for (const camada of camadas) {
+      for (const elemento of camada.children) {
+        if (escolhendo) {
+          const id = elemento.dataset.territorioId || elemento.dataset.id;
+          elemento.dataset.recorteCombate = ativos.has(id) ? "campo" : vizinhos.has(id) ? "vizinho" : "oculto";
+        } else delete elemento.dataset.recorteCombate;
+      }
+    }
+
+    for (const elemento of this.camTerritorios.children) {
+      const id = elemento.dataset.id;
+      if (escolhendo && ativos.has(id) && this.estado.jogadorAtual.ehHumano) {
+        elemento.removeAttribute("aria-hidden");
+        elemento.setAttribute("role", "button");
+        elemento.setAttribute("tabindex", "0");
+        elemento.setAttribute("aria-label", `Escolher campo de batalha · ${elemento.querySelector("title").textContent} · ${id}`);
+      } else if (escolhendo) {
+        for (const atributo of ["role", "tabindex", "aria-label"]) elemento.removeAttribute(atributo);
+        elemento.setAttribute("aria-hidden", "true");
+      } else elemento.removeAttribute("aria-hidden");
+    }
+  }
+};

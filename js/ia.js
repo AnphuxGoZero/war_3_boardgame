@@ -1,0 +1,188 @@
+/** Automação das fases habilitadas para jogadores configurados como computador. */
+window.TD = window.TD || {};
+
+TD.IA = {
+  escolherCartaDeBatalha(estado, jogador, opcoes, janela) {
+    if (jogador.ehHumano) return null;
+    const carta = opcoes.find(opcao => !janela.jogadas.includes(opcao.nome));
+    if (!carta) return null;
+    const alvo = carta.nome === "Devorar"
+      ? carta.alvos.find(u => u.territorioId === estado.batalhaAtual.campoId) || carta.alvos[0]
+      : carta.alvos[0];
+    return { nome: carta.nome, alvo };
+  },
+
+  escolherPortal(estado, jogador, opcoes) {
+    if (jogador.ehHumano) return null;
+    const inimigos = estado.unidadesDeCombate.filter(u => !estado.saoAliados(u.jogadorId, jogador.id));
+    const plano = opcoes.find(p => inimigos.filter(u => u.territorioId === p.origem).length > p.unidades.length &&
+      Object.values(p.para).every(id => !inimigos.some(u => u.territorioId === id)));
+    return plano && { plano };
+  },
+
+  acompanhar(estado, animarMovimento, { retomada = false } = {}) {
+    const agendar = () => {
+      const jogador = estado.jogadorAtual;
+      const fase = estado.fase;
+      const turno = estado.turno;
+      const inicio = fase === "movimento" ? estado.cartasFase.oferecerRuina() : null;
+      if (jogador.ehHumano || fase === "fim") return;
+      // Dá tempo à interface para exibir quem está jogando.
+      setTimeout(async () => {
+        if (inicio) await inicio;
+        if (estado.jogadorAtual !== jogador || estado.fase !== fase || estado.turno !== turno) return;
+        switch (fase) {
+          case "movimento": this.mover(estado, animarMovimento); break;
+          case "recolha": {
+            const florestas = estado.cartasFase.florestasParaRevigorar(jogador.id);
+            const alvo = florestas.find(id => estado.operariosEm(id).some(o => o.jogadorId === jogador.id));
+            if (alvo) estado.cartasFase.revigorarFloresta(jogador.id, alvo);
+            estado.recolherRecursos(jogador.id);
+            break;
+          }
+          case "colocar-em-jogo":
+            for (const forte of estado.fortesParaConcluir()) estado.concluirForte(jogador.id, forte.id);
+            estado.colocarOperario(jogador.id, estado.locaisParaColocarOperario()[0]);
+            for (const id of estado.quarteisConcluidos(jogador.id)) {
+              estado.colocarInfantaria(jogador.id, id, estado.locaisParaColocarInfantaria(id)[0]);
+            }
+            for (const id of estado.edificiosDistanciaConcluidos(jogador.id)) {
+              estado.colocarDistancia(jogador.id, id, estado.locaisParaColocarDistancia(id)[0]);
+            }
+            for (const id of estado.edificiosVoadoraConcluidos(jogador.id)) {
+              estado.colocarVoadora(jogador.id, id, estado.locaisParaColocarVoadora(id)[0]);
+            }
+            for (const obra of estado.construcoesDoJogador(jogador.id)) estado.concluirQuartel(jogador.id, obra.id);
+            estado.encerrarColocacao(jogador.id);
+            break;
+          case "compra":
+            while (estado.revelarPontoDeVitoria(jogador.id)) { /* revela toda a mão de pontuação */ }
+            if (estado.cartasFase.podeUsarRecursos(jogador.id)) {
+              const { ouro, madeira } = jogador.recursos;
+              estado.cartasFase.usarRecursos(jogador.id, madeira < ouro ? "madeira" : "ouro");
+            }
+            this.comprar(estado, jogador);
+            estado.encerrarCompra(jogador.id);
+            break;
+        }
+      }, 350);
+    };
+    let aguardandoCampo = false;
+    let aguardandoCombate = false;
+    estado.eventos.on("combate:mudou", () => {
+      const jogador = estado.jogadorAtual;
+      const turno = estado.turno;
+      const batalha = estado.batalhaAtual;
+      if (estado.combateAutomatico && (batalha || !estado.camposDeBatalha().length)) {
+        if (aguardandoCombate) return;
+        aguardandoCombate = true;
+        setTimeout(() => {
+          aguardandoCombate = false;
+          if (!estado.combateAutomatico || estado.batalhaAtual !== batalha || estado.jogadorAtual !== jogador ||
+              estado.turno !== turno) return;
+          if (!batalha) estado.confirmarRetiradaOperarios();
+          else if (batalha.encerrada) estado.continuarAposBatalha();
+          else estado.rolarBatalha();
+        }, 220);
+        return;
+      }
+      if (aguardandoCampo || jogador.ehHumano || !estado.combateEmResolucao || estado.batalhaAtual ||
+          !estado.camposDeBatalha().length) return;
+      aguardandoCampo = true;
+      setTimeout(() => {
+        aguardandoCampo = false;
+        if (estado.jogadorAtual !== jogador || estado.turno !== turno || !estado.combateEmResolucao || estado.batalhaAtual) return;
+        const campos = estado.camposDeBatalha();
+        if (campos.length) estado.iniciarBatalha(new TD.MovimentoIA(estado, jogador).escolherCampo(campos));
+      }, 350);
+    });
+    estado.eventos.on("turno:mudou", agendar);
+    if (!retomada) agendar();
+  },
+
+  comprar(estado, jogador) {
+    const evoluiuInfantaria = estado.evoluirInfantaria(jogador.id);
+    const evoluiuDistancia = estado.evoluirDistancia(jogador.id);
+    const evoluiuVoadora = estado.evoluirVoadora(jogador.id);
+    if (evoluiuInfantaria || evoluiuDistancia || evoluiuVoadora) return;
+    // Anexa o próximo quartel necessário e preserva recursos para um treino futuro.
+    const { ouro, madeira } = jogador.recursos;
+    const { quarteisParaEvoluir } = estado.perfilInfantaria(jogador.id);
+    const quarteisComObras = 1 + estado.construcoesDoJogador(jogador.id, "infantaria").length;
+    if (quarteisComObras < quarteisParaEvoluir &&
+        ouro >= TD.Construcoes.custoEmOuro + TD.Infantaria.custoEmOuro &&
+        madeira >= TD.Construcoes.custoEmMadeira + TD.Infantaria.custoEmMadeira &&
+        (estado.construirQuartel(jogador.id) || estado.cartasFase.usarObraEspectral(jogador.id, "infantaria"))) return;
+    if (!estado.fortesDoJogador(jogador.id).length &&
+        ouro >= TD.Construcoes.custoEmOuro + TD.Combate.custoEvolucao.ouro &&
+        madeira >= TD.Construcoes.custoEmMadeira + TD.Combate.custoEvolucao.madeira) {
+      const local = estado.locaisParaConstruirForte().find(id => !estado.tabuleiro.obter(id).cidade &&
+        !estado.unidadesDeCombate.some(u => u.territorioId === id && !estado.saoAliados(u.jogadorId, jogador.id)));
+      if (local && estado.construirForte(jogador.id, local)) return;
+    }
+    const { edificiosParaEvoluir } = estado.perfilUnidade("distancia", jogador.id);
+    if (estado.construcoesDoJogador(jogador.id, "distancia").length < edificiosParaEvoluir &&
+        ouro >= TD.Construcoes.custoEmOuro + TD.Distancia.custoEmOuro &&
+        madeira >= TD.Construcoes.custoEmMadeira + TD.Distancia.custoEmMadeira &&
+        (estado.construirEdificioDistancia(jogador.id) || estado.cartasFase.usarObraEspectral(jogador.id, "distancia"))) return;
+    const { edificiosParaEvoluir: edificiosAereos } = estado.perfilUnidade("voadora", jogador.id);
+    if (estado.construcoesDoJogador(jogador.id, "voadora").length < edificiosAereos &&
+        ouro >= TD.Construcoes.custoEmOuro + TD.Voadora.custoEmOuro &&
+        madeira >= TD.Construcoes.custoEmMadeira + TD.Voadora.custoEmMadeira &&
+        (estado.construirEdificioVoadora(jogador.id) || estado.cartasFase.usarObraEspectral(jogador.id, "voadora"))) return;
+    estado.treinarOperario(jogador.id);
+    for (const id of estado.quarteisConcluidos(jogador.id)) estado.treinarInfantaria(jogador.id, id);
+    for (const id of estado.edificiosDistanciaConcluidos(jogador.id)) estado.treinarDistancia(jogador.id, id);
+    for (const id of estado.edificiosVoadoraConcluidos(jogador.id)) estado.treinarVoadora(jogador.id, id);
+  },
+
+  async mover(estado, animarMovimento) {
+    const { jogadorAtual: jogador, turno } = estado;
+    const aindaNoMovimento = () => estado.fase === "movimento" && estado.jogadorAtual === jogador &&
+      estado.turno === turno && !estado.combateEmResolucao;
+    await this.moverOperarios(estado, animarMovimento, aindaNoMovimento);
+    if (!aindaNoMovimento()) return;
+
+    const estrategia = new TD.MovimentoIA(estado, jogador);
+    for (let escolha = estrategia.melhorMovimento(); escolha; escolha = estrategia.melhorMovimento()) {
+      const { unidade, destino } = escolha;
+      await animarMovimento(unidade, destino.caminho);
+      if (!aindaNoMovimento()) return;
+      if (!estado.moverPeca(destino.territorio.id, unidade.id)) break;
+      await estado.cartasFase.aguardarApelo();
+      if (!aindaNoMovimento()) return;
+    }
+    estado.avancarTurno();
+  },
+
+  async moverOperarios(estado, animarMovimento, aindaNoMovimento) {
+    const jogador = estado.jogadorAtual;
+    const operarios = estado.operarios.filter(o => o.jogadorId === jogador.id);
+    const comTrabalhador = estado.cartasFase.locaisDeRapidez(jogador.id).find(id => operarios.some(o => o.territorioId === id &&
+      !["mina", "floresta"].includes(estado.tabuleiro.obter(id).tipo)));
+    if (comTrabalhador) estado.cartasFase.usarRapidez(jogador.id, comTrabalhador);
+    const ocupacao = { floresta: 0, mina: 0 };
+    for (const operario of operarios) {
+      const tipo = estado.tabuleiro.obter(operario.territorioId).tipo;
+      if (Object.hasOwn(ocupacao, tipo) && estado.exaustaoPorTerritorio.get(operario.territorioId) !== "total") {
+        ocupacao[tipo]++;
+      }
+    }
+
+    for (const operario of operarios) {
+      const origem = estado.tabuleiro.obter(operario.territorioId);
+      if (Object.hasOwn(ocupacao, origem.tipo) && estado.exaustaoPorTerritorio.get(origem.id) !== "total") continue;
+      const destinos = estado.destinosDoOperario(operario)
+        .filter(({ territorio }) => Object.hasOwn(ocupacao, territorio.tipo) &&
+          estado.exaustaoPorTerritorio.get(territorio.id) !== "total" &&
+          estado.operariosEm(territorio.id).filter(o => estado.saoAliados(o.jogadorId, jogador.id)).length < 3)
+        .sort((a, b) => ocupacao[a.territorio.tipo] - ocupacao[b.territorio.tipo] || a.passos - b.passos);
+      const destino = destinos[0];
+      if (!destino) continue;
+      await animarMovimento(operario, destino.caminho);
+      if (!aindaNoMovimento()) return;
+      const territorio = destino.territorio;
+      if (estado.moverOperario(territorio.id, operario.id)) ocupacao[territorio.tipo]++;
+    }
+  }
+};

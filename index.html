@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warcraft III - Boardgame</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="tela-inicial" class="tela-inicial" aria-labelledby="titulo-inicial">
+    <div class="clima-inicial" aria-hidden="true"></div>
+    <div class="inicio-conteudo">
+      <h1 id="titulo-inicial">
+        <span class="titulo-inicial-nome">Warcraft III</span><span class="somente-leitor"> - </span><span class="titulo-inicial-subtitulo">Boardgame</span>
+      </h1>
+      <div id="modos-jogo" class="modos-jogo" role="group" aria-label="Modos de jogo">
+        <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">
+          <strong>Carregar partida</strong>
+          <span id="resumo-partidas-salvas">Nenhuma partida salva</span>
+        </button>
+        <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1">
+          <strong>Jogo normal</strong>
+          <span>Escolha o mapa, sua raça e a do adversário.</span>
+        </a>
+        <a class="modo-jogo modo-batalha" href="?modo=batalha&amp;configurar=1">
+          <strong>Batalha teste</strong>
+          <span>Escolha as raças e teste cartas e habilidades com tropas prontas para o combate.</span>
+        </a>
+      </div>
+      <form id="configurar-partida" class="modo-jogo modo-normal configurar-partida" method="get" hidden>
+        <h2 id="titulo-configurar-partida" tabindex="-1">Jogo normal</h2>
+        <input type="hidden" name="modo" value="normal">
+        <div class="lados-partida">
+          <section aria-labelledby="titulo-seu-lado">
+            <h3 id="titulo-seu-lado">Você</h3>
+            <ul id="cartoes-seu-lado"></ul>
+          </section>
+          <section aria-labelledby="titulo-outro-lado">
+            <h3 id="titulo-outro-lado">Adversário</h3>
+            <ul id="cartoes-outro-lado"></ul>
+          </section>
+        </div>
+        <fieldset id="escolha-mapa" class="escolha-mapa" hidden disabled>
+          <legend>Mapa</legend>
+          <div id="opcoes-mapa" class="opcoes-mapa"></div>
+        </fieldset>
+        <fieldset id="opcoes-cenario-batalha" class="opcoes-cenario-batalha" hidden disabled>
+          <legend>Opções de teste</legend>
+          <label class="modo-batalha-opcao">
+            <input type="checkbox" name="evoluir-distancia" value="1">
+            Começar as tropas à distância no nível 1
+          </label>
+          <label class="modo-batalha-opcao">
+            <input type="checkbox" name="voadoras-no-maximo" value="1">
+            Começar também com as voadoras de Humanos e Orcs no nível máximo
+          </label>
+          <p>Mortos-Vivos e Elfos Noturnos começam com as voadoras no nível máximo e as quatro cartas exclusivas na mão.</p>
+        </fieldset>
+        <p id="aviso-configurar-partida" role="status" hidden></p>
+        <div class="acoes-partida">
+          <a class="voltar-menu" href="index.html">Voltar ao menu</a>
+          <button class="btn-avancar" type="submit">Iniciar partida</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <div id="app" hidden>
+    <header class="topo">
+      <h1>Warcraft III - Boardgame</h1>
+      <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
+      <a class="voltar-menu" href="index.html">Menu inicial</a>
+      <div class="turno" id="indicador-turno" tabindex="-1">
+        <span class="turno-num">Turno <strong id="turno-numero">1</strong></span>
+        <span class="turno-jogador" id="turno-jogador">—</span>
+      </div>
+      <button id="btn-operario" class="btn-avancar" type="button" hidden></button>
+      <div class="regua-fases">
+        <div class="regua-fases-janela">
+          <ol id="regua-fases-trilho" class="regua-fases-trilho" role="list" aria-label="Fases da partida"></ol>
+        </div>
+        <p id="descricao-fase" class="vazio descricao-fase" hidden></p>
+        <p id="aviso-fase" class="vazio aviso-fase" role="status" hidden></p>
+      </div>
+      <p id="resultado-salvar-partida" class="resultado-salvar-partida" role="status" hidden></p>
+    </header>
+
+    <main class="area-tabuleiro" id="area-tabuleiro">
+      <svg id="tabuleiro" tabindex="0" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tabuleiro hexagonal"></svg>
+      <div id="mini-cartao-unidade" class="mini-cartao-unidade" role="status" hidden></div>
+      <button id="btn-construir-forte-mapa" class="btn-avancar btn-construir-forte-mapa" type="button" hidden></button>
+      <p id="instrucao-campo-batalha" class="instrucao-campo-batalha" role="status" hidden>Escolha o campo de batalha</p>
+      <button id="btn-mover-grupo" class="btn-avancar btn-mover-grupo" type="button" hidden></button>
+      <div id="vez-no-centro" class="vez-no-centro" hidden>
+        <div class="mensagem-vez" role="status" aria-atomic="true">
+          <span id="mensagem-vez"></span>
+          <span id="fase-no-centro" class="fase-no-centro"></span>
+        </div>
+      </div>
+      <div id="resultado-recolha" class="resultado-recolha" hidden>
+        <span id="dado-recolha" class="dado-recolha" aria-hidden="true"></span>
+        <div id="texto-recolha" role="status"></div>
+      </div>
+      <p id="aviso-carta-jogada" class="somente-leitor" role="status"></p>
+    </main>
+
+    <aside class="lateral">
+      <div class="lateral-conteudo">
+        <section class="painel" aria-labelledby="titulo-faccao">
+          <h2 id="titulo-faccao"></h2>
+          <ul id="lista-jogadores" class="lista-jogadores"></ul>
+        </section>
+
+        <section class="painel" aria-labelledby="titulo-cartas-unidades">
+          <h2 id="titulo-cartas-unidades">Cartas de unidade</h2>
+          <div id="cartas-unidades" class="cartas-classes"></div>
+        </section>
+
+        <section id="painel-territorio" class="painel" aria-labelledby="info-hex-titulo" hidden>
+          <h2 id="info-hex-titulo">Território selecionado</h2>
+          <div id="info-hex" aria-live="polite"></div>
+        </section>
+
+        <section class="painel painel-experiencia" aria-labelledby="titulo-experiencia">
+          <h2 id="titulo-experiencia">Cartas de experiência</h2>
+          <p id="resumo-experiencia" class="resumo-experiencia" role="status" tabindex="-1"></p>
+          <ul id="mao-experiencia" class="mao-experiencia" aria-label="Cartas na sua mão"></ul>
+          <div id="escolha-carta-mapa" class="escolha-carta-mapa" hidden>
+            <div class="texto-carta-mapa" role="status" aria-atomic="true">
+              <strong id="nome-carta-mapa"></strong>
+              <p id="efeito-carta-mapa"></p>
+              <p id="instrucao-carta-mapa" hidden></p>
+            </div>
+            <div class="acoes-carta-mapa">
+              <button type="button" class="btn-avancar" data-carta-mapa-acao="usar" hidden>Usar carta</button>
+              <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="fechar">Fechar</button>
+              <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="cancelar" aria-describedby="instrucao-carta-mapa" hidden>Cancelar</button>
+              <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="voltar" hidden>Voltar</button>
+              <button type="button" class="btn-avancar" data-carta-mapa-acao="confirmar" hidden>Abrir portal</button>
+            </div>
+          </div>
+          <p id="uso-experiencia" class="resumo-experiencia" role="status" hidden></p>
+          <button id="btn-cancelar-portal" type="button" class="btn-avancar botao-secundario-carta" hidden>Cancelar Portal</button>
+        </section>
+      </div>
+      <div class="acoes-turno" role="group" aria-label="Ações da fase">
+        <div id="cartao-coleta" class="cartao-coleta" hidden>
+          <div class="totais-coleta" role="status" aria-atomic="true">
+            <span data-ganho-coleta="madeira"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-madeira"/></svg><span>Madeira</span><strong>0</strong></span>
+            <span data-ganho-coleta="ouro"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-ouro"/></svg><span>Ouro</span><strong>0</strong></span>
+          </div>
+        </div>
+        <button id="btn-recolher-tudo" class="btn-avancar" type="button" aria-controls="cartao-coleta" hidden>Coletar tudo</button>
+        <button id="btn-abrir-cidade" class="btn-avancar" type="button" data-atalho-cidade="compra" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Fortalecer</button>
+        <button class="btn-avancar" type="button" data-atalho-cidade="reforcos" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Colocar unidades</button>
+        <button class="btn-avancar" type="button" data-atalho-cidade="obras" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Finalizar construção</button>
+        <button id="btn-avancar" class="btn-avancar btn-encerrar-fase" type="button" hidden></button>
+        <div id="estoque-destino-coleta" class="estoque-destino-coleta" aria-hidden="true" hidden>
+          <strong>Estoque</strong>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <dialog id="tela-salvamentos" class="tela-salvamentos" aria-labelledby="titulo-salvamentos">
+    <header>
+      <h2 id="titulo-salvamentos" tabindex="-1" autofocus>Carregar partida</h2>
+      <p id="contexto-salvamentos" hidden></p>
+    </header>
+    <ul id="espacos-salvamentos" class="espacos-salvamentos"></ul>
+    <p id="aviso-salvamentos" role="status" hidden></p>
+    <form method="dialog">
+      <button class="btn-salvar-partida" type="submit">Voltar</button>
+    </form>
+  </dialog>
+
+  <dialog id="cartas-iniciais" class="preparacao-cartas aguardando-baralho" aria-labelledby="cartas-iniciais-titulo">
+    <h2 id="cartas-iniciais-titulo" class="somente-leitor">Cartas iniciais</h2>
+    <p id="instrucao-baralho-inicial" class="instrucao-baralho-inicial">Compre três cartas</p>
+    <button class="sorteio-verso baralho-inicial" type="button" aria-labelledby="instrucao-baralho-inicial" autofocus></button>
+    <ol class="mao-inicial" role="list" aria-label="Sua mão inicial"></ol>
+    <p class="somente-leitor" role="status"></p>
+    <footer><button class="btn-avancar" type="button" hidden disabled>Continuar</button></footer>
+  </dialog>
+
+  <dialog id="cartao-cidade" class="cartao-cidade" aria-labelledby="cidade-nome">
+    <div class="cidade-ficha">
+      <header class="cidade-cabecalho">
+        <div>
+          <p id="cidade-faccao" class="cidade-faccao"></p>
+          <h2 id="cidade-nome" tabindex="-1" autofocus></h2>
+        </div>
+        <dl class="cidade-dados">
+          <div title="Madeira"><dt class="somente-leitor">Madeira</dt><dd><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-madeira"/></svg><strong id="cidade-madeira"></strong></dd></div>
+          <div title="Ouro"><dt class="somente-leitor">Ouro</dt><dd><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-ouro"/></svg><strong id="cidade-ouro"></strong></dd></div>
+        </dl>
+      </header>
+      <p id="cidade-ocupacao-status" class="vazio" role="status" hidden></p>
+      <section class="cidade-recrutamento" aria-labelledby="cidade-recrutamento">
+        <h3 id="cidade-recrutamento" class="somente-leitor">Edifícios</h3>
+        <ul id="cidade-tropas" class="cidade-tropas" role="list" aria-label="Tropas na cidade" hidden></ul>
+        <div id="cidade-vista-planta" class="cidade-vista-planta" role="region" aria-label="Planta da cidade">
+          <div id="cidade-edificios-por-tipo" class="cidade-planta" role="group" aria-label="Edifícios da cidade"></div>
+        </div>
+      </section>
+      <footer class="cidade-rodape">
+        <section id="cidade-detalhes-edificio" class="edificio-cidade" aria-labelledby="cidade-edificio-nome" hidden>
+          <header class="edificio-cabecalho">
+            <h4 id="cidade-edificio-nome" tabindex="-1" aria-describedby="cidade-edificio-info"></h4>
+            <span id="cidade-edificio-nivel" class="edificio-nivel" hidden></span>
+          </header>
+          <div id="cidade-edificio-info" role="status"></div>
+          <div id="cidade-edificio-acoes" class="cidade-acoes"></div>
+          <button id="cidade-fechar-detalhes" class="cidade-fechar-detalhes" type="button" aria-label="Fechar detalhes do edifício">×</button>
+        </section>
+        <button id="cidade-colocar-na-capital" class="cidade-colocar-na-capital" type="button" hidden>Colocar na cidade</button>
+        <div id="cidade-orientacao" class="cidade-orientacao" hidden>
+          <p id="cidade-evolucao-requisito" class="cidade-evolucao-requisito" role="status"></p>
+        </div>
+        <div id="cidade-acoes-planta" class="cidade-acoes-planta" hidden>
+          <button id="cidade-modo-recrutamento" class="cidade-modo-acao" type="button" aria-pressed="false"
+            aria-controls="cidade-edificios-por-tipo cidade-evolucao-requisito cidade-total-compra" data-modo-cidade="recrutamento" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="8" cy="7" r="3"/><path d="M2.5 20v-2.5a5.5 5.5 0 0 1 11 0V20M18.5 7v8m-4-4h8"/>
+            </svg>
+            <span>Recrutar</span>
+          </button>
+          <div id="cidade-evoluir" class="cidade-evoluir" hidden>
+            <button id="cidade-modo-evolucao" class="cidade-modo-acao" type="button" aria-pressed="false"
+              aria-controls="cidade-edificios-por-tipo cidade-evolucao-requisito cidade-total-compra" data-modo-cidade="evolucao">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 20V4m-6 6 6-6 6 6"/>
+              </svg>
+              <span>Evoluir tropas</span>
+            </button>
+          </div>
+          <div id="cidade-construir" class="cidade-construir" hidden>
+            <button id="cidade-modo-construcao" class="cidade-modo-acao" type="button" aria-pressed="false"
+              aria-controls="cidade-edificios-por-tipo cidade-construir-forte cidade-evolucao-requisito cidade-total-compra" data-modo-cidade="construcao">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <path d="m3 13 5.5-5.5m-2-2 3-3 4 4-3 3-4-4Z"/>
+              </svg>
+              <span>Construir</span>
+            </button>
+          </div>
+          <button id="cidade-encerrar-turno" class="btn-avancar cidade-encerrar-turno" type="button" hidden>Encerrar turno</button>
+        </div>
+        <div id="cidade-total-compra" class="cidade-custos-compra" role="status" aria-atomic="true" hidden></div>
+      </footer>
+    </div>
+    <section id="cidade-destinos-fortes" class="cidade-destinos-fortes" aria-label="Fortes para reforços" hidden></section>
+    <button id="cidade-construir-forte" class="cidade-construir-forte" type="button" aria-controls="cidade-evolucao-requisito" hidden>
+      <strong>Forte</strong>
+      <svg class="cidade-icone-forte" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-forte"/></svg>
+      <span>Construir no mapa</span>
+    </button>
+  </dialog>
+
+  <dialog id="cartao-adversario" class="cartao-cidade cartao-adversario" aria-labelledby="adversario-cidade">
+    <header class="cidade-cabecalho">
+      <div>
+        <p id="adversario-faccao" class="cidade-faccao"></p>
+        <h2 id="adversario-cidade"></h2>
+      </div>
+      <form method="dialog"><button class="cidade-fechar" type="submit" aria-label="Fechar cartão da cidade">×</button></form>
+    </header>
+    <div id="adversario-dados" class="adversario-dados"></div>
+    <section id="cidade-partilha" class="partilha-aliada" aria-label="Recursos da equipe" hidden>
+      <div id="acoes-partilha" class="acoes-partilha"></div>
+      <p id="aviso-partilha" role="status"></p>
+    </section>
+    <section aria-labelledby="adversario-cartas-titulo">
+      <h3 id="adversario-cartas-titulo">Cartas de unidade</h3>
+      <div id="adversario-cartas" class="cartas-classes"></div>
+    </section>
+    <section class="adversario-construcoes" aria-labelledby="adversario-edificios-titulo">
+      <div class="adversario-construcoes-cabecalho">
+        <h3 id="adversario-edificios-titulo">Edifícios</h3>
+        <ul id="adversario-tropas" class="cidade-tropas" role="list" aria-label="Tropas na cidade" hidden></ul>
+      </div>
+      <ul id="adversario-edificios" class="cidade-planta adversario-edificios"></ul>
+    </section>
+  </dialog>
+
+  <dialog id="cartao-forte" class="cartao-forte" aria-label="Reforços no forte">
+    <div id="forte-opcoes" class="opcoes-reforco"></div>
+  </dialog>
+
+  <dialog id="confirmar-abandono-forte" class="cartao-cidade confirmar-abandono-forte" aria-labelledby="abandono-forte-titulo" aria-describedby="abandono-forte-aviso">
+    <h2 id="abandono-forte-titulo">Abandonar a construção do forte?</h2>
+    <p id="abandono-forte-aviso">Se o operário sair do hexágono, a obra será interrompida. Ela só será retomada se ele voltar antes de você encerrar o Movimento.</p>
+    <form method="dialog" class="cidade-acoes">
+      <button type="submit" class="btn-avancar botao-secundario-carta" value="cancelar" autofocus>Cancelar</button>
+      <button type="submit" class="btn-avancar" value="mover">Confirmar movimento</button>
+    </form>
+  </dialog>
+
+  <dialog id="cartao-combate" class="cartao-cidade cartao-combate" aria-labelledby="combate-titulo">
+    <h2 id="combate-titulo">Combate</h2>
+    <div id="combate-conteudo"></div>
+    <div id="sorteio-cartas-batalha" class="sorteio-cartas-batalha" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="cartao-experiencia" class="cartao-cidade cartao-experiencia" aria-labelledby="experiencia-titulo" aria-describedby="experiencia-descricao">
+    <header class="cabecalho-carta-experiencia">
+      <div id="experiencia-icone" class="emblema-carta-experiencia" aria-hidden="true"></div>
+      <div>
+        <h2 id="experiencia-titulo"></h2>
+        <p id="experiencia-descricao"></p>
+      </div>
+    </header>
+    <div id="experiencia-conteudo"></div>
+  </dialog>
+
+  <!-- Ordem importa: cada arquivo registra suas peças no namespace global "TD". -->
+  <script src="js/config.js"></script>
+  <script src="js/eventos.js"></script>
+  <script src="js/hex.js"></script>
+  <!-- dados do tabuleiro (sem regras) -->
+  <script src="js/dados/terrenos.js"></script>
+  <script src="js/dados/pecas.js"></script>
+  <script src="js/mapas/dois-jogadores.js"></script>
+  <script src="js/mapas/variantes.js"></script>
+  <script src="js/mapas/mais-jogadores.js"></script>
+  <!-- modelo -->
+  <script src="js/conexoes.js"></script>
+  <script src="js/tabuleiro.js"></script>
+  <script src="js/jogadores.js"></script>
+  <script src="js/regras/operarios.js"></script>
+  <script src="js/regras/infantaria.js"></script>
+  <script src="js/regras/distancia.js"></script>
+  <script src="js/regras/voadora.js"></script>
+  <script src="js/regras/construcoes.js"></script>
+  <script src="js/regras/movimento.js"></script>
+  <script src="js/regras/recolha.js"></script>
+  <script src="js/regras/combate.js"></script>
+  <script src="js/regras/experiencia.js"></script>
+  <script src="js/regras/cartas-batalha.js"></script>
+  <script src="js/regras/cartas-fase.js"></script>
+  <script src="js/regras/pontuacao.js"></script>
+  <script src="js/estado.js"></script>
+  <script src="js/salvamento.js"></script>
+  <script src="js/dados/cenario-batalha.js"></script>
+  <script src="js/ia-movimento.js"></script>
+  <script src="js/ia.js"></script>
+  <!-- visual -->
+  <script src="js/icones.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
