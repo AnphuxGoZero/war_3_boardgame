@@ -4,7 +4,7 @@
  * aqui, recebendo o mesmo "estado" e ouvindo/emitindo eventos.
  */
 (async function () {
-  const entrada = new URLSearchParams(window.location.search);
+  const entrada = consulta;
   const salvamento = TD.Salvamento;
   const carregando = entrada.get("modo") === "carregar";
   const espacoSolicitado = Number(entrada.get("espaco") ?? "1");
@@ -16,8 +16,9 @@
     mostrarMenu(leitura.aviso || (partidaSalva ? "Salvamento incompatível." : "Este espaço está vazio."));
     return;
   }
-  if (modo !== "normal" && modo !== "batalha") {
+  if (!carregando && (!["normal", "batalha"].includes(modo) || entrada.get("configurar") === "1")) {
     mostrarMenu();
+    navegarNoMenu();
     return;
   }
   let config = TD.CONFIG;
@@ -109,16 +110,15 @@
   app.hidden = false;
   const render = new TD.RenderTabuleiro(document.getElementById("tabuleiro"), estado, config, artesSalvas);
   const interfaceJogo = new TD.Interface(estado, config, render);
-  if (!partidaSalva) await TD.Interface.apresentarCartasIniciais(estado);
-  app.classList.remove("aguardando-cartas");
-  app.inert = false;
-  interfaceJogo.anunciarVez();
-  TD.IA.acompanhar(estado, (peca, caminho) => render.animarMovimento(peca, caminho), { retomada: Boolean(partidaSalva) });
-  document.getElementById("indicador-turno").focus({ preventScroll: true });
-  if (!batalha) {
-    window.scrollTo(0, 0);
-    render.enquadrarCidadeInicial();
-  }
+  const velocidadeIA = document.getElementById("velocidade-ia");
+  const chaveVelocidade = "tabuleiro-digital.velocidade-ia";
+  try {
+    if (localStorage.getItem(chaveVelocidade) === "lenta") velocidadeIA.value = "lenta";
+  } catch { /* Mantém a velocidade normal sem armazenamento. */ }
+  velocidadeIA.addEventListener("change", () => {
+    try { localStorage.setItem(chaveVelocidade, velocidadeIA.value); } catch { /* Vale nesta partida. */ }
+  });
+  render.configurarCameraIA(document.getElementById("seguir-ia"));
 
   const resultadoSalvar = document.getElementById("resultado-salvar-partida");
   function informar(texto) {
@@ -133,20 +133,56 @@
   function podeSalvarAgora() {
     return salvamento.podeSalvar(estado) && !interfaceJogo.recolhendoTudo && !interfaceJogo.transferindoColeta;
   }
-  const abrirParaSalvar = configurarTelaDeSalvamentos(botaoSalvar, {
+  const botaoCarregar = document.getElementById("carregar-no-jogo");
+  const abrirSalvamentos = configurarTelaDeSalvamentos(botaoCarregar, {
     salvar(espaco) {
       if (!podeSalvarAgora()) return "Salve na sua vez, após concluir a ação em andamento.";
       salvamento.gravar(estado, parametros, render.artesDosObjetivos, espaco);
       informar(`Partida salva no espaço ${espaco}.`);
     }
   });
+  botaoCarregar.addEventListener("click", () => abrirSalvamentos());
   botaoSalvar.addEventListener("click", () => {
     if (!podeSalvarAgora()) {
       informar("Salve na sua vez, após concluir o combate ou a ação em andamento.");
       return;
     }
-    abrirParaSalvar(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }));
+    abrirSalvamentos(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }), botaoSalvar);
   });
+
+  document.getElementById("reiniciar-mapa").addEventListener("click", () => {
+    if (window.confirm("Reiniciar o mapa? O progresso não salvo será perdido.")) {
+      window.location.assign("?" + parametros.toString() + "#iniciar");
+    }
+  });
+
+  if (!partidaSalva) {
+    // O diálogo modal só permite interagir com controles dentro dele.
+    const menu = document.querySelector(".menu-mobile");
+    const opcoes = document.getElementById("opcoes-partida");
+    const turno = document.getElementById("indicador-turno");
+    botaoSalvar.hidden = true;
+    document.getElementById("cartas-iniciais").append(menu, opcoes);
+    await TD.Interface.apresentarCartasIniciais(estado);
+    menu.setAttribute("aria-expanded", "false");
+    turno.before(menu, opcoes);
+    botaoSalvar.hidden = false;
+  }
+  app.classList.remove("aguardando-cartas");
+  app.inert = false;
+  interfaceJogo.anunciarVez();
+  TD.IA.acompanhar(estado, async (peca, caminho) => {
+    const lenta = velocidadeIA.value === "lenta";
+    if (lenta && estado.movimentosDaVez.length) {
+      await new Promise(resolve => setTimeout(resolve, 450));
+    }
+    return render.animarMovimento(peca, caminho, lenta ? 500 : 300);
+  }, { retomada: Boolean(partidaSalva) });
+  document.getElementById("indicador-turno").focus({ preventScroll: true });
+  if (!batalha) {
+    window.scrollTo(0, 0);
+    render.enquadrarCidadeInicial();
+  }
 
   function mostrarMenu(mensagem) {
     const botao = document.getElementById("carregar-partida");
@@ -158,16 +194,17 @@
     }
   }
 
-  function configurarTelaDeSalvamentos(botao, { salvar, mensagem } = {}) {
+  function configurarTelaDeSalvamentos(botao, { salvar: gravar, mensagem } = {}) {
     const dialogo = document.getElementById("tela-salvamentos");
     const titulo = document.getElementById("titulo-salvamentos");
     const contexto = document.getElementById("contexto-salvamentos");
     const lista = document.getElementById("espacos-salvamentos");
     const aviso = document.getElementById("aviso-salvamentos");
     const resumoMenu = document.getElementById("resumo-partidas-salvas");
-    const acao = salvar ? "Salvar" : "Carregar";
+    let salvar;
+    let origem = botao;
     let mensagemDaTela = mensagem;
-    titulo.textContent = `${acao} partida`;
+    let resumoEspacos;
 
     function avisar(texto) {
       aviso.textContent = texto || "";
@@ -182,7 +219,8 @@
         return;
       }
       if (!salvar) {
-        window.location.assign(`?modo=carregar&espaco=${espaco}`);
+        if (gravar && !window.confirm(`Carregar o espaço ${espaco}? O progresso não salvo da partida atual será perdido.`)) return;
+        window.location.assign(`?modo=carregar&espaco=${espaco}#iniciar`);
         return;
       }
       if (ocupado && !window.confirm(`Substituir o salvamento do espaço ${espaco}?`)) return;
@@ -196,13 +234,24 @@
     }
 
     function atualizar(antesDeAbrir = false) {
-      const espacos = salvamento.listar();
+      // No menu, reutilizar só os metadados. Ao escolher um espaço, ler de novo.
+      if (!gravar && !antesDeAbrir) {
+        resumoEspacos = salvamento.listar().map(({ partida, ...info }) => {
+          if (!partida) return info;
+          const { mapa, modo, turno, fase, salvoEm } = partida;
+          return { ...info, partida: { mapa, modo, turno, fase, salvoEm } };
+        });
+      }
+      const espacos = resumoEspacos ?? salvamento.listar();
       if (!salvar) {
+        if (!gravar) botao.hidden = !espacos.some(({ partida }) => partida);
         const ocupados = espacos.filter(({ ocupado }) => ocupado).length;
         resumoMenu.textContent = espacos.every(({ bloqueado }) => bloqueado) ? "Armazenamento indisponível"
           : ocupados ? `${ocupados} de ${espacos.length} espaços ocupados` : "Nenhuma partida salva";
       }
       if (!antesDeAbrir && !dialogo.open) return;
+      const acao = salvar ? "Salvar" : "Carregar";
+      titulo.textContent = `${acao} partida`;
       const foco = document.activeElement?.dataset.espaco;
       lista.replaceChildren(...espacos.map(({ espaco, partida, ocupado, bloqueado, aviso }) => {
         const item = document.createElement("li");
@@ -239,14 +288,21 @@
     }
 
     atualizar();
-    window.addEventListener("pageshow", () => atualizar());
+    window.addEventListener("pageshow", evento => {
+      if (evento.persisted) atualizar();
+    });
     window.addEventListener("storage", () => {
       mensagemDaTela = undefined;
       avisar();
       atualizar();
     });
-    dialogo.addEventListener("close", () => botao.focus());
-    return texto => {
+    dialogo.addEventListener("close", () => {
+      const foco = origem.getClientRects().length ? origem : document.querySelector(gravar ? ".menu-mobile" : ".modos-jogo .modo-normal");
+      foco.focus({ preventScroll: true });
+    });
+    return (texto, botaoSalvar) => {
+      origem = botaoSalvar || botao;
+      salvar = botaoSalvar ? gravar : undefined;
       contexto.textContent = texto || "";
       contexto.hidden = !texto;
       atualizar(true);
@@ -266,20 +322,84 @@
     return new Map(faccoes.map(faccao => [faccao, !usaRaca && faccao === "azul" ? humano : faccao]));
   }
 
-  function mostrarConfiguracao(erro) {
+  function navegarNoMenu() {
+    const menu = document.getElementById("modos-jogo");
+    const modelo = document.getElementById("configurar-partida").cloneNode(true);
+    let carregamento;
+    let revisao = 0;
+
+    // A entrada direta na configuração já inclui estes scripts.
+    function prepararMapas() {
+      const scripts = document.getElementById("scripts-jogo").content.querySelectorAll("[data-configurar]");
+      return Promise.all(Array.from(scripts, item => new Promise((resolve, reject) => {
+        const arquivo = document.createElement("script");
+        arquivo.async = false;
+        arquivo.onload = resolve;
+        arquivo.onerror = reject;
+        arquivo.src = item.getAttribute("src");
+        document.body.append(arquivo);
+      })));
+    }
+
+    async function exibir() {
+      const atual = ++revisao;
+      const destino = new URLSearchParams(location.search);
+      const tipo = destino.get("modo");
+      if (destino.get("configurar") === "1" && ["normal", "batalha"].includes(tipo)) {
+        if (!TD.miniaturaDoMapa || carregamento) {
+          try {
+            await (carregamento ??= prepararMapas());
+          } catch {
+            if (atual === revisao) location.reload();
+            return;
+          }
+        }
+        if (atual !== revisao) return;
+        document.getElementById("configurar-partida").replaceWith(modelo.cloneNode(true));
+        mostrarConfiguracao(null, destino);
+      } else if (menu.hidden) {
+        const formulario = document.getElementById("configurar-partida");
+        const anterior = formulario.elements.modo.value;
+        formulario.replaceWith(modelo.cloneNode(true));
+        menu.hidden = false;
+        menu.querySelector(".modo-" + anterior).focus({ preventScroll: true });
+      }
+      window.scrollTo(0, 0);
+    }
+
+    document.getElementById("tela-inicial").addEventListener("click", evento => {
+      const link = evento.target.closest("#modos-jogo a, .voltar-menu");
+      if (!link || evento.defaultPrevented || evento.button !== 0 || evento.ctrlKey ||
+          evento.metaKey || evento.shiftKey || evento.altKey) return;
+      evento.preventDefault();
+      history.pushState(null, "", link.classList.contains("voltar-menu") ? location.pathname : link.href);
+      exibir();
+    });
+    window.addEventListener("popstate", exibir);
+    exibir();
+  }
+
+  function mostrarConfiguracao(erro, destino = parametros) {
+    const modo = destino.get("modo");
+    const batalha = modo === "batalha";
+    const idMapa = destino.get("mapa");
+    const mapasDisponiveis = Object.entries(TD.MAPAS);
+    const config = TD.CONFIG;
     const formulario = document.getElementById("configurar-partida");
     const titulo = document.getElementById("titulo-configurar-partida");
     const opcoes = document.getElementById("opcoes-cenario-batalha");
     formulario.elements.modo.value = modo;
-    titulo.textContent = batalha ? "Batalha teste" : "Jogo normal";
+    titulo.textContent = batalha ? "Batalha teste" : "Nova partida";
     formulario.classList.toggle("modo-batalha", batalha);
     opcoes.hidden = opcoes.disabled = !batalha;
     if (!batalha) {
       const escolha = document.getElementById("escolha-mapa");
       const opcoesMapa = document.getElementById("opcoes-mapa");
-      const selecionado = mapasDisponiveis.some(([id]) => id === idMapa) ? idMapa : TD.CONFIG.mapa;
+      // Manter o tabuleiro de teste registrado para partidas antigas.
+      const mapasDoMenu = mapasDisponiveis.filter(([id]) => id !== "dois-jogadores");
+      const selecionado = mapasDoMenu.some(([id]) => id === idMapa) ? idMapa : mapasDoMenu[0][0];
       TD.instalarIcones();
-      for (const [id, mapa] of mapasDisponiveis) {
+      for (const [id, mapa] of mapasDoMenu) {
         const cartao = document.createElement("label");
         const radio = document.createElement("input");
         const nome = document.createElement("span");
@@ -295,6 +415,27 @@
         cartao.append(radio, TD.miniaturaDoMapa(mapa), nome);
         opcoesMapa.append(cartao);
       }
+      const filtros = escolha.querySelectorAll(".filtro-jogadores button");
+      const ultimos = new Map();
+      function filtrarMapas(quantidade) {
+        const atual = opcoesMapa.querySelector("input:checked");
+        ultimos.set(TD.MAPAS[atual.value].jogadores, atual);
+        for (const botao of filtros) {
+          botao.setAttribute("aria-pressed", String(Number(botao.value) === quantidade));
+        }
+        for (const radio of opcoesMapa.querySelectorAll("input")) {
+          radio.parentElement.hidden = radio.disabled = TD.MAPAS[radio.value].jogadores !== quantidade;
+        }
+        const proximo = ultimos.get(quantidade) ?? opcoesMapa.querySelector("input:not([disabled])");
+        proximo.checked = true;
+      }
+      for (const botao of filtros) {
+        botao.addEventListener("click", () => {
+          filtrarMapas(Number(botao.value));
+          atualizarLados();
+        });
+      }
+      filtrarMapas(TD.MAPAS[selecionado].jogadores);
       escolha.hidden = escolha.disabled = false;
     }
     const tituloSeuLado = document.getElementById("titulo-seu-lado");

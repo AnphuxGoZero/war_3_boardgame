@@ -71,7 +71,10 @@ TD.Estado = class Estado {
 
   get porEquipes() { return this.tabuleiro.mapa.formato === "equipes"; }
 
-  get metaDeVitoria() { return this.porEquipes ? 30 : TD.Pontuacao.meta; }
+  get metaDeVitoria() {
+    if (this.jogadores.length === 2) return 12;
+    return this.porEquipes ? 30 : TD.Pontuacao.meta;
+  }
 
   transferirRecurso(origem, destino, recurso) {
     if (!this.porEquipes || this.fase === "fim" || origem === destino || !this.saoAliados(origem, destino) ||
@@ -1488,7 +1491,7 @@ TD.Estado = class Estado {
   encerrarCompra(jogadorId) {
     if (this.fase !== "compra" || this.jogadorAtual.id !== jogadorId) return false;
     const { total } = this.pontuacaoDoJogador(jogadorId);
-    if (this.jogadores.length === 2 && total >= TD.Pontuacao.meta) {
+    if (this.jogadores.length === 2 && total >= this.metaDeVitoria) {
       this.vitoriaPorPontos = { jogador: this.jogadorAtual, total };
       this.fase = "fim";
       this._anunciarParticipacao();

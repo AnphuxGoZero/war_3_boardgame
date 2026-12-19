@@ -151,6 +151,11 @@ TD.ICONES_SVG = `
   <path d="M23 14l5-5 4 4-3 6-4 1-4-4z" fill="#f7dfaa"/>
 </symbol>
 
+<symbol id="ic-forte-em-obras" viewBox="0 0 40 40">
+  <path d="M4 32V12h5v4h5v-4h5v9h6v5h6v3h5v3Z" fill="#26303b" stroke="#f1d5a6" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M8 30V20h6v10Z" fill="currentColor"/>
+  <path d="M18 26h9m-6 0v6" stroke="#f1d5a6" stroke-width="1.3"/>
+</symbol>
 <symbol id="ic-forte" viewBox="0 0 40 40">
   <path d="M4 32V12h5v4h5v-4h5v8h3v-8h5v4h4v-4h5v20z" fill="#26303b" stroke="#f1d5a6" stroke-width="2" stroke-linejoin="round"/>
   <path d="M8 30V20h6v10zm18 0V20h6v10z" fill="currentColor"/>
@@ -400,7 +405,68 @@ const divisasPorNivel = {
   4: [12.5, 27.5]
 };
 
-TD.iconeDaMiniatura = function (tipo, nivel) {
+// Ordem da folha enviada, da esquerda para a direita em cada faixa.
+const faixasDeRetratos = [
+  "kodo estatua feiticeira",
+  "berserker saqueador fuzileiro espirito hipogrifo",
+  "headhunter grunhidor quebra-feiticos destruidor cripta garra sacerdote driade",
+  "cavaleiro arqueira banshee cacadora milicia xama gadanho morteiros",
+  "grifo carnical montador-hipogrifo dragao-feerico acolito caminhante abominacao",
+  "glaives gargula sombra falcao-dragao gigante campones tauren quimera ventos",
+  "carroca cerco necromante demolidor morcego peao serpe paje"
+];
+
+// Cada lista segue os níveis de nomesDasUnidades em config.js.
+const retratosPorFaccao = {
+  azul: {
+    operario: ["campones"],
+    infantaria: ["milicia", "soldado", "cavaleiro"],
+    distancia: ["fuzileiro", "feiticeira", "sacerdote"],
+    voadora: ["maquina", "falcao-dragao", "grifo"]
+  },
+  rubra: {
+    operario: ["peao"],
+    infantaria: ["grunhidor", "saqueador", "kodo", "tauren"],
+    distancia: ["headhunter", "berserker", "xama"],
+    voadora: ["morcego", "ventos"]
+  },
+  "mortos-vivos": {
+    operario: ["acolito"],
+    infantaria: ["esqueleto", "carnical", "abominacao"],
+    distancia: ["cripta", "banshee", "necromante"],
+    voadora: ["gargula", "estatua", "serpe"]
+  },
+  elfos: {
+    operario: ["espirito"],
+    infantaria: ["garra", "gigante"],
+    distancia: ["arqueira", "cacadora", "gadanho", "driade"],
+    voadora: ["dragao-feerico", "montador-hipogrifo", "quimera"]
+  }
+};
+
+function simbolosDeRetratos() {
+  const fotos = {
+    esqueleto: '<image href="assets/retratos/esqueleto.png" width="40" height="40"/>',
+    soldado: '<image href="assets/retratos/soldado.png" width="40" height="40"/>',
+    maquina: '<image href="assets/retratos/maquina.png" width="40" height="40"/>'
+  };
+  faixasDeRetratos.forEach((linha, y) => linha.split(" ").forEach((nome, x) => {
+    const topo = Math.round(3 + y * 93.5);
+    fotos[nome] = `<svg width="40" height="40" overflow="hidden" viewBox="${127 + x * 91} ${topo} 87 87">
+      <image href="assets/retratos/unidades.png" width="1075" height="655"/>
+    </svg>`;
+  }));
+  return Object.values(retratosPorFaccao).flatMap(classes =>
+    Object.values(classes).flatMap(nomes => nomes.map(nome => nome ? `
+      <symbol id="retrato-${nome}" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="4" fill="currentColor"/>
+        <g transform="translate(3 3) scale(.85)">${fotos[nome]}</g>
+      </symbol>` : ""))).join("");
+}
+
+TD.iconeDaMiniatura = function (tipo, nivel, faccao) {
+  const foto = retratosPorFaccao[faccao]?.[tipo]?.[(nivel || 1) - 1];
+  if (foto) return "retrato-" + foto;
   const temDivisa = tiposDeMiniatura.includes(tipo) && Object.hasOwn(divisasPorNivel, nivel);
   return temDivisa ? `ic-${tipo}-nivel-${nivel}` : `ic-${tipo}`;
 };
@@ -413,14 +479,18 @@ TD.instalarIcones = function () {
   svg.id = "td-icones";
   svg.setAttribute("aria-hidden", "true");
   svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-  const miniaturas = tiposDeMiniatura.flatMap(tipo => Object.entries(divisasPorNivel).map(([nivel, divisas]) => `
+  const miniaturas = tiposDeMiniatura.flatMap(tipo => Object.keys(divisasPorNivel).map(nivel => `
     <symbol id="${TD.iconeDaMiniatura(tipo, nivel)}" viewBox="0 0 40 40">
       <use href="#ic-${tipo}" width="40" height="40"/>
+      <use href="#divisa-${nivel}" width="40" height="40"/>
+    </symbol>`)).join("");
+  const marcas = Object.entries(divisasPorNivel).map(([nivel, divisas]) => `
+    <symbol id="divisa-${nivel}" viewBox="0 0 40 40">
       <g fill="#ffd456" stroke="#131b19" stroke-width="1.25" stroke-linejoin="round">
         <path d="M4.6 10.5 20 2 35.4 10.5v4.1L20 6.2 4.6 14.6Z"/>
         ${divisas.map(x => `<path transform="translate(${x} 0)" d="M-5.2 4.3 0 1.2 5.2 4.3v4.9L0 6.1l-5.2 3.1Z"/>`).join("")}
       </g>
-    </symbol>`)).join("");
-  svg.innerHTML = TD.ICONES_SVG + miniaturas;
+    </symbol>`).join("");
+  svg.innerHTML = TD.ICONES_SVG + marcas + miniaturas + simbolosDeRetratos();
   document.body.prepend(svg);
 };

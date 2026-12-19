@@ -4,31 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Warcraft III - Boardgame</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" sizes="48x48" href="assets/icone-castelo-48.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.03j">
 </head>
 <body>
   <main id="tela-inicial" class="tela-inicial" aria-labelledby="titulo-inicial">
     <div class="clima-inicial" aria-hidden="true"></div>
+    <small id="versao-jogo"></small>
+    <script>
+      document.getElementById("versao-jogo").textContent =
+        "v" + new URL(document.getElementById("estilo-jogo").href).searchParams.get("v");
+    </script>
     <div class="inicio-conteudo">
       <h1 id="titulo-inicial">
         <span class="titulo-inicial-nome">Warcraft III</span><span class="somente-leitor"> - </span><span class="titulo-inicial-subtitulo">Boardgame</span>
       </h1>
       <div id="modos-jogo" class="modos-jogo" role="group" aria-label="Modos de jogo">
-        <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">
+        <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1">
+          <strong>Nova partida</strong>
+          <span>Escolha o mapa e as raças.</span>
+        </a>
+        <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos" hidden>
           <strong>Carregar partida</strong>
           <span id="resumo-partidas-salvas">Nenhuma partida salva</span>
         </button>
-        <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1">
-          <strong>Jogo normal</strong>
-          <span>Escolha o mapa, sua raça e a do adversário.</span>
-        </a>
         <a class="modo-jogo modo-batalha" href="?modo=batalha&amp;configurar=1">
           <strong>Batalha teste</strong>
-          <span>Escolha as raças e teste cartas e habilidades com tropas prontas para o combate.</span>
+          <span>Teste cartas e habilidades.</span>
         </a>
       </div>
-      <form id="configurar-partida" class="modo-jogo modo-normal configurar-partida" method="get" hidden>
-        <h2 id="titulo-configurar-partida" tabindex="-1">Jogo normal</h2>
+      <form id="configurar-partida" class="modo-jogo modo-normal configurar-partida" method="get" action="#iniciar" hidden>
+        <h2 id="titulo-configurar-partida" tabindex="-1">Nova partida</h2>
         <input type="hidden" name="modo" value="normal">
         <div class="lados-partida">
           <section aria-labelledby="titulo-seu-lado">
@@ -41,7 +50,13 @@
           </section>
         </div>
         <fieldset id="escolha-mapa" class="escolha-mapa" hidden disabled>
-          <legend>Mapa</legend>
+          <legend>Escolha o mapa</legend>
+          <div class="filtro-jogadores" role="group" aria-label="Quantidade de jogadores">
+            Jogadores
+            <button type="button" value="2">2</button>
+            <button type="button" value="3">3</button>
+            <button type="button" value="4">4</button>
+          </div>
           <div id="opcoes-mapa" class="opcoes-mapa"></div>
         </fieldset>
         <fieldset id="opcoes-cenario-batalha" class="opcoes-cenario-batalha" hidden disabled>
@@ -68,20 +83,50 @@
   <div id="app" hidden>
     <header class="topo">
       <h1>Warcraft III - Boardgame</h1>
-      <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 9v6h4l5 4V5L7 9Z"/>
-          <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
-          <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
-        </svg>
-      </button>
-      <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
-      <a class="voltar-menu" href="index.html">Menu inicial</a>
+      <button class="menu-mobile" type="button" aria-label="Opções da partida" aria-controls="opcoes-partida" aria-expanded="false">☰</button>
+      <div id="opcoes-partida">
+        <button id="seguir-ia" class="btn-som-partida" type="button" aria-label="Seguir movimentos da IA" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="7"/>
+            <path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>
+            <path class="camera-desligada" d="M3 3l18 18"/>
+          </svg>
+        </button>
+        <select id="velocidade-ia" class="btn-salvar-partida" aria-label="Velocidade dos movimentos da IA" title="Velocidade dos movimentos da IA">
+          <option value="normal">IA · Normal</option>
+          <option value="lenta">IA · Lenta</option>
+        </select>
+        <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9v6h4l5 4V5L7 9Z"/>
+            <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+            <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
+          </svg>
+        </button>
+        <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
+        <button id="carregar-no-jogo" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Carregar partida</button>
+        <button id="reiniciar-mapa" class="btn-salvar-partida" type="button">Reiniciar o mapa</button>
+        <a class="btn-salvar-partida" href="index.html">Menu inicial</a>
+      </div>
       <div class="turno" id="indicador-turno" tabindex="-1">
         <span class="turno-num">Turno <strong id="turno-numero">1</strong></span>
         <span class="turno-jogador" id="turno-jogador">—</span>
       </div>
-      <button id="btn-operario" class="btn-avancar" type="button" hidden></button>
+      <div class="resumo-mobile">
+        <div class="consultas-mobile">
+          <button type="button" aria-label="Cartas de unidade" title="Cartas de unidade" aria-haspopup="dialog" aria-controls="consulta-cartas" data-consulta="cartas-unidades">
+            <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-infantaria"/></svg>
+          </button>
+          <button type="button" aria-label="Cartas de experiência" title="Cartas de experiência" aria-haspopup="dialog" aria-controls="consulta-cartas" data-consulta="mao-experiencia">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <rect x="6" y="7" width="21" height="28" rx="3" transform="rotate(-12 16 21)" fill="#483658" stroke="#d6b5ff" stroke-width="2"/>
+              <rect x="12" y="5" width="22" height="29" rx="3" fill="#33284b" stroke="#eed5ff" stroke-width="2"/>
+              <path d="m23 10 2.6 6.1 6.4.6-5 4.4 1.6 6.5-5.6-3.5-5.6 3.5 1.6-6.5-5-4.4 6.4-.6Z" fill="#ffe095"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p id="resultado-salvar-partida" class="resultado-salvar-partida" role="status" hidden></p>
       <div class="regua-fases">
         <div class="regua-fases-janela">
           <ol id="regua-fases-trilho" class="regua-fases-trilho" role="list" aria-label="Fases da partida"></ol>
@@ -89,8 +134,8 @@
         <p id="descricao-fase" class="vazio descricao-fase" hidden></p>
         <p id="aviso-fase" class="vazio aviso-fase" role="status" hidden></p>
       </div>
-      <p id="resultado-salvar-partida" class="resultado-salvar-partida" role="status" hidden></p>
     </header>
+    <dialog id="consulta-cartas"></dialog>
 
     <main class="area-tabuleiro" id="area-tabuleiro">
       <svg id="tabuleiro" tabindex="0" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tabuleiro hexagonal"></svg>
@@ -121,6 +166,7 @@
         <section class="painel" aria-labelledby="titulo-cartas-unidades">
           <h2 id="titulo-cartas-unidades">Cartas de unidade</h2>
           <div id="cartas-unidades" class="cartas-classes"></div>
+          <div id="efeitos-unidades" class="efeitos-unidades" aria-live="polite"></div>
         </section>
 
         <section id="painel-territorio" class="painel" aria-labelledby="info-hex-titulo" hidden>
@@ -132,6 +178,7 @@
           <h2 id="titulo-experiencia">Cartas de experiência</h2>
           <p id="resumo-experiencia" class="resumo-experiencia" role="status" tabindex="-1"></p>
           <ul id="mao-experiencia" class="mao-experiencia" aria-label="Cartas na sua mão"></ul>
+          <div id="medidas-efeitos-mao" aria-hidden="true"></div>
           <div id="escolha-carta-mapa" class="escolha-carta-mapa" hidden>
             <div class="texto-carta-mapa" role="status" aria-atomic="true">
               <strong id="nome-carta-mapa"></strong>
@@ -139,8 +186,7 @@
               <p id="instrucao-carta-mapa" hidden></p>
             </div>
             <div class="acoes-carta-mapa">
-              <button type="button" class="btn-avancar" data-carta-mapa-acao="usar" hidden>Usar carta</button>
-              <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="fechar">Fechar</button>
+              <button type="button" class="btn-avancar" id="usar-carta-consultada" data-carta-mapa-acao="usar" hidden>Usar</button>
               <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="cancelar" aria-describedby="instrucao-carta-mapa" hidden>Cancelar</button>
               <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="voltar" hidden>Voltar</button>
               <button type="button" class="btn-avancar" data-carta-mapa-acao="confirmar" hidden>Abrir portal</button>
@@ -159,7 +205,7 @@
         </div>
         <button id="btn-recolher-tudo" class="btn-avancar" type="button" aria-controls="cartao-coleta" hidden>Coletar tudo</button>
         <button id="btn-abrir-cidade" class="btn-avancar" type="button" data-atalho-cidade="compra" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Fortalecer</button>
-        <button class="btn-avancar" type="button" data-atalho-cidade="reforcos" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Colocar unidades</button>
+        <button class="btn-avancar" type="button" data-atalho-cidade="reforcos" aria-pressed="false" aria-controls="tabuleiro" hidden>Colocar unidades</button>
         <button class="btn-avancar" type="button" data-atalho-cidade="obras" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Finalizar construção</button>
         <button id="btn-avancar" class="btn-avancar btn-encerrar-fase" type="button" hidden></button>
         <div id="estoque-destino-coleta" class="estoque-destino-coleta" aria-hidden="true" hidden>
@@ -186,6 +232,9 @@
     <p id="instrucao-baralho-inicial" class="instrucao-baralho-inicial">Compre três cartas</p>
     <button class="sorteio-verso baralho-inicial" type="button" aria-labelledby="instrucao-baralho-inicial" autofocus></button>
     <ol class="mao-inicial" role="list" aria-label="Sua mão inicial"></ol>
+    <div class="faixa-efeito-sorteio">
+      <p id="efeito-sorteio" aria-live="polite" hidden></p>
+    </div>
     <p class="somente-leitor" role="status"></p>
     <footer><button class="btn-avancar" type="button" hidden disabled>Continuar</button></footer>
   </dialog>
@@ -208,6 +257,10 @@
         <ul id="cidade-tropas" class="cidade-tropas" role="list" aria-label="Tropas na cidade" hidden></ul>
         <div id="cidade-vista-planta" class="cidade-vista-planta" role="region" aria-label="Planta da cidade">
           <div id="cidade-edificios-por-tipo" class="cidade-planta" role="group" aria-label="Edifícios da cidade"></div>
+          <button id="cidade-construir-forte" class="cidade-construir-forte" type="button" aria-controls="cidade-evolucao-requisito" hidden>
+            <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-forte"/></svg>
+            <span class="cidade-lote-rotulo">Construir Forte</span>
+          </button>
         </div>
       </section>
       <footer class="cidade-rodape">
@@ -241,17 +294,12 @@
               <span>Construir</span>
             </button>
           </div>
-          <button id="cidade-encerrar-turno" class="btn-avancar cidade-encerrar-turno" type="button" hidden>Encerrar turno</button>
+          <button id="cidade-encerrar-turno" class="btn-avancar cidade-encerrar-turno" type="button" aria-label="Passar — Encerrar Fortalecimento" hidden>Passar</button>
         </div>
         <div id="cidade-total-compra" class="cidade-custos-compra" role="status" aria-atomic="true" hidden></div>
       </footer>
     </div>
     <section id="cidade-destinos-fortes" class="cidade-destinos-fortes" aria-label="Fortes para reforços" hidden></section>
-    <button id="cidade-construir-forte" class="cidade-construir-forte" type="button" aria-controls="cidade-evolucao-requisito" hidden>
-      <strong>Forte</strong>
-      <svg class="cidade-icone-forte" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-forte"/></svg>
-      <span>Construir no mapa</span>
-    </button>
   </dialog>
 
   <dialog id="cartao-adversario" class="cartao-cidade cartao-adversario" aria-labelledby="adversario-cidade">
@@ -270,6 +318,7 @@
     <section aria-labelledby="adversario-cartas-titulo">
       <h3 id="adversario-cartas-titulo">Cartas de unidade</h3>
       <div id="adversario-cartas" class="cartas-classes"></div>
+      <div id="efeitos-adversario" class="efeitos-unidades" aria-live="polite"></div>
     </section>
     <section class="adversario-construcoes" aria-labelledby="adversario-edificios-titulo">
       <div class="adversario-construcoes-cabecalho">
@@ -319,19 +368,20 @@
     <div id="experiencia-conteudo"></div>
   </dialog>
 
+  <template id="scripts-jogo">
   <!-- Ordem importa: cada arquivo registra suas peças no namespace global "TD". -->
-  <script src="js/config.js"></script>
+  <script data-configurar src="js/config.js"></script>
   <script src="js/eventos.js"></script>
-  <script src="js/hex.js"></script>
+  <script data-configurar src="js/hex.js"></script>
   <!-- dados do tabuleiro (sem regras) -->
-  <script src="js/dados/terrenos.js"></script>
-  <script src="js/dados/pecas.js"></script>
-  <script src="js/mapas/dois-jogadores.js"></script>
-  <script src="js/mapas/variantes.js"></script>
-  <script src="js/mapas/mais-jogadores.js"></script>
+  <script data-configurar src="js/dados/terrenos.js"></script>
+  <script data-configurar src="js/dados/pecas.js"></script>
+  <script data-configurar src="js/mapas/dois-jogadores.js"></script>
+  <script data-configurar src="js/mapas/variantes.js"></script>
+  <script data-configurar src="js/mapas/mais-jogadores.js"></script>
   <!-- modelo -->
-  <script src="js/conexoes.js"></script>
-  <script src="js/tabuleiro.js"></script>
+  <script data-configurar src="js/conexoes.js"></script>
+  <script data-configurar src="js/tabuleiro.js"></script>
   <script src="js/jogadores.js"></script>
   <script src="js/regras/operarios.js"></script>
   <script src="js/regras/infantaria.js"></script>
@@ -344,17 +394,38 @@
   <script src="js/regras/experiencia.js"></script>
   <script src="js/regras/cartas-batalha.js"></script>
   <script src="js/regras/cartas-fase.js"></script>
-  <script src="js/regras/pontuacao.js"></script>
-  <script src="js/estado.js"></script>
-  <script src="js/salvamento.js"></script>
+  <script data-configurar src="js/regras/pontuacao.js"></script>
+  <script src="js/estado.js?v=1.03h"></script>
+  <script data-menu src="js/salvamento.js"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
-  <script src="js/icones.js"></script>
-  <script src="js/render.js?v=589b94956a2a"></script>
-  <script src="js/som-da-partida.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/main.js"></script>
+  <script data-configurar src="js/icones.js?v=1.02c"></script>
+  <script data-configurar src="js/render.js?v=1.03j"></script>
+  <script src="js/som-da-partida.js?v=1.03i"></script>
+  <script src="js/ui.js?v=1.03i"></script>
+  <script data-menu src="js/main.js?v=1.02a"></script>
+  </template>
+  <script>
+    // Baixar em paralelo e executar na ordem das dependências.
+    const consulta = new URLSearchParams(location.search);
+    // Consumir a entrada uma única vez. Reabrir o endereço deve mostrar o menu.
+    if (consulta.has("modo")) {
+      if (location.hash !== "#iniciar") consulta.delete("modo");
+      history.replaceState(null, "", location.pathname);
+    }
+    const tipoEntrada = consulta.get("modo");
+    const noMenu = !["normal", "batalha", "carregar"].includes(tipoEntrada);
+    const emConfiguracao = tipoEntrada !== "carregar" && consulta.get("configurar") === "1";
+    for (const item of document.getElementById("scripts-jogo").content.querySelectorAll("script")) {
+      if (!item.hasAttribute("data-menu") && (noMenu ||
+          (emConfiguracao && !item.hasAttribute("data-configurar")))) continue;
+      const arquivo = document.createElement("script");
+      arquivo.async = false;
+      arquivo.src = item.getAttribute("src");
+      document.body.append(arquivo);
+    }
+  </script>
 </body>
 </html>
