@@ -8,15 +8,39 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.03j">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.04a">
 </head>
 <body>
   <main id="tela-inicial" class="tela-inicial" aria-labelledby="titulo-inicial">
     <div class="clima-inicial" aria-hidden="true"></div>
-    <small id="versao-jogo"></small>
+    <small id="versao-jogo"><span id="estado-offline" role="status"></span><span id="numero-versao"></span></small>
     <script>
-      document.getElementById("versao-jogo").textContent =
+      document.getElementById("numero-versao").textContent =
         "v" + new URL(document.getElementById("estilo-jogo").href).searchParams.get("v");
+      if ("serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
+        const statusOffline = document.getElementById("estado-offline");
+        async function prepararOffline() {
+          const informar = texto => { statusOffline.textContent = texto + " · "; };
+          informar("Preparando modo offline…");
+          try {
+            const registro = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+            const verificar = async () => {
+              const pronto = registro.active?.state === "activated";
+              if (pronto) {
+                informar(registro.waiting ? "Atualização pronta. Feche e reabra o jogo" : "Pronto para jogar offline");
+              } else if (!registro.installing && !registro.active) informar("Modo offline indisponível");
+            };
+            registro.installing?.addEventListener("statechange", verificar);
+            registro.addEventListener("updatefound", () => registro.installing?.addEventListener("statechange", verificar));
+            navigator.serviceWorker.ready.then(verificar);
+            verificar();
+          } catch {
+            informar("Modo offline indisponível");
+          }
+        }
+        prepararOffline();
+        window.addEventListener("online", prepararOffline);
+      }
     </script>
     <div class="inicio-conteudo">
       <h1 id="titulo-inicial">
