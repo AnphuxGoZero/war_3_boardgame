@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.04a">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.04b">
 </head>
 <body>
   <main id="tela-inicial" class="tela-inicial" aria-labelledby="titulo-inicial">
@@ -38,8 +38,14 @@
             informar("Modo offline indisponível");
           }
         }
-        prepararOffline();
-        window.addEventListener("online", prepararOffline);
+        window.addEventListener("load", () => {
+          if ("requestIdleCallback" in window) {
+            requestIdleCallback(prepararOffline, { timeout: 1500 });
+          } else {
+            setTimeout(prepararOffline, 350);
+          }
+          window.addEventListener("online", prepararOffline);
+        }, { once: true });
       }
     </script>
     <div class="inicio-conteudo">
@@ -425,7 +431,7 @@
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=1.02c"></script>
+  <script data-configurar src="js/icones.js?v=1.04b"></script>
   <script data-configurar src="js/render.js?v=1.03j"></script>
   <script src="js/som-da-partida.js?v=1.03i"></script>
   <script src="js/ui.js?v=1.03i"></script>

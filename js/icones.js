@@ -453,7 +453,7 @@ function simbolosDeRetratos() {
   faixasDeRetratos.forEach((linha, y) => linha.split(" ").forEach((nome, x) => {
     const topo = Math.round(3 + y * 93.5);
     fotos[nome] = `<svg width="40" height="40" overflow="hidden" viewBox="${127 + x * 91} ${topo} 87 87">
-      <image href="assets/retratos/unidades.png" width="1075" height="655"/>
+      <image href="assets/retratos/unidades.webp" width="1075" height="655"/>
     </svg>`;
   }));
   return Object.values(retratosPorFaccao).flatMap(classes =>

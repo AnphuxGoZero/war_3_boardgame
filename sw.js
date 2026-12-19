@@ -1,13 +1,13 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "1.04a";
+const versao = "1.04b";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
 const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
-  "inicio.webp", "inicio-vertical.png", "chuva-inicio.png",
-  ...["unidades", "soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
+  "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
+  ...["soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
   ...["vazio", "montanha", "floresta", "floresta-parcial", "floresta-exaurida",
     "mina", "mina-parcial", "mina-exaurida", "pv-1", "pv-2",
     ...Array.from({ length: 8 }, (_, i) => "objetivo-" + (i + 1)),
@@ -27,7 +27,17 @@ async function instalar() {
   for (const imagem of imagens) arquivos.add("assets/" + imagem);
   for (const som of sons) arquivos.add("assets/sons/" + som);
   const cache = await caches.open(nomeCache);
-  await cache.addAll([...arquivos].map(path => new Request(new URL(path, raiz), { cache: "reload" })));
+  // Deixe a conexão livre para as ações do jogador durante a primeira partida.
+  const fila = arquivos.values();
+  async function baixar() {
+    for (const path of fila) {
+      const pedido = new Request(new URL(path, raiz), {
+        priority: "low", cache: path.startsWith("assets/") ? "default" : "reload"
+      });
+      await cache.add(pedido);
+    }
+  }
+  await Promise.all([baixar(), baixar(), baixar()]);
   await cache.put(inicio, pagina);
 }
 self.addEventListener("install", evento => evento.waitUntil(instalar()));
