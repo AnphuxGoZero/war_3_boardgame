@@ -1,5 +1,5 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "1.04b";
+const versao = "1.05h";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
@@ -16,7 +16,7 @@ const imagens = [
     [1, 2, 3].map(n => "construcoes/" + id + "-" + tipo + "-" + n + ".webp")))
 ];
 const sons = ["preparando-dados.mp3", "rolando-dados.mp3", "marcar-recrutamento.wav",
-  "cartas.wav", "pontos-vitoria.wav", "fim-vitoria.wav", "fim-derrota.wav",
+  "cartas.wav", "revelar-carta.wav", "pontos-vitoria.wav", "fim-vitoria.wav", "fim-derrota.wav",
   "ataque-distancia.wav", "ataque-voadora.wav", "ataque-infantaria.wav"];
 
 async function instalar() {

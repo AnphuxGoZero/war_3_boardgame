@@ -8,9 +8,13 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.04b">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.05h">
 </head>
 <body>
+  <dialog class="escolha-lista" aria-labelledby="titulo-lista">
+    <header><h3 id="titulo-lista"></h3><button type="button" aria-label="Fechar">×</button></header>
+    <div></div>
+  </dialog>
   <main id="tela-inicial" class="tela-inicial" aria-labelledby="titulo-inicial">
     <div class="clima-inicial" aria-hidden="true"></div>
     <small id="versao-jogo"><span id="estado-offline" role="status"></span><span id="numero-versao"></span></small>
@@ -68,6 +72,10 @@
       </div>
       <form id="configurar-partida" class="modo-jogo modo-normal configurar-partida" method="get" action="#iniciar" hidden>
         <h2 id="titulo-configurar-partida" tabindex="-1">Nova partida</h2>
+        <dialog class="escolha-raca" aria-labelledby="titulo-raca">
+          <header><h3 id="titulo-raca"></h3><button type="button" aria-label="Fechar">×</button></header>
+          <div class="opcoes-raca"></div>
+        </dialog>
         <input type="hidden" name="modo" value="normal">
         <div class="lados-partida">
           <section aria-labelledby="titulo-seu-lado">
@@ -81,8 +89,13 @@
         </div>
         <fieldset id="escolha-mapa" class="escolha-mapa" hidden disabled>
           <legend>Escolha o mapa</legend>
+          <input type="hidden" name="locais">
+          <label class="pessoas-locais">Neste aparelho
+            <input type="hidden" name="pessoas" value="1">
+            <button type="button" aria-haspopup="dialog"></button>
+          </label>
           <div class="filtro-jogadores" role="group" aria-label="Quantidade de jogadores">
-            Jogadores
+            Total
             <button type="button" value="2">2</button>
             <button type="button" value="3">3</button>
             <button type="button" value="4">4</button>
@@ -122,10 +135,7 @@
             <path class="camera-desligada" d="M3 3l18 18"/>
           </svg>
         </button>
-        <select id="velocidade-ia" class="btn-salvar-partida" aria-label="Velocidade dos movimentos da IA" title="Velocidade dos movimentos da IA">
-          <option value="normal">IA · Normal</option>
-          <option value="lenta">IA · Lenta</option>
-        </select>
+        <button id="velocidade-ia" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="normal" title="Velocidade dos movimentos da IA">IA · Normal</button>
         <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 9v6h4l5 4V5L7 9Z"/>
@@ -414,28 +424,28 @@
   <script data-configurar src="js/tabuleiro.js"></script>
   <script src="js/jogadores.js"></script>
   <script src="js/regras/operarios.js"></script>
-  <script src="js/regras/infantaria.js"></script>
+  <script src="js/regras/infantaria.js?v=1.04g"></script>
   <script src="js/regras/distancia.js"></script>
   <script src="js/regras/voadora.js"></script>
   <script src="js/regras/construcoes.js"></script>
   <script src="js/regras/movimento.js"></script>
   <script src="js/regras/recolha.js"></script>
   <script src="js/regras/combate.js"></script>
-  <script src="js/regras/experiencia.js"></script>
+  <script src="js/regras/experiencia.js?v=1.04h"></script>
   <script src="js/regras/cartas-batalha.js"></script>
-  <script src="js/regras/cartas-fase.js"></script>
+  <script src="js/regras/cartas-fase.js?v=1.04h"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/estado.js?v=1.03h"></script>
+  <script src="js/estado.js?v=1.05a"></script>
   <script data-menu src="js/salvamento.js"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
   <script data-configurar src="js/icones.js?v=1.04b"></script>
-  <script data-configurar src="js/render.js?v=1.03j"></script>
-  <script src="js/som-da-partida.js?v=1.03i"></script>
-  <script src="js/ui.js?v=1.03i"></script>
-  <script data-menu src="js/main.js?v=1.02a"></script>
+  <script data-configurar src="js/render.js?v=1.05d"></script>
+  <script src="js/som-da-partida.js?v=1.04e"></script>
+  <script src="js/ui.js?v=1.05h"></script>
+  <script data-menu src="js/main.js?v=1.05b"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

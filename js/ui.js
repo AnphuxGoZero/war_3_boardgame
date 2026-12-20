@@ -69,7 +69,7 @@ const ICONES_DAS_CARTAS = {
   "Raiz da Ruína": "raiz", "Selo Funesto": "funesto", "Obra Espectral": "espectral", "Teia Funesta": "teia"
 };
 
-const CARTAS_COM_JANELA_DE_ESCOLHA = new Set([TD.Experiencia.cartaDeVitoria, "Recursos", "Obra Espectral"]);
+const CARTAS_COM_JANELA_DE_ESCOLHA = new Set(["Recursos", "Obra Espectral"]);
 
 const EDIFICIOS_DA_CIDADE = {
   infantaria: {
@@ -134,8 +134,8 @@ function faceDoDado(valor) {
 }
 
 TD.Interface = class Interface {
-  static async apresentarCartasIniciais(estado) {
-    const jogador = estado.jogadores.find(j => j.ehHumano);
+  static async apresentarCartasIniciais(estado, somDaPartida) {
+    const jogador = estado.jogadorLocal;
     const mao = estado.experiencia.get(jogador?.id)?.mao;
     if (!mao?.length) return;
 
@@ -147,7 +147,9 @@ TD.Interface = class Interface {
     const aviso = dialogo.querySelector("[role=status]");
     const continuar = dialogo.querySelector("footer button");
     const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (mao.length !== 3) instrucao.textContent = `Revele ${mao.length} cartas`;
+    if (estado.jogadores.filter(j => j.ehHumano).length > 1) {
+      instrucao.textContent = jogador.nome + " · " + TD.CONFIG.faccoes[jogador.faccao].nome;
+    } else if (mao.length !== 3) instrucao.textContent = `Revele ${mao.length} cartas`;
     dialogo.style.setProperty("--cor-sorteio", jogador.cor);
     dialogo.addEventListener("cancel", e => e.preventDefault());
     const inicio = new Promise(resolve => baralho.addEventListener("click", resolve, { once: true }));
@@ -203,13 +205,14 @@ TD.Interface = class Interface {
     }
 
     const cartas = [...lista.children];
+    if (movimentoReduzido.matches || !baralho.animate) somDaPartida.efeito("revelar-carta");
     for (const [indice, carta] of cartas.entries()) {
       if (!pulouRevelacao && !movimentoReduzido.matches && carta.animate) {
         const origem = indice === 0 ? baralhoMaior : baralho.getBoundingClientRect();
         const destino = carta.getBoundingClientRect();
         const x = origem.x + origem.width / 2 - destino.x - destino.width / 2;
         const y = origem.y + origem.height / 2 - destino.y - destino.height / 2;
-        const tempo = { duration: 980, fill: "backwards" };
+        const tempo = { duration: 760, fill: "backwards" };
         carta.classList.add("virando");
         const movimento = carta.animate([
           { transform: `translate(${x}px, ${y}px) scale(.7)`, opacity: 0 },
@@ -224,7 +227,11 @@ TD.Interface = class Interface {
           { transform: "perspective(480px) rotateY(180deg)", offset: 1 }
         ], tempo);
         animacoesDaRevelacao.push(movimento, virada);
+        const som = setTimeout(() => {
+          if (!pulouRevelacao && dialogo.open) somDaPartida.efeito("revelar-carta");
+        }, tempo.duration * .38);
         await Promise.allSettled([movimento.finished, virada.finished]);
+        clearTimeout(som);
         carta.classList.remove("virando");
       }
       carta.removeAttribute("aria-hidden");
@@ -838,7 +845,7 @@ TD.Interface = class Interface {
 
   _faccao(id) { return this.config.faccoes[id] || null; }
 
-  get jogadorHumano() { return this.estado.jogadores.find(j => j.ehHumano); }
+  get jogadorHumano() { return this.estado.jogadorLocal; }
 
   get cartaAguardandoDecisao() {
     const pendente = this.estado.cartasFase.pendente;
@@ -875,8 +882,10 @@ TD.Interface = class Interface {
     const pendente = this.cartaAguardandoDecisao;
     const fim = this.estado.fase === "fim";
     this.el.turnoNumero.textContent = this.estado.turno;
-    this.el.turnoJogador.textContent = fim ? "" : j.ehHumano ? "Humano" : j.nome;
-    this.el.turnoJogador.title = fim ? "" : `${j.nome} (${j.rotuloTipo})`;
+    const local = this.estado.jogadores.filter(p => p.ehHumano).length > 1;
+    const responsavel = local && pendente ? this.jogadorHumano : j;
+    this.el.turnoJogador.textContent = fim ? "" : !local && j.ehHumano ? "Humano" : responsavel.nome;
+    this.el.turnoJogador.title = fim ? "" : `${responsavel.nome} (${responsavel.rotuloTipo})`;
     const movimento = this.estado.fase === "movimento";
     const recolha = this.estado.fase === "recolha";
     const coletaAutomatica = recolha && j.ehHumano && this.estado.ganhosDaColetaAutomatica;
@@ -885,6 +894,8 @@ TD.Interface = class Interface {
     const temIndefesos = movimento && this.estado.temIndefesos();
     const escolhendoCampo = this.estado.camposParaEscolher().length > 0;
     for (const miniatura of this.miniaturasCidades) {
+      const dono = this.estado.jogadores.find(j => j.id === Number(miniatura.dataset.jogador));
+      miniatura.setAttribute("aria-controls", dono === this.jogadorHumano ? "cartao-cidade" : "cartao-adversario");
       miniatura.disabled = Boolean(this.estado.combateEmResolucao || pendente || this.escolhaCartaNoMapa);
     }
     this.el.instrucaoCampoBatalha.hidden = !escolhendoCampo || !j.ehHumano;
@@ -1653,22 +1664,22 @@ TD.Interface = class Interface {
   animarCartasCompradas({ compras, momento }) {
     const { sorteio, dialogo } = this.combate;
     if (!compras.length || !dialogo.open || !this.estado.batalhaAtual) return;
-    this.somDaPartida.efeito("cartas");
-
     const animar = sorteio.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.somDaPartida.efeito(!animar && compras.some(c => c.jogadorId === this.jogadorHumano.id)
+      ? "revelar-carta" : "cartas");
     const titulo = momento === "vitoria" ? "Recompensa da vitória" : "Cartas da batalha";
     const cartaComprada = ({ jogadorId, nome }) => {
       const jogador = this.estado.jogadores.find(j => j.id === jogadorId);
-      const lado = jogador.ehHumano ? "direita" : "esquerda";
-      const elemento = jogador.ehHumano ? "button" : "div";
-      const recolher = jogador.ehHumano
+      const lado = jogador === this.jogadorHumano ? "direita" : "esquerda";
+      const elemento = jogador === this.jogadorHumano ? "button" : "div";
+      const recolher = jogador === this.jogadorHumano
         ? ` type="button" data-recolher-carta aria-label="Recolher ${nome}" title="Recolher carta"${animar ? " disabled" : ""}` : "";
       return `<div class="sorteio-lado sorteio-${lado}" style="--cor-sorteio:${jogador.cor}">
         <span>${this.nomeDoJogador(jogadorId)}</span>
         <${elemento} class="sorteio-carta"${recolher}>
-          <span class="sorteio-carta-faces${jogador.ehHumano ? " carta-revelada" : ""}">
+          <span class="sorteio-carta-faces${jogador === this.jogadorHumano ? " carta-revelada" : ""}">
             <span class="sorteio-verso" aria-hidden="true"></span>
-            ${jogador.ehHumano
+            ${jogador === this.jogadorHumano
               ? `<span class="sorteio-frente">${iconeDaCarta(nome)}<strong>${nome}</strong></span>`
               : '<span class="somente-leitor">Carta virada para baixo</span>'}
           </span>
@@ -1699,6 +1710,9 @@ TD.Interface = class Interface {
       ], { duration: 480, easing: "ease-out" });
       const faces = carta.querySelector(".carta-revelada");
       if (faces) {
+        setTimeout(() => {
+          if (dialogo.open && faces.isConnected) this.somDaPartida.efeito("revelar-carta");
+        }, 360);
         const virada = faces.animate([
           { transform: "rotateY(0deg)" },
           { transform: "rotateY(180deg)" }
@@ -1785,7 +1799,7 @@ TD.Interface = class Interface {
       jogadas.push(`<li class="magia-pendente" role="status">${this.cartaDeEfeitoNaBatalha(pendente.nome)}
         <span class="somente-leitor">Aguardando resolução${pendente.alvo?.id ? ` · ${this.estado.rotuloDaTropa(pendente.alvo)}` : ""}</span></li>`);
     }
-    if (jogador.ehHumano && !rolando && !encerrada) {
+    if (jogador === this.jogadorHumano && !rolando && !encerrada) {
       if (selecionada) {
         const instrucao = typeof selecionada.alvos[0] === "object" ? "Escolha uma tropa destacada no mapa." : "Escolha uma facção destacada.";
         jogadas.push(`<li class="instrucao-alvo-batalha" role="status">${this.cartaDeEfeitoNaBatalha(selecionada.nome)}<span>${instrucao}</span></li>`);
@@ -1926,7 +1940,7 @@ TD.Interface = class Interface {
       botao.style.setProperty("--cor-cidade", jogador.cor);
       botao.setAttribute("aria-label", `Abrir cidade · ${cidade.nome}${aliado ? " · Aliada" : ""}`);
       botao.setAttribute("aria-haspopup", "dialog");
-      botao.setAttribute("aria-controls", jogador.ehHumano ? "cartao-cidade" : "cartao-adversario");
+      botao.dataset.jogador = jogador.id;
       botao.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true">${this.arteDoEdificio("operarios", jogador)}</svg>
         <svg class="miniatura-acao-cidade" viewBox="-11 -11 22 22" fill="none" aria-hidden="true">
           <circle r="9.5"/>
@@ -1952,7 +1966,7 @@ TD.Interface = class Interface {
       if (this.escolhendoForte) this.estado.eventos.emit("forte:alternar-escolha");
       else this.fecharBotaoForteNoMapa();
     }
-    const { dialogo } = jogador.ehHumano ? this.cartao : this.cartaoAdversario;
+    const { dialogo } = jogador === this.jogadorHumano ? this.cartao : this.cartaoAdversario;
     this.evolucaoConsultada = null;
     this.modoCidade = null;
     this.zoomDaCidade = 100;
@@ -2372,8 +2386,8 @@ TD.Interface = class Interface {
   atualizarCidade() {
     if (!this.cidadeAberta) return;
     const { cidade, jogador } = this.cidadeAberta;
-    this.atualizarTropasNaCidade(jogador.ehHumano ? this.cartao.tropas : this.cartaoAdversario.tropas, cidade.territorio);
-    if (!jogador.ehHumano) {
+    this.atualizarTropasNaCidade(jogador === this.jogadorHumano ? this.cartao.tropas : this.cartaoAdversario.tropas, cidade.territorio);
+    if (jogador !== this.jogadorHumano) {
       this.atualizarCidadeAdversaria(cidade, jogador);
       return;
     }
@@ -2539,9 +2553,17 @@ TD.Interface = class Interface {
     const selecionada = construivel && this.tiposSelecionadosNaCompra.has(tipo);
     const marcada = construivel ? ` aria-pressed="${selecionada}"` : "";
     const atributos = concluir ? `data-concluir-obra="${concluir.id}"` : `data-construir-edificio="${tipo}"${bloqueio}${marcada}`;
-    const legenda = nivelDoPredio || (obras.length ? "Em construção" : "");
+    const consulta = !this.modoCidade && !["compra", "colocar-em-jogo"].includes(this.estado.fase);
+    const legenda = [nivelDoPredio, obras.length && (!nivel || consulta) && "Em construção"].filter(Boolean).join(" · ");
+    const fila = consulta ? treinos.filter(vaga => vaga.treino) : [];
+    const prontos = fila.filter(vaga => vaga.treino.turnoDisponivel <= this.estado.turno).length;
+    const producao = fila.length ? [
+      this.nomeDaFichaDeTreino(tipo),
+      fila.length > prontos && `Em treino: ${fila.length - prontos}`,
+      prontos && `Para colocar: ${prontos}`
+    ].filter(Boolean).map(texto => `<small class="cidade-producao">${texto}</small>`).join("") : "";
     const identificacao = !this.modoCidade && !vazio ? `<div class="cidade-identificacao-predio">
-      <strong>${nome}</strong>${legenda ? `<small>${legenda}</small>` : ""}
+      <strong>${nome}</strong>${legenda ? `<small>${legenda}</small>` : ""}${producao}
     </div>` : "";
     const estrutura = nivel ? icone : obras.length ? "obra" : "lote";
     const arte = this.arteDoEdificio(tipo, jogador, nivel, estrutura, obras.length);
@@ -2828,11 +2850,11 @@ TD.Interface = class Interface {
       ${imagem}
       <button class="cidade-evolucao-brasao" type="button" data-tipo-evolucao="${tipo}" ${acao}
         aria-label="${rotulo}" aria-describedby="${descricao}" title="${rotulo}">
-        <svg class="cidade-evolucao-ficha" viewBox="0 0 40 40" aria-hidden="true"><use href="#${TD.iconeDaMiniatura(tipo, nivel)}"/></svg>
-        <span class="cidade-evolucao-forca" aria-hidden="true">${exibido.forca}</span>
+        <svg class="cidade-evolucao-ficha" viewBox="0 0 40 40" aria-hidden="true"><use href="#${TD.iconeDaMiniatura(tipo, perfil.nivel)}"/></svg>
+        <span class="cidade-evolucao-nivel" aria-hidden="true">Nv. ${perfil.nivel}${marcada ? ` → ${nivel}` : ""}</span>
         <span class="cidade-evolucao-estado" aria-hidden="true">${this.simboloDoProgresso(progresso)}</span>
       </button>
-      <span id="${descricao}" class="somente-leitor">${marcada ? "Prévia do próximo nível. " : ""}Nível ${nivel} · Força ${exibido.forca}</span>
+      <span id="${descricao}" class="somente-leitor">Nível atual ${perfil.nivel}.${marcada ? ` Prévia do nível ${nivel}.` : ""}</span>
     </div>
     <h4 class="cidade-evolucao-nome">${unidade}</h4>
     ${selos ? `<div class="perfil-selos cidade-evolucao-selos">${selos}</div>` : ""}`;
@@ -2934,7 +2956,7 @@ TD.Interface = class Interface {
   avisoDeFasePulada() {
     const estado = this.estado;
     const { jogadorAtual, fase } = estado;
-    if (!jogadorAtual.ehHumano || fase === "fim") return "";
+    if (!jogadorAtual.ehHumano || fase === "fim" || estado.cartasFase.podeUsarRecursos(jogadorAtual.id)) return "";
     if (fase === "movimento") {
       const temMovimento = estado.pecasEmJogo.some(peca => estado.destinosDaPeca(peca).length > 0);
       return !temMovimento && !estado.cartasFase.locaisDeRapidez(jogadorAtual.id).length &&
@@ -2951,8 +2973,7 @@ TD.Interface = class Interface {
       return !colocar && !concluir && !estado.fortesParaConcluir().length
         ? "Colocar em Jogo pulado · sem reforços ou obras disponíveis" : "";
     }
-    return !estado.opcaoCompraAtual && !estado.podeFazerCompra() && !estado.podeConsultarCustoDeConstrucao() &&
-      !estado.cartasFase.podeUsarRecursos(jogadorAtual.id)
+    return !estado.opcaoCompraAtual && !estado.podeFazerCompra() && !estado.podeConsultarCustoDeConstrucao()
       ? "Fortalecimento pulado · sem ações disponíveis" : "";
   }
 
@@ -3004,7 +3025,7 @@ TD.Interface = class Interface {
     const vencedor = this.estado.vencedor;
     const vencedores = vencedor && this.estado.jogadores.filter(j => this.estado.saoAliados(j.id, vencedor.id))
       .map(j => this.nomeDoJogador(j.id)).join(" e ");
-    const resultado = vencedor && this.jogadorHumano && this.estado.saoAliados(this.jogadorHumano.id, vencedor.id)
+    const resultado = vencedor && this.estado.jogadores.some(j => j.ehHumano && this.estado.saoAliados(j.id, vencedor.id))
       ? "vitoria" : "derrota";
     this.el.mensagemVez.textContent = this.estado.fase === "fim"
       ? (vencedor ? (resultado === "vitoria" ? "Vitória · " : "Derrota · Vitória de ") + vencedores : "Fim sem vencedor")
@@ -3266,7 +3287,7 @@ TD.Interface = class Interface {
   atualizarJogadores() {
     this.verificarConquistas();
     const atual = this.estado.fase === "fim" ? this.estado.vencedor : this.estado.jogadorAtual;
-    const jogador = this.estado.jogadores.find(j => j.ehHumano);
+    const jogador = this.estado.jogadorLocal;
     this.el.jogadores.innerHTML = "";
     if (!jogador) return;
 
@@ -3371,7 +3392,9 @@ TD.Interface = class Interface {
       carta?.setAttribute("aria-expanded", "true");
     }
     escolhaCartaMapa.hidden = !nome;
-    document.getElementById("usar-carta-consultada").hidden = Boolean(escolha) ||
+    const usar = document.getElementById("usar-carta-consultada");
+    usar.textContent = nome === TD.Experiencia.cartaDeVitoria ? "Revelar" : "Usar";
+    usar.hidden = Boolean(escolha) ||
       !carta?.matches("[data-carta-disponivel]:not([data-portal-preparado])");
     escolhaCartaMapa.toggleAttribute("data-escolhendo-alvo", Boolean(escolha));
     if (!nome) return;
@@ -3445,7 +3468,9 @@ TD.Interface = class Interface {
     }
     if (!this.podeUsarCartaDaFase(nome, jogador.id)) return;
     this.fecharEscolhaCartaNoMapa();
-    if (CARTAS_COM_JANELA_DE_ESCOLHA.has(nome)) {
+    if (nome === TD.Experiencia.cartaDeVitoria) {
+      if (this.estado.revelarPontoDeVitoria(jogador.id)) this.anunciarPontos();
+    } else if (CARTAS_COM_JANELA_DE_ESCOLHA.has(nome)) {
       this.cartaConsultada = null;
       this.atualizarConsultaDeCarta();
       this.cartaDaFaseAberta = nome;
@@ -3513,7 +3538,8 @@ TD.Interface = class Interface {
         painel.showPopover();
       }
       aviso.textContent = (territorio ? "Terreno conquistado. " : "Carta revelada. ") + mensagem;
-      this.somDaPartida.efeito("pontos-vitoria");
+      if (!territorio) this.somDaPartida.efeito("revelar-carta");
+      else this.somDaPartida.efeito("pontos-vitoria");
       const animar = painel.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (animar) {
         await painel.firstElementChild.animate([
@@ -3523,6 +3549,10 @@ TD.Interface = class Interface {
         ], { duration: territorio ? 260 : 450, easing: "ease-out" }).finished;
         efeito.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
           { duration: 200, easing: "ease-out" });
+      }
+      if (!territorio) {
+        if (!animar) await new Promise(resolve => setTimeout(resolve, 240));
+        this.somDaPartida.efeito("pontos-vitoria");
       }
       await new Promise(resolve => setTimeout(resolve, territorio ? 850 : 1200));
       if (animar) await painel.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, -80%) scale(.7)" }],
@@ -3563,12 +3593,8 @@ TD.Interface = class Interface {
     if (!nome || !botao) return;
     const id = this.jogadorHumano.id;
     const { cartasFase } = this.estado;
-    let usou;
-    if (nome === TD.Experiencia.cartaDeVitoria) {
-      usou = this.estado.revelarPontoDeVitoria(id);
-      if (usou) this.anunciarPontos();
-    } else if (nome === "Obra Espectral") usou = cartasFase.usarObraEspectral(id, botao.value);
-    else usou = cartasFase.usarRecursos(id, botao.value);
+    const usou = nome === "Obra Espectral" ? cartasFase.usarObraEspectral(id, botao.value)
+      : cartasFase.usarRecursos(id, botao.value);
     if (usou) {
       this.fecharCartaDaFase();
     } else {
@@ -3584,7 +3610,6 @@ TD.Interface = class Interface {
       this.fecharCartaDaFase();
       return;
     }
-    const pontoDeVitoria = nome === TD.Experiencia.cartaDeVitoria;
     let escolhas = "";
     if (nome === "Recursos") {
       escolhas = [["madeira", "Madeira"], ["ouro", "Ouro"]].map(([recurso, rotulo]) => `
@@ -3599,14 +3624,12 @@ TD.Interface = class Interface {
     }
     titulo.textContent = nome;
     icone.innerHTML = iconeDaCarta(nome);
-    descricao.textContent = pontoDeVitoria ? "Revele esta carta para ganhar 1 ponto de vitória."
-      : nome === "Recursos" ? "Escolha o recurso que deseja adicionar ao estoque." : TD.Experiencia.efeitos[nome];
+    descricao.textContent = nome === "Recursos" ? "Escolha o recurso que deseja adicionar ao estoque." : TD.Experiencia.efeitos[nome];
     conteudo.innerHTML = `<form class="acao-carta">
       ${escolhas ? `<div class="opcoes-carta-experiencia">${escolhas}</div>` : ""}
       <p class="erro-carta" data-erro-carta role="alert"></p>
       <footer class="acoes-experiencia">
         <button type="button" class="btn-avancar botao-secundario-carta" data-fechar-carta autofocus>Cancelar</button>
-        ${pontoDeVitoria ? '<button type="submit" class="btn-avancar">Revelar carta</button>' : ""}
       </footer>
     </form>`;
     if (!dialogo.open) dialogo.showModal();

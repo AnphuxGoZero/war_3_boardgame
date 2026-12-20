@@ -28,7 +28,7 @@
       }
       if (audio.canPlayType("audio/wav")) {
         this.#selecaoNoFortalecimento = carregar("marcar-recrutamento.wav");
-        for (const nome of ["cartas", "pontos-vitoria", "fim-vitoria", "fim-derrota", "ataque-distancia", "ataque-voadora", "ataque-infantaria"]) {
+        for (const nome of ["cartas", "revelar-carta", "pontos-vitoria", "fim-vitoria", "fim-derrota", "ataque-distancia", "ataque-voadora", "ataque-infantaria"]) {
           this.#efeitos.set(nome, carregar(`${nome}.wav`));
         }
       }
@@ -54,7 +54,7 @@
           try {
             this.#contexto ??= new Contexto();
             if (this.#contexto.state !== "running") this.#contexto.resume().catch(() => {});
-            for (const nome of ["pontos-vitoria", "fim-vitoria", "fim-derrota"]) {
+            for (const nome of ["revelar-carta", "pontos-vitoria", "fim-vitoria", "fim-derrota"]) {
               if (this.#sonsPreparados.has(nome)) continue;
               this.#sonsPreparados.set(nome, fetch(this.#efeitos.get(nome).src)
                 .then(resposta => resposta.arrayBuffer())

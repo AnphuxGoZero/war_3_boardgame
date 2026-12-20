@@ -76,6 +76,11 @@
     config = { ...config, jogadores };
     mapa = { ...mapa, pecas };
   }
+  if (!batalha && Number(parametros.get("pessoas")) > 1) {
+    const locais = (parametros.get("locais") || "").split(",");
+    config = { ...config, jogadores: config.jogadores.map(j => locais.includes(j.faccao)
+      ? { ...j, tipo: "humano", nome: "Jogador " + (locais.indexOf(j.faccao) + 1) } : j) };
+  }
   const estado = new TD.Estado(config, mapa);
   let artesSalvas;
   if (partidaSalva) {
@@ -110,11 +115,47 @@
   app.hidden = false;
   const render = new TD.RenderTabuleiro(document.getElementById("tabuleiro"), estado, config, artesSalvas);
   const interfaceJogo = new TD.Interface(estado, config, render);
+  function configurarLista(botao, campo, titulo, opcoes) {
+    botao.textContent = opcoes[campo.value];
+    botao.setAttribute("aria-label", titulo + " · " + botao.textContent);
+    botao.onclick = () => {
+      const janela = document.querySelector(".escolha-lista");
+      janela.querySelector("h3").textContent = titulo;
+      janela.querySelector("header button").onclick = () => janela.close();
+      janela.onkeydown = evento => evento.stopPropagation();
+      janela.onclick = evento => {
+        evento.stopPropagation();
+        if (evento.target !== janela) return;
+        const area = janela.getBoundingClientRect();
+        if (evento.clientX < area.left || evento.clientX > area.right ||
+            evento.clientY < area.top || evento.clientY > area.bottom) janela.close();
+      };
+      janela.querySelector("div").replaceChildren(...Object.entries(opcoes).map(([valor, texto]) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.textContent = texto;
+        item.setAttribute("aria-pressed", String(valor === campo.value));
+        item.onclick = () => {
+          janela.close();
+          if (campo.value === valor) return;
+          campo.value = valor;
+          botao.textContent = texto;
+          botao.setAttribute("aria-label", titulo + " · " + texto);
+          campo.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        return item;
+      }));
+      janela.showModal();
+      janela.querySelector('[aria-pressed="true"]').focus();
+    };
+  }
+
   const velocidadeIA = document.getElementById("velocidade-ia");
   const chaveVelocidade = "tabuleiro-digital.velocidade-ia";
   try {
     if (localStorage.getItem(chaveVelocidade) === "lenta") velocidadeIA.value = "lenta";
   } catch { /* Mantém a velocidade normal sem armazenamento. */ }
+  configurarLista(velocidadeIA, velocidadeIA, "Velocidade da IA", { normal: "IA · Normal", lenta: "IA · Lenta" });
   velocidadeIA.addEventListener("change", () => {
     try { localStorage.setItem(chaveVelocidade, velocidadeIA.value); } catch { /* Vale nesta partida. */ }
   });
@@ -163,7 +204,7 @@
     const turno = document.getElementById("indicador-turno");
     botaoSalvar.hidden = true;
     document.getElementById("cartas-iniciais").append(menu, opcoes);
-    await TD.Interface.apresentarCartasIniciais(estado);
+    await TD.Interface.apresentarCartasIniciais(estado, interfaceJogo.somDaPartida);
     menu.setAttribute("aria-expanded", "false");
     turno.before(menu, opcoes);
     botaoSalvar.hidden = false;
@@ -443,18 +484,50 @@
     const cartoesSeuLado = document.getElementById("cartoes-seu-lado");
     const cartoesOutroLado = document.getElementById("cartoes-outro-lado");
     const racas = Object.entries(config.faccoes);
+    const escolhaRaca = formulario.querySelector(".escolha-raca");
+    escolhaRaca.querySelector("button").onclick = () => escolhaRaca.close();
+    escolhaRaca.addEventListener("click", evento => {
+      if (evento.target === escolhaRaca) escolhaRaca.close();
+    });
     const jogador = criarSeletor(cartoesSeuLado, "jogador", "Sua raça", "humano");
-    const adversario = criarSeletor(cartoesOutroLado, "adversario", "Raça da IA", "computador");
+    const adversario = criarSeletor(cartoesOutroLado, "adversario", "Raça do adversário", "computador");
 
     function criarSeletor(lista, nome, rotulo, tipo) {
-      const campo = document.createElement("select");
+      const campo = document.createElement("input");
+      campo.type = "hidden";
       campo.name = nome;
-      campo.required = true;
-      campo.setAttribute("aria-label", rotulo);
-      for (const [id, { nome }] of racas) campo.add(new Option(nome, id));
       campo.value = config.jogadores.find(j => j.tipo === tipo).faccao;
       const cartao = criarCartao();
-      cartao.append(campo);
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.setAttribute("aria-haspopup", "dialog");
+      abrir.dataset.rotulo = rotulo;
+      abrir.onclick = () => {
+        escolhaRaca.querySelector("h3").textContent = rotulo;
+        const opcoes = escolhaRaca.querySelector(".opcoes-raca");
+        opcoes.replaceChildren();
+        for (const [id, raca] of racas) {
+          const opcao = document.createElement("button");
+          opcao.type = "button";
+          opcao.className = "cartao-faccao-partida";
+          opcao.style.setProperty("--cor-faccao", raca.cor);
+          opcao.disabled = campo === adversario && id === jogador.value;
+          opcao.setAttribute("aria-pressed", String(id === campo.value));
+          const arte = new Image();
+          arte.src = `assets/terrenos/cidade-${id}.webp`;
+          arte.alt = "";
+          opcao.append(arte, raca.nome);
+          opcao.onclick = () => {
+            campo.value = id;
+            atualizarLados();
+            escolhaRaca.close();
+          };
+          opcoes.append(opcao);
+        }
+        escolhaRaca.showModal();
+        opcoes.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+      };
+      cartao.append(campo, abrir);
       lista.append(cartao);
       return campo;
     }
@@ -467,13 +540,17 @@
       cartao.append(arte, rotulo);
       return cartao;
     }
-    function atualizarCartoes(lista, faccoes) {
+    function atualizarCartoes(lista, faccoes, locais) {
       faccoes.forEach((faccao, indice) => {
         const { nome, cor } = config.faccoes[faccao];
         const cartao = lista.children[indice] ?? lista.appendChild(criarCartao());
         cartao.style.setProperty("--cor-faccao", cor);
         cartao.querySelector("img").src = `assets/terrenos/cidade-${faccao}.webp`;
-        cartao.querySelector("span").textContent = nome;
+        const numero = locais.indexOf(faccao) + 1;
+        cartao.querySelector("span").textContent = locais.length > 1
+          ? (numero ? "J" + numero : "IA") + " · " + nome : nome;
+        const abrir = cartao.querySelector("button");
+        if (abrir) abrir.setAttribute("aria-label", `${abrir.dataset.rotulo} · ${nome}`);
       });
       while (lista.children.length > faccoes.length) lista.lastElementChild.remove();
     }
@@ -481,11 +558,7 @@
       const selecionado = formulario.querySelector("input[name=mapa]:checked");
       const mapa = !batalha && TD.MAPAS[selecionado?.value];
       const multiplayer = mapa?.jogadores > 2;
-      adversario.hidden = adversario.disabled = multiplayer;
-
-      for (const opcao of adversario.options) {
-        opcao.disabled = opcao.value === jogador.value;
-      }
+      adversario.nextElementSibling.hidden = adversario.disabled = multiplayer;
       if (!multiplayer && jogador.value === adversario.value) {
         adversario.value = racas.find(([id]) => id !== jogador.value)[0];
       }
@@ -496,11 +569,23 @@
       const rivais = faccoes.filter(id => id !== jogador.value && !equipe?.includes(id));
       tituloSeuLado.textContent = equipe ? "Sua equipe" : "Você";
       tituloOutroLado.textContent = equipe ? "Equipe rival" : rivais.length > 1 ? "Adversários" : "Adversário";
-      atualizarCartoes(cartoesSeuLado, [jogador.value, ...aliados]);
-      atualizarCartoes(cartoesOutroLado, rivais);
+      const pessoas = formulario.elements.pessoas;
+      if (!batalha) {
+        pessoas.value = Math.min(Number(pessoas.value) || 1, faccoes.length);
+        const opcoes = {};
+        faccoes.forEach((_, i) => {
+          const ia = faccoes.length - i - 1;
+          opcoes[i + 1] = (i + 1) + (i ? " pessoas" : " pessoa") + (ia ? " + " + ia + " IA" : "");
+        });
+        configurarLista(formulario.querySelector(".pessoas-locais button"), pessoas, "Pessoas neste aparelho", opcoes);
+      }
+      const locais = [jogador.value, ...rivais, ...aliados].slice(0, Number(pessoas.value));
+      formulario.elements.locais.value = locais.join(",");
+      atualizarCartoes(cartoesSeuLado, [jogador.value, ...aliados], locais);
+      atualizarCartoes(cartoesOutroLado, rivais, locais);
     }
     formulario.addEventListener("change", evento => {
-      if (["mapa", "jogador", "adversario"].includes(evento.target.name)) atualizarLados();
+      if (["mapa", "jogador", "adversario", "pessoas"].includes(evento.target.name)) atualizarLados();
     });
     atualizarLados();
     if (erro) {

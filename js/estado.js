@@ -54,6 +54,17 @@ TD.Estado = class Estado {
     this.ganhosDaColetaAutomatica = null;
   }
 
+  get jogadorLocal() {
+    const batalha = this.batalhaAtual;
+    const decisao = batalha?.vencedorId ?? batalha?.cartas?.pendente?.responde ?? batalha?.escolhaHabilidade?.jogadorId ??
+      batalha?.cartas?.janela?.vez ?? batalha?.vezDaBaixa ?? this.cartasFase?.pendente?.jogadorId;
+    const locais = this.jogadores.filter(j => j.ehHumano);
+    return locais.find(j => j.id === decisao) ??
+      locais.find(j => j === this.jogadorAtual && (!batalha || batalha.ids.includes(j.id))) ??
+      locais.find(j => batalha?.ids.includes(j.id)) ??
+      locais.find(j => !this.jogadoresEliminados.has(j.id)) ?? locais[0];
+  }
+
   get jogadorAtual() { return this.jogadores[this.indiceJogador]; }
 
   equipeDe(id) { return this.jogadores.find(jogador => jogador.id === id)?.equipe ?? id; }
@@ -367,10 +378,10 @@ TD.Estado = class Estado {
 
   get combateAutomatico() {
     if (this.jogadores.length === 2 || !this.combateEmResolucao) return false;
-    const humano = this.jogadores.find(j => j.ehHumano);
-    if (this.batalhaAtual) return !this.batalhaAtual.ids.includes(humano?.id);
+    const local = id => this.jogadores.some(j => j.id === id && j.ehHumano);
+    if (this.batalhaAtual) return !this.batalhaAtual.ids.some(local);
     return !this.jogadorAtual.ehHumano && ![...this.operariosIndefesos(), ...this.fortesIndefesos()]
-      .some(peca => peca.jogadorId === humano?.id);
+      .some(peca => local(peca.jogadorId));
   }
 
   forcaDefinida() {

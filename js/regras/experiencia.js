@@ -24,7 +24,7 @@ TD.Experiencia = {
   cartaDeVitoria,
 
   efeitos: {
-    "Recursos": "Ganhe 2 de ouro ou de madeira no início do Fortalecimento.",
+    "Recursos": "Em qualquer momento da sua vez, ganhe 2 de ouro ou 2 de madeira.",
     "Rapidez": "Durante seu Movimento, aumente para até 3 passos o alcance das peças de um hexágono que ainda não se moveram.",
     "Portal de Cidade": "Leve as tropas de um hexágono para sua cidade ou forte antes dos combates.",
     "Apelo às Armas": "Operários alcançados por uma tropa inimiga lutam como infantaria até o fim desse Movimento.",

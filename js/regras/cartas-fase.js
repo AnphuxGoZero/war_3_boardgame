@@ -29,7 +29,7 @@ TD.CartasFase = class CartasFase {
 
   podeUsarRecursos(jogadorId) {
     const jogo = this.estado;
-    return jogo.fase === "compra" && jogo.jogadorAtual.id === jogadorId && !jogo.opcaoCompraAtual &&
+    return jogo.fase !== "fim" && jogo.jogadorAtual.id === jogadorId && !jogo.jogadoresEliminados.has(jogadorId) &&
       this._tem(jogadorId, "Recursos");
   }
 

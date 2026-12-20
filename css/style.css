@@ -295,7 +295,7 @@ html, body {
 }
 .cartao-faccao-partida img { width: 26px; height: 26px; object-fit: contain; flex: none; }
 .cartao-faccao-partida span { color: var(--texto); line-height: 1.05; }
-.cartao-faccao-partida select {
+.cartao-faccao-partida > button {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -305,7 +305,7 @@ html, body {
   color-scheme: dark;
   font: inherit;
 }
-.cartao-faccao-partida:has(select:not([hidden]))::after {
+.cartao-faccao-partida:has(> button:not([hidden]))::after {
   content: "";
   flex: none;
   width: 5px;
@@ -316,8 +316,34 @@ html, body {
   transform: rotate(45deg);
   pointer-events: none;
 }
-.cartao-faccao-partida:has(select:hover) { border-color: var(--cor-faccao); }
-.cartao-faccao-partida:has(select:focus-visible) { outline: 2px solid var(--destaque); outline-offset: 2px; }
+.cartao-faccao-partida:has(> button:hover) { border-color: var(--cor-faccao); }
+.cartao-faccao-partida:has(> button:focus-visible) { outline: 2px solid var(--destaque); outline-offset: 2px; }
+:is(.escolha-raca, .escolha-lista) {
+  width: min(360px, calc(100% - 24px)); padding: 12px;
+  margin: auto; color: var(--texto); background: #10211d;
+  border: 1px solid var(--cor-modo, #b8ce9a); border-radius: 12px;
+  box-shadow: 0 12px 38px #000a;
+}
+:is(.escolha-raca, .escolha-lista)::backdrop { background: #060c11a8; }
+:is(.escolha-raca, .escolha-lista) header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+:is(.escolha-raca, .escolha-lista) h3 { margin: 0; font-size: 18px; }
+:is(.escolha-raca, .escolha-lista) header button { width: 40px; height: 40px; font-size: 24px; color: inherit; background: var(--fundo); border: 1px solid var(--painel-borda); border-radius: 8px; cursor: pointer; }
+.escolha-lista > div { display: grid; gap: 6px; }
+.escolha-lista > div button {
+  position: relative; min-height: 44px; padding: 6px 28px; cursor: pointer;
+  font: inherit; color: inherit; background: var(--fundo);
+  border: 1px solid var(--painel-borda); border-radius: 8px;
+}
+.escolha-lista [aria-pressed="true"] { color: var(--destaque); border-color: currentColor; background: #29372a; }
+.escolha-lista [aria-pressed="true"]::after { content: "✓"; position: absolute; right: 12px; }
+.pessoas-locais button, #velocidade-ia { cursor: pointer; }
+.pessoas-locais button::after, #velocidade-ia::after { content: " ▾"; }
+.opcoes-raca { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.opcoes-raca button { flex-direction: column; justify-content: center; padding: 8px 2px; color: inherit; font-size: 14px; cursor: pointer; border-radius: 8px; }
+.opcoes-raca img { width: 60px; height: clamp(38px, 10dvh, 60px); }
+.opcoes-raca [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--destaque); border-color: var(--destaque); }
+.opcoes-raca [aria-pressed="true"]::before { content: "✓"; position: absolute; top: 5px; right: 8px; color: var(--destaque); }
+.opcoes-raca button:disabled { opacity: .42; cursor: default; }
 .acoes-partida { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .modo-batalha { --cor-modo: #f19b75; }
 .escolha-mapa,
@@ -329,6 +355,23 @@ html, body {
 }
 .escolha-mapa legend,
 .opcoes-cenario-batalha legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.pessoas-locais {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: .85rem;
+}
+.pessoas-locais button {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid #ae9566;
+  border-radius: var(--raio);
+  background: var(--fundo);
+  color: #e8cb8d;
+  font: inherit;
+}
 .filtro-jogadores {
   display: grid;
   grid-template-columns: auto repeat(3, 1fr);
@@ -438,6 +481,12 @@ html, body {
   }
   #escolha-mapa .miniatura-mapa { height: 44px; }
   .configurar-partida:has(#escolha-mapa:not([hidden])) .acoes-partida { grid-column: 1 / -1; }
+}
+@media (max-height: 640px) and (max-width: 559px), (max-height: 450px) {
+  .pessoas-locais { float: right; width: 49%; font-size: 0; gap: 0; }
+  .pessoas-locais button { width: 100%; height: 40px; font-size: .78rem; }
+  .filtro-jogadores { width: 49%; gap: 3px; font-size: .75rem; }
+  .opcoes-mapa { clear: both; }
 }
 .opcoes-cenario-batalha p { margin-top: 12px; font-size: .875rem; }
 .modo-batalha-opcao {
@@ -648,7 +697,7 @@ html, body {
 #cartao-adversario, .cidade-ficha { padding: clamp(9px, 2vw, 16px); }
 #cartao-cidade {
   --largura-forte-cidade: clamp(116px, 18vw, 146px);
-  --altura-operarios-cidade: 26px;
+  --altura-operarios-cidade: clamp(34px, 9vw, 40px);
   --altura-custos-cidade: 24px;
   max-width: none;
   max-height: calc(100dvh - 12px);
@@ -1455,7 +1504,19 @@ html, body {
   pointer-events: none;
 }
 .cidade-evolucao-brasao[data-consulta-evolucao] .cidade-evolucao-ficha { filter: saturate(.6) drop-shadow(0 2px 2px #131f18a8); }
-.cidade-evolucao-forca, .cidade-evolucao-estado {
+.cidade-evolucao-nivel {
+  position: absolute;
+  bottom: -6px;
+  right: 11px;
+  padding: 1px 4px;
+  border: 1px solid #bba675;
+  border-radius: 5px;
+  background: #192e27;
+  color: #ffe49a;
+  font: bold 11px/1.1 system-ui;
+  white-space: nowrap;
+}
+.cidade-evolucao-estado {
   position: absolute;
   inset-inline-end: -8px;
   z-index: 1;
@@ -1465,17 +1526,6 @@ html, body {
   border-radius: 50%;
   box-shadow: 0 1px 2px #172a1a80;
   pointer-events: none;
-}
-.cidade-evolucao-forca {
-  inset-block-start: -6px;
-  width: 20px;
-  height: 20px;
-  background: #263b31;
-  color: #fff2ca;
-  font-size: .76rem;
-  font-weight: 800;
-}
-.cidade-evolucao-estado {
   inset-block-end: -5px;
   width: 17px;
   height: 17px;
@@ -1704,7 +1754,7 @@ button.cidade-predio-visual:focus-visible, button.cidade-vaga:focus-visible { ou
   gap: 3px;
   pointer-events: none;
 }
-.cidade-operarios-disponiveis { min-height: var(--altura-operarios-cidade, 26px); flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.cidade-operarios-disponiveis { width: 100%; min-width: 0; min-height: var(--altura-operarios-cidade, 26px); align-items: center; justify-content: center; gap: 3px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n + 1) { rotate: -14deg; translate: 0 2px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n + 2) { rotate: 9deg; translate: 0 -2px; }
 .cidade-operarios-disponiveis .cidade-operario-ficha:nth-child(3n) { rotate: -5deg; translate: 0 3px; }
@@ -1714,11 +1764,15 @@ button.cidade-predio-visual:focus-visible, button.cidade-vaga:focus-visible { ou
 .cidade-operario-ficha {
   display: block;
   flex: none;
-  width: clamp(17px, 5vw, 22px);
+  width: clamp(28px, 8.5vw, 36px);
   height: auto;
   filter: drop-shadow(0 2px 2px #182019a0);
 }
-.cidade-operarios-em-obra .cidade-operario-ficha { width: clamp(15px, 4vw, 19px); }
+.cidade-operarios-disponiveis .cidade-operario-ficha { flex-shrink: 1; min-width: 0; max-height: var(--altura-operarios-cidade, 36px); }
+.cidade-operarios-em-obra .cidade-operario-ficha { width: clamp(26px, 8vw, 34px); }
+#cartao-cidade:has(.construcao-ativa) .custo-recurso svg:has(use[href="#ic-operario"]) {
+  scale: 1.22;
+}
 .cidade-operario-em-voo { position: fixed; z-index: 3; pointer-events: none; transform-origin: center; }
 .cidade-predio .aguardando-operario { visibility: hidden; }
 .cidade-predio-visual[data-concluir-obra] {
@@ -1892,6 +1946,10 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
 .cidade-em-compra .cidade-linha-treino { grid-row: custos; grid-column: 1; }
 .cidade-em-compra .cidade-identificacao-predio { grid-row: vagas / fim; grid-column: 1; align-self: start; }
 /* Na consulta da cidade, manter a fila visível após confirmar o recrutamento. */
+.cidade-identificacao-predio small.cidade-producao { color: #ffe09c; }
+.cidade-producao::first-letter { text-transform: uppercase; }
+.cidade-identificacao-predio:has(.cidade-producao) + .cidade-predio-vagas [data-estado="livre"] { display: none; }
+.cidade-identificacao-predio:has(.cidade-producao) + .cidade-predio-vagas,
 .cidade-planta:not(.colocacao-ativa) .cidade-identificacao-predio + .cidade-predio-vagas:has([data-estado="em-treino"]) {
   display: flex;
   justify-content: center;
@@ -1944,7 +2002,7 @@ button.cidade-vaga[data-estado="livre"][aria-pressed="true"] { border: 2px solid
   #cartao-cidade .cidade-planta { --altura-predio: 44px; padding-block: 2px; }
   #cartao-cidade .cidade-predio { --altura-linha-treino: 24px; --tamanho-vaga: 23px; }
   #cartao-cidade .cidade-predio[data-tipo-edificio="operarios"] .cidade-predio-imagem { max-height: 54px; }
-  #cartao-cidade { --altura-operarios-cidade: 24px; }
+  #cartao-cidade { --altura-operarios-cidade: 30px; }
   .construcao-ativa .cidade-lote-rotulo { padding-block: 1px; font-size: .72rem; }
 }
 @media (max-height: 420px) and (min-width: 600px) {
@@ -2056,6 +2114,13 @@ body:has(#cartao-adversario[open]) .miniatura-cidade[aria-controls="cartao-adver
   stroke: white;
 }
 #tabuleiro { width: var(--zoom-mapa, 100%); height: var(--zoom-mapa, 100%); display: block; touch-action: none; }
+/* O toque duplo com arraste pertence ao jogo, inclusive sobre os nomes das cidades. */
+#area-tabuleiro, #tabuleiro, #tabuleiro * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
 #tabuleiro:focus { outline: none; }
 #tabuleiro.mapa-ampliado { cursor: grab; }
 #tabuleiro.arrastando-mapa, #tabuleiro.arrastando-mapa * { cursor: grabbing; }

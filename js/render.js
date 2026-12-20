@@ -197,6 +197,11 @@ TD.RenderTabuleiro = class RenderTabuleiro {
           }
           return;
         }
+        if (botao.dataset.atalhoCidade === "obras" && !this.estado.obrasDaCidadeParaConcluir().length) {
+          const [forte] = this.estado.fortesParaConcluir();
+          if (forte) this.estado.concluirForte(this.estado.jogadorAtual.id, forte.id);
+          return;
+        }
         this.estado.eventos.emit("cidade:solicitada", { id: botao.dataset.cidadeId, acao: botao.dataset.atalhoCidade });
       });
     }
@@ -281,8 +286,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   get vertical() { return this.consulta.matches; }
 
   enquadrarCidadeInicial() {
-    const { tabuleiro, jogadores } = this.estado;
-    const humano = jogadores.find(jogador => jogador.ehHumano);
+    const { tabuleiro, jogadorLocal: humano } = this.estado;
     const cidade = [...tabuleiro.cidades.values()].find(cidade => cidade.faccao === humano?.faccao);
     if (!cidade) return;
 
@@ -1222,12 +1226,12 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       (Boolean(this.estado.opcaoCompraAtual) || this.estado.podeFazerCompra());
     const reforcos = jogador.ehHumano && (this.estado.reforcosParaCidade(cidadeAtiva).length > 0 ||
       this.estado.fortesDoJogador(jogador.id).some(forte => this.estado.reforcosParaForte(forte).length > 0));
-    const obras = jogador.ehHumano && this.estado.obrasDaCidadeParaConcluir().length > 0;
+    const conclutiveis = jogador.ehHumano ? this.estado.fortesParaConcluir() : [];
+    const obras = jogador.ehHumano && (this.estado.obrasDaCidadeParaConcluir().length > 0 || conclutiveis.length > 0);
     const acaoDaCidade = compra ? "Fortalecimento" : reforcos && obras ? "Reforços e obras" : obras ? "Concluir obras" : reforcos ? "Colocar reforços" : "";
     const notaDoAtalho = acaoDaCidade ? ` · ${acaoDaCidade}` : "";
     this._atualizarAtalhoDaCidade(acaoDaCidade ? cidadeAtiva : null, { compra, reforcos, obras }, acaoDaCidade);
     const recolha = this.estado.fase === "recolha" && jogador.ehHumano;
-    const conclutiveis = jogador.ehHumano ? this.estado.fortesParaConcluir() : [];
     const locaisDosFortes = this.escolhendoForte ? this.estado.locaisParaConstruirForte()
       : conclutiveis.map(f => f.territorioId);
     const alvos = locaisDosFortes.length ? locaisDosFortes.map(id => ({ territorio: this.estado.tabuleiro.obter(id) }))
@@ -1335,6 +1339,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const acao = compra ? "fortalecer" : "colocar";
     for (const botao of this.atalhosDaCidade) {
       botao.hidden = !cidade || !disponiveis[botao.dataset.atalhoCidade];
+      if (botao.dataset.atalhoCidade === "obras") {
+        if (disponiveis.obras && this.estado.obrasDaCidadeParaConcluir().length) botao.setAttribute("aria-haspopup", "dialog");
+        else botao.removeAttribute("aria-haspopup");
+      }
       if (botao.dataset.atalhoCidade === "reforcos") {
         botao.setAttribute("aria-pressed", String(this.mostrarReforcos));
         botao.textContent = this.mostrarReforcos ? "Ocultar ícones" : "Colocar unidades";
