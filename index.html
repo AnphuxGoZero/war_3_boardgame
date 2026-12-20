@@ -8,9 +8,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.05h">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.06a">
 </head>
 <body>
+  <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
+    <h3 id="pergunta-partida"></h3>
+    <p id="aviso-partida"></p>
+    <form method="dialog">
+      <button value="cancelar" autofocus>Cancelar</button>
+      <button value="confirmar"></button>
+    </form>
+  </dialog>
   <dialog class="escolha-lista" aria-labelledby="titulo-lista">
     <header><h3 id="titulo-lista"></h3><button type="button" aria-label="Fechar">×</button></header>
     <div></div>
@@ -183,18 +191,18 @@
       <button id="btn-construir-forte-mapa" class="btn-avancar btn-construir-forte-mapa" type="button" hidden></button>
       <p id="instrucao-campo-batalha" class="instrucao-campo-batalha" role="status" hidden>Escolha o campo de batalha</p>
       <button id="btn-mover-grupo" class="btn-avancar btn-mover-grupo" type="button" hidden></button>
-      <div id="vez-no-centro" class="vez-no-centro" hidden>
-        <div class="mensagem-vez" role="status" aria-atomic="true">
-          <span id="mensagem-vez"></span>
-          <span id="fase-no-centro" class="fase-no-centro"></span>
-        </div>
-      </div>
       <div id="resultado-recolha" class="resultado-recolha" hidden>
         <span id="dado-recolha" class="dado-recolha" aria-hidden="true"></span>
         <div id="texto-recolha" role="status"></div>
       </div>
       <p id="aviso-carta-jogada" class="somente-leitor" role="status"></p>
     </main>
+    <div id="vez-no-centro" class="vez-no-centro" hidden>
+      <div class="mensagem-vez" role="status" aria-atomic="true">
+        <span id="mensagem-vez"></span>
+        <span id="fase-no-centro" class="fase-no-centro"></span>
+      </div>
+    </div>
 
     <aside class="lateral">
       <div class="lateral-conteudo">
@@ -267,6 +275,12 @@
     </form>
   </dialog>
 
+  <dialog id="passar-celular" aria-labelledby="destinatario">
+    <span>Passe o celular para</span>
+    <h2 id="destinatario"></h2>
+    <p></p>
+    <button class="btn-avancar" type="button" autofocus>Estou pronto</button>
+  </dialog>
   <dialog id="cartas-iniciais" class="preparacao-cartas aguardando-baralho" aria-labelledby="cartas-iniciais-titulo">
     <h2 id="cartas-iniciais-titulo" class="somente-leitor">Cartas iniciais</h2>
     <p id="instrucao-baralho-inicial" class="instrucao-baralho-inicial">Compre três cartas</p>
@@ -435,17 +449,17 @@
   <script src="js/regras/cartas-batalha.js"></script>
   <script src="js/regras/cartas-fase.js?v=1.04h"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/estado.js?v=1.05a"></script>
+  <script src="js/estado.js?v=1.05y"></script>
   <script data-menu src="js/salvamento.js"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
   <script data-configurar src="js/icones.js?v=1.04b"></script>
-  <script data-configurar src="js/render.js?v=1.05d"></script>
+  <script data-configurar src="js/render.js?v=1.05y"></script>
   <script src="js/som-da-partida.js?v=1.04e"></script>
-  <script src="js/ui.js?v=1.05h"></script>
-  <script data-menu src="js/main.js?v=1.05b"></script>
+  <script src="js/ui.js?v=1.06a"></script>
+  <script data-menu src="js/main.js?v=1.05k"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

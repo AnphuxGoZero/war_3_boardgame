@@ -243,6 +243,9 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       this._desenharFichas();
       this._marcarDestinos();
     });
+    estado.eventos.on("recursos:partilhados", () => {
+      if (estado.fase === "compra") this._marcarDestinos();
+    });
     estado.eventos.on("cartas-fase:mudou", () => {
       this._desenharFichas();
       this._marcarDestinos();
@@ -285,8 +288,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
 
   get vertical() { return this.consulta.matches; }
 
-  enquadrarCidadeInicial() {
-    const { tabuleiro, jogadorLocal: humano } = this.estado;
+  enquadrarCidadeInicial(humano = this.estado.jogadorLocal, zoom = 180) {
+    const { tabuleiro } = this.estado;
     const cidade = [...tabuleiro.cidades.values()].find(cidade => cidade.faccao === humano?.faccao);
     if (!cidade) return;
 
@@ -294,7 +297,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const area = this.svg.parentElement;
     const { left, top } = area.getBoundingClientRect();
     const alturaVisivel = Math.min(area.clientHeight, window.innerHeight - top);
-    this._ajustarZoom(180, {
+    this.cancelarCamera?.();
+    this._ajustarZoom(zoom, {
       clientX: left + area.clientWidth / 2,
       clientY: top + alturaVisivel / 2
     }, new DOMPoint(x, y));
@@ -407,9 +411,6 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   _atualizarEnquadramento() {
-    const area = this.svg.parentElement;
-    area.style.setProperty("--deslocamento-mapa-x", `${area.scrollLeft}px`);
-    area.style.setProperty("--deslocamento-mapa-y", `${area.scrollTop}px`);
     this._atualizarBotaoGrupo();
     this.estado.eventos.emit("mapa:enquadramento");
   }
@@ -1222,15 +1223,17 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     const jogador = this.estado.jogadorAtual;
     const cidadeAtiva = [...this.estado.tabuleiro.cidades.values()].find(cidade => cidade.faccao === jogador.faccao);
-    const compra = jogador.ehHumano && this.estado.fase === "compra" &&
-      (Boolean(this.estado.opcaoCompraAtual) || this.estado.podeFazerCompra());
+    const compra = jogador.ehHumano && this.estado.podeFortalecerNaCidade();
+    const consulta = jogador.ehHumano && this.estado.fase === "compra" && !compra &&
+      Boolean(this.estado.opcaoCompraAtual || this.estado.podeConsultarCustoDeConstrucao());
     const reforcos = jogador.ehHumano && (this.estado.reforcosParaCidade(cidadeAtiva).length > 0 ||
       this.estado.fortesDoJogador(jogador.id).some(forte => this.estado.reforcosParaForte(forte).length > 0));
     const conclutiveis = jogador.ehHumano ? this.estado.fortesParaConcluir() : [];
     const obras = jogador.ehHumano && (this.estado.obrasDaCidadeParaConcluir().length > 0 || conclutiveis.length > 0);
     const acaoDaCidade = compra ? "Fortalecimento" : reforcos && obras ? "Reforços e obras" : obras ? "Concluir obras" : reforcos ? "Colocar reforços" : "";
     const notaDoAtalho = acaoDaCidade ? ` · ${acaoDaCidade}` : "";
-    this._atualizarAtalhoDaCidade(acaoDaCidade ? cidadeAtiva : null, { compra, reforcos, obras }, acaoDaCidade);
+    this._atualizarAtalhoDaCidade(acaoDaCidade || consulta ? cidadeAtiva : null,
+      { compra: compra || consulta, consulta, reforcos, obras }, acaoDaCidade);
     const recolha = this.estado.fase === "recolha" && jogador.ehHumano;
     const locaisDosFortes = this.escolhendoForte ? this.estado.locaisParaConstruirForte()
       : conclutiveis.map(f => f.territorioId);
@@ -1339,6 +1342,9 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const acao = compra ? "fortalecer" : "colocar";
     for (const botao of this.atalhosDaCidade) {
       botao.hidden = !cidade || !disponiveis[botao.dataset.atalhoCidade];
+      if (botao.dataset.atalhoCidade === "compra") {
+        botao.classList.toggle("somente-consulta", Boolean(disponiveis.consulta));
+      }
       if (botao.dataset.atalhoCidade === "obras") {
         if (disponiveis.obras && this.estado.obrasDaCidadeParaConcluir().length) botao.setAttribute("aria-haspopup", "dialog");
         else botao.removeAttribute("aria-haspopup");
@@ -1351,7 +1357,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     for (const espaco of this.camMiniaturas.children) {
       const { cidadeId, nomeCidade } = espaco.dataset;
-      const ativa = cidade?.id === cidadeId;
+      const ativa = !disponiveis.consulta && cidade?.id === cidadeId;
       if (ativa) espaco.dataset.acaoCidade = acao;
       else delete espaco.dataset.acaoCidade;
       const botao = espaco.querySelector("button");

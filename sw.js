@@ -1,11 +1,12 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "1.05h";
+const versao = "1.06a";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
 const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
+  ...faccoes.map(id => "construcoes/" + id + "-campo.webp"), "construcoes/azul-clareira.webp",
   "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
   ...["soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
   ...["vazio", "montanha", "floresta", "floresta-parcial", "floresta-exaurida",

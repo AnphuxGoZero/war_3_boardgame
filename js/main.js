@@ -178,7 +178,9 @@
   const abrirSalvamentos = configurarTelaDeSalvamentos(botaoCarregar, {
     salvar(espaco) {
       if (!podeSalvarAgora()) return "Salve na sua vez, após concluir a ação em andamento.";
-      salvamento.gravar(estado, parametros, render.artesDosObjetivos, espaco);
+      const dados = new URLSearchParams(parametros);
+      dados.set("maosPendentes", [...maosPendentes].join(","));
+      salvamento.gravar(estado, dados, render.artesDosObjetivos, espaco);
       informar(`Partida salva no espaço ${espaco}.`);
     }
   });
@@ -191,23 +193,47 @@
     abrirSalvamentos(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }), botaoSalvar);
   });
 
-  document.getElementById("reiniciar-mapa").addEventListener("click", () => {
-    if (window.confirm("Reiniciar o mapa? O progresso não salvo será perdido.")) {
+  function confirmarPartida(pergunta, aviso, acao) {
+    const janela = document.getElementById("confirmar-partida");
+    janela.querySelector("h3").textContent = pergunta;
+    janela.querySelector("p").textContent = aviso;
+    janela.querySelector('[value="confirmar"]').textContent = acao;
+    janela.returnValue = "";
+    janela.onkeydown = evento => evento.stopPropagation();
+    return new Promise(resolve => {
+      janela.addEventListener("close", () => resolve(janela.returnValue === "confirmar"), { once: true });
+      janela.showModal();
+    });
+  }
+
+  document.getElementById("reiniciar-mapa").addEventListener("click", async () => {
+    if (await confirmarPartida("Reiniciar o mapa?", "O progresso não salvo será perdido.", "Reiniciar")) {
       window.location.assign("?" + parametros.toString() + "#iniciar");
     }
   });
 
-  if (!partidaSalva) {
+  const locais = estado.jogadores.filter(j => j.ehHumano);
+  const maosPendentes = new Set(partidaSalva
+    ? (parametros.get("maosPendentes") || "").split(",").filter(Boolean)
+    : locais.map(j => j.faccao));
+  async function apresentarMao(jogador) {
     // O diálogo modal só permite interagir com controles dentro dele.
     const menu = document.querySelector(".menu-mobile");
     const opcoes = document.getElementById("opcoes-partida");
     const turno = document.getElementById("indicador-turno");
     botaoSalvar.hidden = true;
     document.getElementById("cartas-iniciais").append(menu, opcoes);
-    await TD.Interface.apresentarCartasIniciais(estado, interfaceJogo.somDaPartida);
+    await TD.Interface.revelarMaoInicial(estado, interfaceJogo.somDaPartida, jogador);
+    maosPendentes.delete(jogador.faccao);
     menu.setAttribute("aria-expanded", "false");
     turno.before(menu, opcoes);
     botaoSalvar.hidden = false;
+  }
+  if (locais.length > 1) {
+    interfaceJogo.maosPendentes = maosPendentes;
+    interfaceJogo.apresentarMao = apresentarMao;
+  } else if (!partidaSalva && locais.length) {
+    await apresentarMao(locais[0]);
   }
   app.classList.remove("aguardando-cartas");
   app.inert = false;
@@ -252,7 +278,7 @@
       aviso.hidden = !texto;
     }
 
-    function escolher(espaco) {
+    async function escolher(espaco) {
       const { partida, ocupado, bloqueado, aviso: avisoEspaco } = salvamento.ler(espaco);
       if (bloqueado || (!salvar && !partida)) {
         atualizar();
@@ -260,11 +286,11 @@
         return;
       }
       if (!salvar) {
-        if (gravar && !window.confirm(`Carregar o espaço ${espaco}? O progresso não salvo da partida atual será perdido.`)) return;
+        if (gravar && !await confirmarPartida(`Carregar o espaço ${espaco}?`, "O progresso não salvo da partida atual será perdido.", "Carregar")) return;
         window.location.assign(`?modo=carregar&espaco=${espaco}#iniciar`);
         return;
       }
-      if (ocupado && !window.confirm(`Substituir o salvamento do espaço ${espaco}?`)) return;
+      if (ocupado && !await confirmarPartida(`Substituir o salvamento do espaço ${espaco}?`, "A partida salva nesse espaço será apagada.", "Substituir")) return;
       try {
         const erro = salvar(espaco);
         if (erro) avisar(erro);

@@ -974,6 +974,11 @@ TD.Estado = class Estado {
     return this.fase === "compra" && (!this.opcaoCompraAtual || this.opcaoCompraAtual === opcao);
   }
 
+  podeFortalecerNaCidade() {
+    // Só a construção aceita novas seleções depois de confirmar a compra.
+    return (!this.opcaoCompraAtual || this.opcaoCompraAtual === "construcao") && this.podeFazerCompra();
+  }
+
   podeFazerCompra() {
     if (this.fase !== "compra") return false;
     const { id } = this.jogadorAtual;
