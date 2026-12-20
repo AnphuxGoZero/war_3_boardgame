@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.06x">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.07c">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -249,6 +249,34 @@
     </aside>
   </div>
 
+  <dialog id="classificacao" aria-labelledby="titulo-classificacao">
+    <div id="titulo-classificacao">🏆 Pontos de Vitória</div>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <symbol id="brasao-azul" viewBox="0 0 48 48">
+        <path fill="#e6f4ff" d="M2 2l8 3 35 39-8-4L4 10zm44 0-8 3L3 44l8-4 33-30z"/>
+        <path fill="#ffce72" d="M24 3Q32 10 42 10Q42 35 24 46Q6 35 6 10Q16 10 24 3"/>
+        <path fill="#2352a0" d="M24 8Q31 13 38 14Q37 32 24 41Q11 32 10 14Q17 13 24 8"/>
+        <path fill="#fff1bd" d="M15 19l10-6 6 5-7 1v12l7-4-2 9-12-5 3-2V18z"/>
+      </symbol>
+      <symbol id="brasao-rubra" viewBox="0 0 48 48">
+        <path fill="#ffd39c" d="M24 0l6 10 14-6-4 14 8 6-9 5 4 14-14-5-5 10-5-10-14 5 4-14-9-5 8-6L4 4l14 6z"/>
+        <circle cx="24" cy="24" r="18" fill="#862823" stroke="#e77149" stroke-width="3"/>
+        <path fill="#ffe7bd" d="M10 27Q15 13 12 11l7 4 5-4 5 4 7-4q-3 2 2 16l-7 6 1-11-8-5-8 5 1 11zm10-4 4-3 4 3-4 15z"/>
+      </symbol>
+      <symbol id="brasao-mortos-vivos" viewBox="0 0 48 48">
+        <path fill="#af91f6" d="M2 4l10 2 26 32-8-3L6 14zm44 0-10 2L10 38l8-3 24-21zM0 23l24-8 24 8-21 3-3 22-3-22z"/>
+        <path fill="#e8e1ff" stroke="#472879" stroke-width="2" d="M12 19Q12 8 24 8T36 19l-2 8-5 2-1 6h-8l-1-6-5-2z"/>
+        <path fill="#25143e" d="M15 18l8 4-2 3-5-1zm18 0-8 4 2 3 5-1zm-9 7-2 5h4z"/>
+      </symbol>
+      <symbol id="brasao-elfos" viewBox="0 0 48 48">
+        <path fill="#68519c" stroke="#cbb6ff" stroke-width="2" d="M24 3l12 13-5 21-7 9-7-9-5-21z"/>
+        <path fill="#95e4ba" d="M1 6q9 11 21 10L7 29l4-10Q3 15 1 6m46 0Q38 17 26 16l15 13-4-10q8-4 10-13"/>
+        <path fill="#fff2ce" d="M33 15a11 11 0 1 1-18 0 9 9 0 1 0 18 0M24 6l4 9-4 7-4-7z"/>
+      </symbol>
+    </svg>
+    <section></section>
+  </dialog>
+
   <dialog id="tela-salvamentos" class="tela-salvamentos" aria-labelledby="titulo-salvamentos">
     <header>
       <h2 id="titulo-salvamentos" tabindex="-1" autofocus>Carregar partida</h2>
@@ -467,11 +495,11 @@
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=1.04b"></script>
+  <script data-configurar src="js/icones.js?v=1.07b"></script>
   <script data-configurar src="js/render.js?v=1.06u"></script>
   <script src="js/som-da-partida.js?v=1.04e"></script>
-  <script src="js/ui.js?v=1.06w"></script>
-  <script data-menu src="js/main.js?v=1.06s"></script>
+  <script src="js/ui.js?v=1.07b"></script>
+  <script data-menu src="js/main.js?v=1.07c"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

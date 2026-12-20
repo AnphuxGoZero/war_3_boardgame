@@ -551,10 +551,7 @@
           opcao.style.setProperty("--cor-faccao", raca.cor);
           opcao.disabled = campo === adversario && id === jogador.value;
           opcao.setAttribute("aria-pressed", String(id === campo.value));
-          const arte = new Image();
-          arte.src = `assets/terrenos/cidade-${id}.webp`;
-          arte.alt = "";
-          opcao.append(arte, raca.nome);
+          opcao.append(TD.brasao(id), raca.nome);
           opcao.onclick = () => {
             campo.value = id;
             atualizarLados();
@@ -571,11 +568,9 @@
     }
     function criarCartao() {
       const cartao = document.createElement("li");
-      const arte = document.createElement("img");
       const rotulo = document.createElement("span");
       cartao.className = "cartao-faccao-partida";
-      arte.alt = "";
-      cartao.append(arte, rotulo);
+      cartao.append(rotulo);
       return cartao;
     }
     function atualizarCartoes(lista, faccoes, locais) {
@@ -583,7 +578,8 @@
         const { nome, cor } = config.faccoes[faccao];
         const cartao = lista.children[indice] ?? lista.appendChild(criarCartao());
         cartao.style.setProperty("--cor-faccao", cor);
-        cartao.querySelector("img").src = `assets/terrenos/cidade-${faccao}.webp`;
+        cartao.querySelector(".brasao")?.remove();
+        cartao.querySelector("span").before(TD.brasao(faccao));
         const numero = locais.indexOf(faccao) + 1;
         cartao.querySelector("span").textContent = locais.length > 1
           ? (numero ? "J" + numero : "IA") + " · " + nome : nome;

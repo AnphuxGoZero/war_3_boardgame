@@ -141,6 +141,7 @@ TD.Interface = class Interface {
     const tela = document.getElementById("passar-celular");
     tela.style.setProperty("--cor-jogador", jogador.cor);
     tela.querySelector("h2").textContent = TD.CONFIG.faccoes[jogador.faccao].nome;
+    tela.querySelector("h2").prepend(TD.brasao(jogador.faccao));
     const resumo = tela.querySelector("#resumo-coleta");
     resumo.hidden = !ganhos;
     for (const valor of resumo.querySelectorAll("[data-recurso]")) {
@@ -919,6 +920,7 @@ TD.Interface = class Interface {
     const local = this.estado.jogadores.filter(p => p.ehHumano).length > 1;
     const responsavel = local && pendente ? this.jogadorHumano : j;
     this.el.turnoJogador.textContent = fim ? "" : !local && j.ehHumano ? "Humano" : responsavel.nome;
+    if (!fim) this.el.turnoJogador.prepend(TD.brasao(responsavel.faccao));
     this.el.turnoJogador.title = fim ? "" : `${responsavel.nome} (${responsavel.rotuloTipo})`;
     const movimento = this.estado.fase === "movimento";
     const recolha = this.estado.fase === "recolha";
@@ -3112,6 +3114,7 @@ TD.Interface = class Interface {
     this.el.mensagemVez.textContent = this.estado.fase === "fim"
       ? (vencedor ? (resultado === "vitoria" ? "Vitória · " : "Derrota · Vitória de ") + vencedores : "Fim sem vencedor")
       : this._faccao(jogadorAtual.faccao)?.nome || jogadorAtual.nome;
+    if (fase !== "fim") this.el.mensagemVez.prepend(TD.brasao(jogadorAtual.faccao));
     this.atualizarTurno();
     const vitoriaPorPontos = this.estado.vitoriaPorPontos;
     this.el.faseNoCentro.textContent = vitoriaPorPontos
@@ -3399,10 +3402,28 @@ TD.Interface = class Interface {
     const li = document.createElement("li");
     li.className = "jogador" + (jogador === atual ? " ativo" : "");
     li.style.setProperty("--cor", jogador.cor);
-    li.innerHTML = `${this.placarDoJogador(jogador)}
+    const estado = this.estado;
+    const total = estado.porEquipes ? estado.pontosDaEquipe(jogador.id) : estado.pontuacaoDoJogador(jogador.id).total;
+    li.innerHTML = `<button type="button" class="jogador-pontos" aria-haspopup="dialog" aria-controls="classificacao"
+      title="Ver classificação" aria-label="Ver classificação, ${total} de ${estado.metaDeVitoria} pontos">
+      <span class="jogador-pontos-valor">🏆 <strong>${total}</strong> / ${estado.metaDeVitoria}</span>
+      <span>${estado.porEquipes ? "pontos da equipe" : "pontos de vitória"}</span></button>
       <div class="recursos recursos-com-icones">${recursos}</div>
       ${this.estado.operariosEmTreino.has(jogador.id) ? '<div class="jogador-faccao">1 operário em treino</div>' : ""}`;
+    const painel = document.getElementById("classificacao");
+    li.querySelector("button").onclick = () => {
+      this.atualizarClassificacao();
+      painel.onclick = evento => {
+        if (evento.target !== painel) return;
+        const r = painel.getBoundingClientRect();
+        if (evento.clientX < r.left || evento.clientX > r.right ||
+            evento.clientY < r.top || evento.clientY > r.bottom) painel.close();
+      };
+      painel.showModal();
+    };
     this.el.jogadores.appendChild(li);
+
+    if (painel.open) this.atualizarClassificacao();
     this.atualizarCartasUnidades(this.el.cartasUnidades, jogador);
     this.atualizarExperiencia(jogador);
   }
@@ -3881,6 +3902,61 @@ TD.Interface = class Interface {
     this.atualizarConsultaDeCarta();
     this.estado.eventos.emit("carta-mapa:alvos", null);
     if (focarMao) this.focarCartaNaMao(escolha.nome);
+  }
+
+  atualizarClassificacao() {
+    const estado = this.estado;
+    const meta = estado.metaDeVitoria;
+    const lista = document.querySelector("#classificacao section");
+    const abertos = new Set([...lista.querySelectorAll("details[open]")].map(d => d.dataset.id));
+    const grupos = new Map();
+    for (const jogador of estado.jogadores) {
+      const id = estado.equipeDe(jogador.id);
+      if (!grupos.has(id)) grupos.set(id, []);
+      grupos.get(id).push(jogador);
+    }
+    const linhas = [...grupos].map(([id, membros]) => {
+      const ativo = membros.find(j => !estado.jogadoresEliminados.has(j.id));
+      const total = !ativo ? -1 : estado.porEquipes ? estado.pontosDaEquipe(ativo.id)
+        : estado.pontuacaoDoJogador(ativo.id).total;
+      return { id, membros, total };
+    }).sort((a, b) => b.total - a.total);
+    lista.replaceChildren();
+    for (const { id, membros, total } of linhas) {
+      const item = document.createElement("details");
+      item.dataset.id = id;
+      item.open = abertos.has(String(id));
+      const resumo = document.createElement("summary");
+      const nomes = document.createElement("span");
+      for (const j of membros) {
+        const linha = document.createElement("span");
+        linha.className = "faccao-placar";
+        linha.append(TD.brasao(j.faccao), this.nomeDoJogador(j.id));
+        nomes.append(linha);
+      }
+      resumo.append(nomes);
+      const valor = document.createElement("b");
+      valor.textContent = total < 0 ? "Eliminado" : total + " / " + meta;
+      resumo.prepend(valor);
+      const barra = document.createElement("progress");
+      barra.max = meta;
+      barra.value = Math.max(0, total);
+      barra.style.accentColor = membros[0].cor;
+      resumo.append(barra);
+      item.append(resumo);
+      if (total === meta - 1) item.className = "quase-vitoria";
+      for (const j of membros) {
+        const p = estado.pontuacaoDoJogador(j.id);
+        const texto = document.createElement("p");
+        texto.style.borderColor = j.cor;
+        texto.textContent = (estado.porEquipes ? this.nomeDoJogador(j.id) + " · " : "") +
+          (estado.jogadoresEliminados.has(j.id) ? "Eliminado" :
+          `Cidades ${p.cidades} · Objetivos ${p.objetivos} · Evoluções ${p.evolucao} · Cartas reveladas ${p.experiencia}`);
+        item.append(texto);
+      }
+      lista.append(item);
+    }
+    if (estado.porEquipes) lista.insertAdjacentHTML("beforeend", "<small>Territórios compartilhados contam uma só vez por equipe.</small>");
   }
 
   placarDoJogador(jogador) {

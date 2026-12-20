@@ -6,6 +6,16 @@
  */
 window.TD = window.TD || {};
 
+TD.brasao = function (faccao) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "brasao");
+  const uso = document.createElementNS(svg.namespaceURI, "use");
+  uso.setAttribute("href", "#brasao-" + faccao);
+  svg.append(uso);
+  return svg;
+};
+
 TD.ICONES_SVG = `
 <symbol id="ic-edificio-operarios" viewBox="0 0 120 72">
   <ellipse cx="59" cy="62" rx="46" ry="6" fill="#18202b" opacity=".75"/>

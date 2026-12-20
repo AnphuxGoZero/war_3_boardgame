@@ -319,7 +319,6 @@ html, body {
   font-size: clamp(.69rem, 2.5vw, .9rem);
   font-weight: 700;
 }
-.cartao-faccao-partida img { width: 26px; height: 26px; object-fit: contain; flex: none; }
 .cartao-faccao-partida span { color: var(--texto); line-height: 1.05; }
 .cartao-faccao-partida > button {
   position: absolute;
@@ -373,7 +372,11 @@ html, body {
 .pessoas-locais button::after, #velocidade-ia::after, #coleta-local::after { content: " ▾"; }
 .opcoes-raca { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opcoes-raca button { flex-direction: column; justify-content: center; padding: 8px 2px; color: inherit; font-size: 14px; cursor: pointer; border-radius: 8px; }
-.opcoes-raca img { width: 60px; height: clamp(38px, 10dvh, 60px); }
+.cartao-faccao-partida .brasao { width: 26px; height: 26px; flex: none; pointer-events: none; }
+.opcoes-raca .brasao { width: clamp(38px, 10dvh, 60px); aspect-ratio: 1; height: auto; }
+@media (max-width: 380px) {
+  .lados-partida .cartao-faccao-partida { gap: 2px; padding-inline: 2px; }
+}
 .opcoes-raca [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--destaque); border-color: var(--destaque); }
 .opcoes-raca [aria-pressed="true"]::before { content: "✓"; position: absolute; top: 5px; right: 8px; color: var(--destaque); }
 .opcoes-raca button:disabled { opacity: .42; cursor: default; }
@@ -4025,4 +4028,45 @@ button.link {
   .cidade-operarios-disponiveis { display: flex; }
   .cidade-rodape { grid-template-columns: minmax(0, 1fr) auto; }
   .cidade-acoes-planta { grid-column: 2; }
+}
+
+#lista-jogadores button.jogador-pontos {
+  background: transparent; border: 0; padding: 0; cursor: pointer; font-family: inherit;
+}
+.topo #lista-jogadores button.jogador-pontos > span:last-child { display: none; }
+#classificacao {
+  width: min(400px, 94vw); max-height: 92dvh; overflow: auto; box-sizing: border-box;
+  background: #171b23; color: #fff4dc; border: 2px solid #997342; border-radius: 12px; padding: 0 12px 12px;
+}
+#classificacao::backdrop { background: #070911aa; }
+#titulo-classificacao {
+  font-weight: bold;
+  display: flex; align-items: center; justify-content: space-between; color: #ffda73;
+  position: sticky; top: 0; background: #171b23; padding: 8px 0; z-index: 1;
+}
+#classificacao details { background: #252c37; border: 1px solid #475061; border-radius: 7px; margin-bottom: 6px; }
+#classificacao .quase-vitoria { border-color: #ffcf55; background: #44341d; }
+#classificacao .faccao-placar { display: flex; align-items: center; gap: 8px; }
+#classificacao .faccao-placar svg { width: 32px; height: 32px; flex: none; }
+#classificacao summary::after { content: "⌄"; color: #d3b987; }
+#classificacao details[open] summary::after { transform: rotate(180deg); }
+#classificacao summary { display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 14px; }
+#classificacao b { grid-column: 2; grid-row: 1; margin-left: 6px; color: #ffda73; }
+#classificacao progress { grid-area: 2 / 1 / 3 / -1; display: block; clear: both; width: 100%; height: 10px; margin-top: 6px; }
+#classificacao p { border-left: 4px solid; padding-left: 8px; margin: 0 10px 10px; font-size: 14px; line-height: 1.6; }
+#lista-jogadores button.jogador-pontos { pointer-events: auto; min-height: 32px; }
+
+#destinatario .brasao, #mensagem-vez .brasao {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 6px;
+  filter: drop-shadow(0 2px 3px #0006);
+}
+#mensagem-vez .brasao { width: 44px; height: 44px; }
+.turno-jogador .brasao { width: 1.35em; height: 1.35em; vertical-align: middle; margin-right: 4px; }
+@media (max-height: 400px) {
+  #destinatario .brasao, #mensagem-vez .brasao { width: 32px; height: 32px; margin-bottom: 2px; }
+  #passar-celular { padding-block: 10px; }
+  #passar-celular p { margin-bottom: 8px; }
 }
