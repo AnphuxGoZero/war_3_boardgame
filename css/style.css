@@ -3050,8 +3050,27 @@ button.carta-na-mao:focus-visible { outline: 2px solid var(--destaque); outline-
   from { transform: translateY(-20px); }
   60% { transform: translateY(4px) rotate(5deg); }
 }
-.carta-no-tabuleiro.conquista-terreno { width: min(126px, 32vw, 37dvh); }
-.conquista-terreno > svg { display: block; width: 100%; filter: drop-shadow(0 0 10px #ffcf5baa); }
+.carta-no-tabuleiro.conquista-terreno { width: min(208px, 49vw, 47dvh); }
+.conquista-terreno::before {
+  content: "";
+  position: absolute;
+  inset: -55%;
+  background: radial-gradient(ellipse 50% 46%, #140e08cc 38%, #0c111a99 54%, transparent 100%);
+}
+.conquista-terreno > svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 0 2px #ffb000bf) drop-shadow(0 0 10px #ffb71bb3);
+}
+.conquista-terreno .arte-terreno { filter: sepia(.85) saturate(1.5) brightness(.78); }
+@media (prefers-reduced-motion: no-preference) {
+  .conquista-terreno::before { animation: aura-conquista 600ms ease-out both; }
+}
+@keyframes aura-conquista {
+  from { opacity: 0; transform: scale(.65); }
+  65% { opacity: 1; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
 .carta-no-tabuleiro .carta-na-mao {
   padding: 10px 7px;
   border-radius: 9px;
@@ -3460,7 +3479,7 @@ button.link {
   align-self: start;
 }
 #consulta-cartas #btn-cancelar-portal { grid-row: 3; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1001px) {
   /* Manter a rolagem manual da lateral ao recolher uma descrição. */
   .lateral-conteudo .painel-experiencia:not(:has([data-escolhendo-alvo])) {
     display: grid;
@@ -3475,7 +3494,7 @@ button.link {
   .lateral-conteudo #uso-experiencia { grid-row: 5; }
   .lateral-conteudo #btn-cancelar-portal { grid-row: 6; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1000px) and (max-height: 500px) {
   #app {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -3710,16 +3729,81 @@ button.link {
   .topo .recursos { padding: 4px; gap: 4px; font-size: 14px; }
   .topo .recursos-com-icones svg { width: 19px; height: 19px; }
 }
-@media (min-width: 560px) and (max-width: 760px) and (orientation: landscape) {
+@media (min-width: 560px) and (max-width: 760px) and (orientation: landscape),
+       (min-width: 761px) and (max-width: 1000px) and (max-height: 500px) {
   #app {
-    grid-template-columns: 300px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: "topo tabuleiro" "lateral tabuleiro";
+    --faixa: clamp(112px, 17vw, 144px);
+    grid-template-columns: var(--faixa) minmax(0, 1fr) var(--faixa);
+    grid-template-rows: 52px auto minmax(0, 1fr) auto;
+    grid-template-areas: "menu regua turno" "dados tabuleiro descricao"
+                         "dados tabuleiro aviso" "dados tabuleiro lateral";
+    position: relative;
+    isolation: isolate;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
-  .topo { align-content: center; gap: 4px; }
+  .topo, .topo .regua-fases { display: contents; }
+  .area-tabuleiro, .vez-no-centro { grid-area: 1 / 1 / -1 / -1; }
+  .area-tabuleiro {
+    background: var(--fundo);
+    padding: 52px var(--faixa) 6px;
+    z-index: 0;
+  }
+  /* Margens de rolagem para trazer as bordas do mapa até a área livre. */
+  .area-tabuleiro:has(.mapa-ampliado) {
+    grid-template: 100dvh / 100%;
+    grid-template-columns: calc(100% + 2 * var(--faixa));
+    padding-bottom: 52px;
+  }
+  #app::before {
+    content: "";
+    grid-area: 1 / 1 / -1 / -1;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(#0b101aec, transparent 72px),
+      linear-gradient(90deg, #0b101aa6, transparent 25%, transparent 75%, #0b101ac9);
+  }
+  .topo :is(.turno, .regua-fases-janela, .regua-fases .vazio, .resumo-mobile), .lateral {
+    z-index: 2;
+    pointer-events: none;
+    text-shadow: 0 1px 3px #000, 0 0 5px #000;
+  }
+  .topo .menu-mobile, .topo .consultas-mobile button, .lateral :is(button, .painel, .escolha-carta-mapa, .cartao-coleta) {
+    z-index: 3;
+    pointer-events: auto;
+  }
+  .topo .regua-fases-trilho li { color: #efefef; }
+  .topo .regua-fases .vazio { color: #fff; }
+  .topo .menu-mobile { grid-area: menu; align-self: center; margin-left: 8px; }
+  .topo .turno { grid-area: turno; margin: 5px 7px; flex-direction: column; gap: 0; border: none; background: none; }
+  .topo .turno-jogador { color: color-mix(in srgb, var(--cor-jogador) 60%, white); }
+  .topo .regua-fases-janela { grid-area: regua; align-self: center; width: 100%; container-type: inline-size; }
+  .topo .regua-fases-trilho { --passo-fase: calc(100cqw / 3); }
+  .topo .descricao-fase { grid-area: descricao; color: var(--texto); }
+  .topo .aviso-fase { grid-area: aviso; overflow: auto; }
+  .topo .regua-fases .vazio { padding: 8px 6px; line-height: 1.35; }
+  .topo .resumo-mobile {
+    grid-area: dados; flex-direction: column; align-items: stretch; padding: 6px;
+    gap: 10px; overflow-y: auto;
+  }
+  .topo .resumo-mobile .painel { flex: none; background: transparent; border: 0; }
+  .topo .jogador, .topo .jogador.ativo { flex-direction: column; gap: 8px; padding: 4px 2px; border: 0; background: transparent; box-shadow: none; }
+  .topo #lista-jogadores .jogador-pontos { flex-direction: row; gap: 4px; align-items: baseline; }
+  .topo #lista-jogadores .jogador-pontos strong { color: var(--destaque); font-size: 22px; }
+  .topo .jogador-pontos > span:last-child { font-size: 0; }
+  .topo .jogador-pontos > span:last-child::after { content: "PV"; font-size: 11px; }
+  .topo .jogador-faccao { text-align: center; font-size: 12px; }
+  .topo .consultas-mobile { justify-content: center; gap: 8px; }
+  .topo .consultas-mobile button { width: 44px; height: 44px; }
+  #app:has(#tabuleiro.arrastando-ficha) :is(.consultas-mobile, .acoes-turno) { visibility: hidden; }
+  .lateral { background: transparent; border: 0; max-height: calc(100dvh - 125px); overflow-y: auto; grid-template-rows: auto auto; }
+  .acoes-turno { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); background: transparent; border: 0; gap: 7px; }
+  .acoes-turno > .btn-avancar { font-size: 13px; }
+  .acoes-turno .cartao-coleta { padding: 4px; font-size: 12px; }
+  .topo .resultado-salvar-partida:not([hidden]) { position: fixed; z-index: 9; left: 25%; top: 52px; }
   .menu-mobile[aria-expanded="true"] + #opcoes-partida {
+    position: fixed;
     top: 5px;
-    left: 56px;
+    left: calc(56px + env(safe-area-inset-left));
     max-height: calc(100dvh - 10px);
     overflow-y: auto;
   }
@@ -3731,7 +3815,7 @@ button.link {
   position: fixed; top: 5px; left: 8px; z-index: 11;
 }
 .preparacao-cartas > #opcoes-partida { position: fixed; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1001px) {
   .preparacao-cartas > #opcoes-partida {
     display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
     top: 6px; left: 0; right: 0; gap: 6px; z-index: 10;

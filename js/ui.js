@@ -3292,7 +3292,8 @@ TD.Interface = class Interface {
   }
 
   configurarConsultasMobile() {
-    const celular = matchMedia("(max-width: 760px)");
+    const celular = matchMedia("(max-width: 760px), (max-width: 1000px) and (max-height: 500px)");
+    this.telaCompacta = celular;
     const dialogo = document.getElementById("consulta-cartas");
     const placar = this.el.jogadores.closest(".painel");
     const lateral = placar.parentElement;
@@ -3475,7 +3476,7 @@ TD.Interface = class Interface {
   posicionarConsultaDeCarta() {
     const { escolhaCartaMapa: painel, maoExperiencia: mao } = this.el;
     if (!this.escolhaCartaNoMapa || painel.hidden || painel.closest("#consulta-cartas") ||
-        (this.escolhaCartaNoMapa && window.matchMedia("(max-width: 760px)").matches)) return;
+        this.telaCompacta?.matches) return;
 
     const margem = 8;
     const { clientWidth: largura, clientHeight: altura } = document.documentElement;
@@ -3581,8 +3582,11 @@ TD.Interface = class Interface {
     painel.setAttribute("aria-hidden", "true");
     if (territorio) {
       const arte = this.renderTabuleiro.ilustrarTerritorio(territorio, { x: 50, y: 50 }, 48, true);
-      painel.innerHTML = '<svg viewBox="0 0 100 100"></svg>';
-      painel.firstElementChild.append(arte);
+      painel.innerHTML = `<svg viewBox="0 0 100 100">
+        <path d="M2 50 26 8.43H74L98 50 74 91.57H26Z" fill="none"
+          stroke="#ffe18a" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>`;
+      painel.firstElementChild.prepend(arte);
     } else {
       painel.innerHTML = '<div class="carta-na-mao">' + rotuloDaCarta(TD.Experiencia.cartaDeVitoria, 1) + '</div>';
     }
@@ -3601,11 +3605,13 @@ TD.Interface = class Interface {
       else this.somDaPartida.efeito("pontos-vitoria");
       const animar = painel.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (animar) {
+        if (territorio) efeito.style.opacity = "0";
         await painel.firstElementChild.animate([
           { opacity: 0, transform: territorio ? "translateY(18px) scale(.6)" : "perspective(500px) rotateY(-85deg) scale(.55)" },
           { opacity: 1, transform: "scale(1.08)", offset: .76 },
           { transform: "scale(1)" }
-        ], { duration: territorio ? 260 : 450, easing: "ease-out" }).finished;
+        ], { duration: territorio ? 340 : 450, easing: "ease-out" }).finished;
+        if (territorio) efeito.style.opacity = "";
         efeito.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
           { duration: 200, easing: "ease-out" });
       }
