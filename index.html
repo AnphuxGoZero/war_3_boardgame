@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.06f">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.06x">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -136,21 +136,7 @@
       <h1>Warcraft III - Boardgame</h1>
       <button class="menu-mobile" type="button" aria-label="Opções da partida" aria-controls="opcoes-partida" aria-expanded="false">☰</button>
       <div id="opcoes-partida">
-        <button id="seguir-ia" class="btn-som-partida" type="button" aria-label="Seguir movimentos da IA" aria-pressed="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="7"/>
-            <path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>
-            <path class="camera-desligada" d="M3 3l18 18"/>
-          </svg>
-        </button>
-        <button id="velocidade-ia" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="normal" title="Velocidade dos movimentos da IA">IA · Normal</button>
-        <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 9v6h4l5 4V5L7 9Z"/>
-            <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
-            <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
-          </svg>
-        </button>
+        <button id="abrir-opcoes" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="ajustes-partida">⚙ Opções</button>
         <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
         <button id="carregar-no-jogo" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Carregar partida</button>
         <button id="reiniciar-mapa" class="btn-salvar-partida" type="button">Reiniciar o mapa</button>
@@ -275,9 +261,36 @@
     </form>
   </dialog>
 
+  <dialog id="ajustes-partida" aria-labelledby="titulo-ajustes">
+    <header>
+      <h3 id="titulo-ajustes">Opções</h3>
+      <button type="button" aria-label="Voltar ao menu">×</button>
+    </header>
+    <button id="seguir-ia" class="btn-som-partida" type="button" aria-label="Seguir movimentos da IA" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="7"/>
+        <path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>
+        <path class="camera-desligada" d="M3 3l18 18"/>
+      </svg>
+    </button>
+    <button id="coleta-local" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="automatica" hidden></button>
+    <button id="velocidade-ia" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="normal" title="Velocidade dos movimentos da IA">IA · Normal</button>
+    <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9v6h4l5 4V5L7 9Z"/>
+        <path class="som-partida-ondas" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+        <path class="som-partida-mudo" d="m16 9 6 6m0-6-6 6"/>
+      </svg>
+    </button>
+  </dialog>
+
   <dialog id="passar-celular" aria-labelledby="destinatario">
     <span>Passe o celular para</span>
     <h2 id="destinatario"></h2>
+    <div id="resumo-coleta" hidden>
+      <span><svg viewBox="0 0 40 40" role="img" aria-label="Ouro"><use href="#ic-recurso-ouro"/></svg><strong data-recurso="ouro"></strong></span>
+      <span><svg viewBox="0 0 40 40" role="img" aria-label="Madeira"><use href="#ic-recurso-madeira"/></svg><strong data-recurso="madeira"></strong></span>
+    </div>
     <p></p>
     <button class="btn-avancar" type="button" autofocus>Estou pronto</button>
   </dialog>
@@ -362,7 +375,6 @@
         <p id="adversario-faccao" class="cidade-faccao"></p>
         <h2 id="adversario-cidade"></h2>
       </div>
-      <form method="dialog"><button class="cidade-fechar" type="submit" aria-label="Fechar cartão da cidade">×</button></form>
     </header>
     <div id="adversario-dados" class="adversario-dados"></div>
     <section id="cidade-partilha" class="partilha-aliada" aria-label="Recursos da equipe" hidden>
@@ -447,19 +459,19 @@
   <script src="js/regras/combate.js"></script>
   <script src="js/regras/experiencia.js?v=1.04h"></script>
   <script src="js/regras/cartas-batalha.js"></script>
-  <script src="js/regras/cartas-fase.js?v=1.04h"></script>
+  <script src="js/regras/cartas-fase.js?v=1.06v"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/estado.js?v=1.05y"></script>
+  <script src="js/estado.js?v=1.06s"></script>
   <script data-menu src="js/salvamento.js"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js"></script>
   <script src="js/ia.js"></script>
   <!-- visual -->
   <script data-configurar src="js/icones.js?v=1.04b"></script>
-  <script data-configurar src="js/render.js?v=1.05y"></script>
+  <script data-configurar src="js/render.js?v=1.06u"></script>
   <script src="js/som-da-partida.js?v=1.04e"></script>
-  <script src="js/ui.js?v=1.06d"></script>
-  <script data-menu src="js/main.js?v=1.05k"></script>
+  <script src="js/ui.js?v=1.06w"></script>
+  <script data-menu src="js/main.js?v=1.06s"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

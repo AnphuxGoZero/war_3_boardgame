@@ -51,6 +51,7 @@ TD.Estado = class Estado {
     this.exaustaoPorTerritorio = new Map();
     this.territoriosRecolhidos = new Set();
     this.recolhaEmAndamento = false;
+    this.resumosColeta = new Map();
     this.ganhosDaColetaAutomatica = null;
   }
 
@@ -932,7 +933,7 @@ TD.Estado = class Estado {
   }
 
   /** Recolha automática. Os testes podem fornecer um dado controlado. */
-  recolherRecursos(jogadorId, rolarDado = TD.Recolha.rolarDado) {
+  recolherRecursos(jogadorId, rolarDado = TD.Recolha.rolarDado, resumir = false) {
     const jogador = this.jogadorAtual;
     if (this.fase !== "recolha" || jogador.id !== jogadorId || this.recolhaEmAndamento || this.ganhosDaColetaAutomatica ||
         typeof rolarDado !== "function") return false;
@@ -940,6 +941,13 @@ TD.Estado = class Estado {
     const { ganhos, exaustao } = TD.Recolha.resolver(
       this.territoriosParaRecolher(), this.exaustaoPorTerritorio, rolarDado
     );
+    if (resumir) {
+      const anterior = this.resumosColeta.get(jogadorId);
+      this.resumosColeta.set(jogadorId, {
+        ouro: ganhos.ouro + (anterior?.ouro || 0),
+        madeira: ganhos.madeira + (anterior?.madeira || 0)
+      });
+    }
     this.exaustaoPorTerritorio = exaustao;
     jogador.recursos.ouro += ganhos.ouro;
     jogador.recursos.madeira += ganhos.madeira;

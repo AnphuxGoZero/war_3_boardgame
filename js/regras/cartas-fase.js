@@ -6,6 +6,7 @@ TD.CartasFase = class CartasFase {
     this.estado = estado;
     this.rapidas = new Set();
     this.enraizadas = new Map();
+    this.raizesPreparadas = new Map();
     this.armados = new Map();
     this.apelos = new Map();
     this.pendente = null;
@@ -18,6 +19,19 @@ TD.CartasFase = class CartasFase {
   reiniciar() {
     this.rapidas.clear();
     this.enraizadas.clear();
+    const jogo = this.estado;
+    if (jogo.fase === "movimento") {
+      for (const [peca, passos] of this.raizesPreparadas) {
+        if (peca.jogadorId !== jogo.jogadorAtual.id) continue;
+        if (jogo.pecasEmJogo.includes(peca)) this.enraizadas.set(peca, passos);
+        this.raizesPreparadas.delete(peca);
+      }
+    }
+    // As raízes aguardam o próximo Movimento do dono da peça, mesmo entre rodadas.
+    for (const peca of this.raizesPreparadas.keys()) {
+      if (jogo.fase === "fim" || jogo.jogadoresEliminados.has(peca.jogadorId) ||
+          !jogo.pecasEmJogo.includes(peca)) this.raizesPreparadas.delete(peca);
+    }
     this.armados.clear();
     this.apelos.clear();
     this.portalSolicitadoPor = null;
@@ -74,7 +88,30 @@ TD.CartasFase = class CartasFase {
     return true;
   }
 
+  get ruinaAntecipada() {
+    const humanos = this.estado.jogadores.filter(j => j.ehHumano);
+    return humanos.length > 1 && humanos.some(j => j.faccao === "mortos-vivos");
+  }
+
+  prepararRuina(jogadorId, id) {
+    if (!this.ruinaAntecipada || !this.locaisParaRuina(jogadorId).includes(id)) return false;
+    for (const peca of this.estado.pecasEmJogo) {
+      if (peca.territorioId === id && !this.estado.saoAliados(jogadorId, peca.jogadorId)) {
+        this.raizesPreparadas.set(peca, (this.raizesPreparadas.get(peca) || 0) + 1);
+      }
+    }
+    this._jogar(jogadorId, "Raiz da Ruína", id);
+    return true;
+  }
+
   locaisParaRuina(jogadorId) {
+    if (this.ruinaAntecipada) {
+      const jogo = this.estado;
+      if (jogo.fase === "fim" || jogo.combateEmResolucao || jogo.recolhaEmAndamento ||
+          jogo.ganhosDaColetaAutomatica || this.pendente || jogo.jogadorAtual.id !== jogadorId ||
+          jogo.jogadorAtual.faccao !== "mortos-vivos" || !this._tem(jogadorId, "Raiz da Ruína")) return [];
+      return [...new Set(jogo.pecasEmJogo.filter(p => !jogo.saoAliados(jogadorId, p.jogadorId)).map(p => p.territorioId))];
+    }
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.saoAliados(jogo.jogadorAtual.id, jogadorId) || jogo.combateEmResolucao ||
         jogo.movimentosDaVez.length || jogo.origensDoMovimento.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
@@ -82,6 +119,7 @@ TD.CartasFase = class CartasFase {
   }
 
   oferecerRuina() {
+    if (this.ruinaAntecipada) return Promise.resolve();
     const jogo = this.estado;
     const defensor = jogo.jogadoresAtivos.find(j => this.locaisParaRuina(j.id).length);
     if (!defensor) return Promise.resolve();

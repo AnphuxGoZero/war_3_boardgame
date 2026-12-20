@@ -230,6 +230,18 @@
     botaoSalvar.hidden = false;
   }
   if (locais.length > 1) {
+    const coleta = document.getElementById("coleta-local");
+    const chave = "tabuleiro-digital.coleta-local";
+    coleta.hidden = false;
+    try {
+      if (localStorage.getItem(chave) === "manual") coleta.value = "manual";
+    } catch { /* Usa a opção padrão. */ }
+    configurarLista(coleta, coleta, "Coleta local", { automatica: "Coleta automática", manual: "Coleta manual" });
+    interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
+    coleta.addEventListener("change", () => {
+      interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
+      try { localStorage.setItem(chave, coleta.value); } catch { /* Vale nesta partida. */ }
+    });
     interfaceJogo.maosPendentes = maosPendentes;
     interfaceJogo.apresentarMao = apresentarMao;
   } else if (!partidaSalva && locais.length) {

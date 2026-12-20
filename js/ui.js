@@ -118,6 +118,9 @@ function iconeDaCarta(nome) {
 }
 
 function efeitoDaCarta(nome) {
+  if (nome === "Raiz da Ruína" && TD.jogo?.estado.cartasFase.ruinaAntecipada) {
+    return "Na sua vez, escolha um hexágono. Cada peça inimiga nele perde um passo no próximo Movimento do seu dono.";
+  }
   return nome === TD.Experiencia.cartaDeVitoria
     ? "Revele esta carta para ganhar 1 ponto de vitória." : TD.Experiencia.efeitos[nome];
 }
@@ -134,10 +137,15 @@ function faceDoDado(valor) {
 }
 
 TD.Interface = class Interface {
-  static passarCelular(jogador, etapa) {
+  static passarCelular(jogador, etapa, ganhos) {
     const tela = document.getElementById("passar-celular");
     tela.style.setProperty("--cor-jogador", jogador.cor);
     tela.querySelector("h2").textContent = TD.CONFIG.faccoes[jogador.faccao].nome;
+    const resumo = tela.querySelector("#resumo-coleta");
+    resumo.hidden = !ganhos;
+    for (const valor of resumo.querySelectorAll("[data-recurso]")) {
+      valor.textContent = ganhos ? "+" + ganhos[valor.dataset.recurso] : "";
+    }
     tela.querySelector("p").textContent = etapa;
     tela.oncancel = evento => evento.preventDefault();
     tela.onkeydown = evento => evento.stopPropagation();
@@ -431,7 +439,8 @@ TD.Interface = class Interface {
       return !alvo.closest(".cidade-ficha, .cidade-destinos-fortes");
     });
     const dialogoAdversario = this.cartaoAdversario.dialogo;
-    fecharAoClicarFora(dialogoAdversario, () => dialogoAdversario.close());
+    fecharAoClicarFora(dialogoAdversario, () => dialogoAdversario.close(),
+      evento => !evento.target.closest("button"));
     const acoesPartilha = document.getElementById("acoes-partilha");
     const avisoPartilha = document.getElementById("aviso-partilha");
     dialogoAdversario.addEventListener("close", () => { avisoPartilha.textContent = ""; });
@@ -3006,7 +3015,8 @@ TD.Interface = class Interface {
   avisoDeFasePulada() {
     const estado = this.estado;
     const { jogadorAtual, fase } = estado;
-    if (!jogadorAtual.ehHumano || fase === "fim" || estado.cartasFase.podeUsarRecursos(jogadorAtual.id)) return "";
+    if (!jogadorAtual.ehHumano || fase === "fim" || estado.cartasFase.podeUsarRecursos(jogadorAtual.id) ||
+        estado.cartasFase.locaisParaRuina(jogadorAtual.id).length) return "";
     if (fase === "movimento") {
       const temMovimento = estado.pecasEmJogo.some(peca => estado.destinosDaPeca(peca).length > 0);
       return !temMovimento && !estado.cartasFase.locaisDeRapidez(jogadorAtual.id).length &&
@@ -3023,6 +3033,7 @@ TD.Interface = class Interface {
       return !colocar && !concluir && !estado.fortesParaConcluir().length
         ? "Colocar em Jogo pulado · sem reforços ou obras disponíveis" : "";
     }
+
     return !estado.opcaoCompraAtual && !estado.podeFazerCompra() && !estado.podeConsultarCustoDeConstrucao()
       ? "Fortalecimento pulado · sem ações disponíveis" : "";
   }
@@ -3070,15 +3081,26 @@ TD.Interface = class Interface {
     clearTimeout(this.temporizadorAviso);
     const { jogadorAtual, fase, turno } = this.estado;
     const [nomeDaFase] = FASES_DA_PARTIDA[fase];
+    const estado = this.estado;
+    if (fase === "recolha" && jogadorAtual.ehHumano && this.coletaLocalAutomatica &&
+        !estado.territoriosRecolhidos.size && !estado.ganhosDaColetaAutomatica &&
+        !estado.cartasFase.florestasParaRevigorar(jogadorAtual.id).length) {
+      // Aguarda os demais ouvintes da troca de turno antes de avançar novamente.
+      await Promise.resolve();
+      if (estado.fase !== fase || estado.turno !== turno || estado.jogadorAtual !== jogadorAtual) return;
+      if (estado.recolherRecursos(jogadorAtual.id, undefined, true)) return;
+    }
     const avisoDeAvanco = this.avisoDeFasePulada();
     const revelar = fase === "movimento" && turno === 1 && this.maosPendentes?.has(jogadorAtual.faccao);
     const passagem = fase !== "fim" && (!avisoDeAvanco || revelar) && jogadorAtual.ehHumano && this.maosPendentes;
     if (passagem) {
       this.avisoCentralAtivo = false;
       this.el.vezNoCentro.hidden = true;
-      await TD.Interface.passarCelular(jogadorAtual, revelar ? "Cartas iniciais e movimento" : nomeDaFase);
-      if (revelar) await this.apresentarMao(jogadorAtual);
+      await TD.Interface.passarCelular(jogadorAtual, revelar ? "Cartas iniciais e movimento" : nomeDaFase, estado.resumosColeta.get(jogadorAtual.id));
+      estado.resumosColeta.delete(jogadorAtual.id);
+      this.atualizarTurno();
       this.renderTabuleiro.enquadrarCidadeInicial(jogadorAtual, this.renderTabuleiro.zoom);
+      if (revelar) await this.apresentarMao(jogadorAtual);
     }
     this.avancoAutomaticoPendente = Boolean(avisoDeAvanco);
     this.avisoCentralAtivo = !passagem || Boolean(avisoDeAvanco);
@@ -3120,7 +3142,7 @@ TD.Interface = class Interface {
       estado.pecasEmJogo.some(peca => !peca.moveu && estado.destinosDaPeca(peca).length > 0));
     const destacar = !this.avancoAutomaticoPendente && !this.cartaAguardandoDecisao && !this.el.botao.disabled && !podeMover &&
       !estado.podeColocarOperario() && !estado.podeFortalecerNaCidade() && !estado.fortesParaConcluir().length &&
-      !estado.cartasFase.podeUsarRecursos(jogadorId) && !estado.cartasFase.opcoesPortal(jogadorId).length &&
+      !estado.cartasFase.podeUsarRecursos(jogadorId) && !estado.cartasFase.locaisParaRuina(jogadorId).length && !estado.cartasFase.opcoesPortal(jogadorId).length &&
       !Object.values(this.acoesDeColocacao(jogadorId)).some(Boolean);
     this.el.botao.classList.toggle("em-destaque", destacar);
     this.el.vezNoCentro.hidden = !this.avisoCentralAtivo || estado.camposParaEscolher().length > 0;
@@ -3265,6 +3287,10 @@ TD.Interface = class Interface {
   async apresentarRolagens({ territorio, recurso, rolagens, total }, prepararDados) {
     const espera = ms => new Promise(concluir => setTimeout(concluir, ms));
     const animar = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (this.recolhendoTudo) {
+      this.el.resultado.hidden = true;
+      await this.renderTabuleiro.acompanharColeta(territorio);
+    }
     this.territorioDoDado = territorio.id;
     this.el.dado.textContent = "?";
     this.el.textoRecolha.textContent = "";
@@ -3300,6 +3326,17 @@ TD.Interface = class Interface {
     const botoes = document.querySelector(".consultas-mobile");
     const menu = document.querySelector(".menu-mobile");
     const opcoes = document.getElementById("opcoes-partida");
+    const ajustes = document.getElementById("ajustes-partida");
+    document.getElementById("abrir-opcoes").onclick = () => ajustes.showModal();
+    ajustes.querySelector("header button").onclick = () => ajustes.close();
+    ajustes.onkeydown = evento => evento.stopPropagation();
+    ajustes.onclick = evento => {
+      evento.stopPropagation();
+      if (evento.target !== ajustes) return;
+      const area = ajustes.getBoundingClientRect();
+      if (evento.clientX < area.left || evento.clientX > area.right ||
+          evento.clientY < area.top || evento.clientY > area.bottom) ajustes.close();
+    };
     const fecharMenu = () => menu.setAttribute("aria-expanded", "false");
     menu.addEventListener("click", () => {
       menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
@@ -3420,7 +3457,8 @@ TD.Interface = class Interface {
     if (nome === "Recursos") return estado.cartasFase.podeUsarRecursos(jogadorId);
     if (nome === "Rapidez") return estado.cartasFase.locaisDeRapidez(jogadorId).length > 0;
     if (nome === "Revigorar Floresta") return estado.cartasFase.florestasParaRevigorar(jogadorId).length > 0;
-    if (nome === "Raiz da Ruína") return this.cartaAguardandoDecisao?.tipo === "ruina";
+    if (nome === "Raiz da Ruína") return estado.cartasFase.ruinaAntecipada
+      ? estado.cartasFase.locaisParaRuina(jogadorId).length > 0 : this.cartaAguardandoDecisao?.tipo === "ruina";
     if (nome === "Obra Espectral") return estado.cartasFase.tiposParaObraEspectral(jogadorId).length > 0;
     if (nome === "Portal de Cidade") return estado.cartasFase.opcoesPortal(jogadorId).length > 0;
     return nome === "Apelo às Armas" && this.cartaAguardandoDecisao?.tipo === "apelo";
@@ -3792,7 +3830,10 @@ TD.Interface = class Interface {
     this.fecharEscolhaCartaNoMapa();
     if (escolha.nome === "Rapidez") cartas.usarRapidez(jogadorId, id);
     else if (escolha.nome === "Revigorar Floresta") cartas.revigorarFloresta(jogadorId, id);
-    else if (escolha.nome === "Raiz da Ruína") cartas.decidirRuina(jogadorId, id);
+    else if (escolha.nome === "Raiz da Ruína") {
+      if (cartas.ruinaAntecipada) cartas.prepararRuina(jogadorId, id);
+      else cartas.decidirRuina(jogadorId, id);
+    }
     else if (this.cartaAguardandoDecisao?.territorioId === id) cartas.decidirApelo(jogadorId, true);
     if (!this.combate.dialogo.open && !this.escolhaCartaNoMapa) this.focarCartaNaMao(escolha.nome);
   }

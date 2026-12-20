@@ -332,7 +332,22 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     atualizar();
   }
 
-  _deslizarCamera({ left, top }) {
+  acompanharColeta(territorio) {
+    if (this.arrasteMapa || this.pinca) return;
+    const area = this.svg.parentElement;
+    const matriz = this.svg.getScreenCTM();
+    if (!matriz) return;
+    const { x, y } = this._centro(territorio);
+    const alvo = new DOMPoint(x, y).matrixTransform(matriz);
+    const { left, top } = area.getBoundingClientRect();
+    const altura = Math.min(area.clientHeight, window.innerHeight - top);
+    return this._deslizarCamera({
+      left: area.scrollLeft + alvo.x - left - area.clientWidth / 2,
+      top: area.scrollTop + alvo.y - top - altura / 2
+    }, 280);
+  }
+
+  _deslizarCamera({ left, top }, limiteMs = 520) {
     this.cancelarCamera?.();
     const area = this.svg.parentElement;
     const x = area.scrollLeft, y = area.scrollTop;
@@ -344,7 +359,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       area.scrollTo(x + dx, y + dy);
       return;
     }
-    const duracao = Math.min(520, 220 + distancia * .45);
+    const duracao = Math.min(limiteMs, 220 + distancia * .45);
     return new Promise(resolve => {
       const inicio = performance.now();
       let quadro;
@@ -664,7 +679,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const consultar = !this.alvosDaCarta && (!this.estado.combateEmResolucao || this.estado.batalhaAtual);
     const { nivel } = this.estado.perfilUnidade(unidade.tipo, unidade.jogadorId);
     const cartas = this.estado.cartasFase;
-    const efeito = cartas.enraizadas.has(unidade.armado || unidade) ? "Raiz da Ruína"
+    const efeito = (cartas.enraizadas.has(unidade.armado || unidade) || cartas.raizesPreparadas.has(unidade.armado || unidade)) ? "Raiz da Ruína"
       : unidade.armado ? "Apelo às Armas" : cartas.rapidas.has(unidade) ? "Rapidez" : "";
     const acao = movel ? "Selecionar" : "Consultar";
     const faccao = this.config.faccoes[jogador.faccao]?.nome || jogador.nome;
@@ -680,6 +695,16 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
       color: jogador.cor
     }, this.camCombate);
+    if (efeito === "Raiz da Ruína") this._desenharRaizes(this.camCombate, x, y, tamanho);
+  }
+
+  _desenharRaizes(camada, x, y, tamanho) {
+    const grupo = this._el("g", { class: "raizes-ficha", "pointer-events": "none", "aria-hidden": "true",
+      transform: `translate(${x} ${y}) scale(${tamanho / 40})` }, camada);
+    const d = "M-19 1 Q-17 14 -5 14 L1 19 9 15 Q18 13 19 0 M-13 11 l-6 3 -3 5 M-6 14 l-5 7 M9 15 l5 6 M15 10 l6 4 M-5 14 l-4 -6 M9 15 l3 -8";
+    for (const [stroke, largura] of [["#32152c", 5], ["#ffb478", 2]]) {
+      this._el("path", { d, fill: "none", stroke, "stroke-width": largura, "stroke-linecap": "round" }, grupo);
+    }
   }
 
   _desenharFichaForte(forte, x, y, tamanho) {
@@ -711,7 +736,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const rotulo = construtor ? `Ver opção de forte com o operário ${operario.numero}`
       : `Selecionar operário ${operario.numero}${emObra ? " · em obra" : ""}`;
     const cartas = this.estado.cartasFase;
-    const efeito = cartas.enraizadas.has(operario) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
+    const efeito = (cartas.enraizadas.has(operario) || cartas.raizesPreparadas.has(operario)) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
     this._el("use", {
       href: "#ic-operario",
       class: `ficha-operario${movel ? " ficha-movel" : ""}${emObra ? " operario-em-obra" : ""}${construtor ? " ficha-construtora" : ""}`,
@@ -723,6 +748,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
       transform: `rotate(${angulo} ${x} ${y})`, color: jogador.cor
     }, this.camOperarios);
+    if (efeito === "Raiz da Ruína") this._desenharRaizes(this.camOperarios, x, y, tamanho);
   }
 
   animarRetornoDoForte(operario, fichaEmObra) {

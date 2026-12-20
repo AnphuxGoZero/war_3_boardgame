@@ -224,6 +224,32 @@ html, body {
 .espacos-salvamentos time { display: block; margin-top: 3px; color: var(--texto-suave); }
 .tela-salvamentos button { min-height: 40px; }
 .tela-salvamentos button:disabled { opacity: .55; cursor: default; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .tela-salvamentos[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(640px, calc(100% - 24px));
+    padding: 10px 14px;
+    column-gap: 12px;
+  }
+  .tela-salvamentos header { align-self: center; }
+  .tela-salvamentos h2 { font-size: 20px; }
+  .tela-salvamentos header p { font-size: 13px; }
+  .tela-salvamentos form { grid-area: 1 / 2; align-self: center; }
+  .espacos-salvamentos {
+    grid-column: 1 / -1;
+    overflow-y: auto;
+    margin: 8px 0 0;
+    gap: 6px;
+  }
+  .espacos-salvamentos li { min-height: 58px; padding: 6px 10px; }
+  .espacos-salvamentos li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+  .espacos-salvamentos h3 { font-size: 15px; }
+  .espacos-salvamentos time { margin: 0 0 0 auto; font-size: 12px; }
+  .espacos-salvamentos p { order: 1; width: 100%; font-size: 13px; }
+  .tela-salvamentos #aviso-salvamentos { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; }
+}
 #aviso-salvamentos { margin: 0 0 12px; color: #ffe1a9; }
 @media (max-width: 600px) {
   .tela-inicial {
@@ -318,16 +344,16 @@ html, body {
 }
 .cartao-faccao-partida:has(> button:hover) { border-color: var(--cor-faccao); }
 .cartao-faccao-partida:has(> button:focus-visible) { outline: 2px solid var(--destaque); outline-offset: 2px; }
-:is(.escolha-raca, .escolha-lista, #confirmar-partida) {
+:is(.escolha-raca, .escolha-lista, #confirmar-partida, #ajustes-partida) {
   width: min(360px, calc(100% - 24px)); padding: 12px;
   margin: auto; color: var(--texto); background: #10211d;
   border: 1px solid var(--cor-modo, #b8ce9a); border-radius: 12px;
   box-shadow: 0 12px 38px #000a;
 }
-:is(.escolha-raca, .escolha-lista, #confirmar-partida)::backdrop { background: #060c11a8; }
-:is(.escolha-raca, .escolha-lista, #confirmar-partida) header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-:is(.escolha-raca, .escolha-lista, #confirmar-partida) h3 { margin: 0; font-size: 18px; }
-:is(.escolha-raca, .escolha-lista, #confirmar-partida) header button { width: 40px; height: 40px; font-size: 24px; color: inherit; background: var(--fundo); border: 1px solid var(--painel-borda); border-radius: 8px; cursor: pointer; }
+:is(.escolha-raca, .escolha-lista, #confirmar-partida, #ajustes-partida)::backdrop { background: #060c11a8; }
+:is(.escolha-raca, .escolha-lista, #confirmar-partida, #ajustes-partida) header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+:is(.escolha-raca, .escolha-lista, #confirmar-partida, #ajustes-partida) h3 { margin: 0; font-size: 18px; }
+:is(.escolha-raca, .escolha-lista, #confirmar-partida, #ajustes-partida) header button { width: 40px; height: 40px; font-size: 24px; color: inherit; background: var(--fundo); border: 1px solid var(--painel-borda); border-radius: 8px; cursor: pointer; }
 #confirmar-partida p { margin: 10px 0 18px; line-height: 1.4; }
 #confirmar-partida form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #confirmar-partida button {
@@ -344,7 +370,7 @@ html, body {
 .escolha-lista [aria-pressed="true"] { color: var(--destaque); border-color: currentColor; background: #29372a; }
 .escolha-lista [aria-pressed="true"]::after { content: "✓"; position: absolute; right: 12px; }
 .pessoas-locais button, #velocidade-ia { cursor: pointer; }
-.pessoas-locais button::after, #velocidade-ia::after { content: " ▾"; }
+.pessoas-locais button::after, #velocidade-ia::after, #coleta-local::after { content: " ▾"; }
 .opcoes-raca { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opcoes-raca button { flex-direction: column; justify-content: center; padding: 8px 2px; color: inherit; font-size: 14px; cursor: pointer; border-radius: 8px; }
 .opcoes-raca img { width: 60px; height: clamp(38px, 10dvh, 60px); }
@@ -653,6 +679,26 @@ html, body {
 }
 #passar-celular::backdrop { background: var(--fundo); }
 #passar-celular h2 { margin: 6px 0; font-size: 1.75rem; }
+#resumo-coleta:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+#resumo-coleta span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  padding: 7px 0;
+  background: var(--fundo);
+  border: 1px solid var(--painel-borda);
+  border-radius: 9px;
+  font-size: 1.5rem;
+  color: #fff2c9;
+}
+#resumo-coleta svg { width: 36px; height: 36px; }
 #passar-celular p { margin: 0 0 20px; color: var(--destaque); }
 #passar-celular button { width: 100%; min-height: 48px; }
 
@@ -1253,6 +1299,8 @@ html, body {
   .tropa-baixa[aria-pressed="true"] circle {
     stroke: #fff7b0; stroke-width: 2.5; fill: #c88216; filter: drop-shadow(0 0 2px #ffb400);
   }
+}
+@media (max-width: 760px) and ((orientation: portrait) or (min-height: 501px)) {
   .arena-batalha:has(.mapa-ampliado) { gap: 4px; }
   .arena-batalha:has(.mapa-ampliado) .conteudo-lado-batalha { padding: 3px; }
   .arena-batalha:has(.mapa-ampliado) .lado-batalha { min-block-size: 0; }
@@ -1261,7 +1309,7 @@ html, body {
   .arena-batalha:has(.mapa-ampliado) .faixa-habilidades-batalha:empty { display: none; }
   .arena-batalha:has(.mapa-ampliado) + .regua-ataques { margin-top: 3px; }
 }
-@media (min-width: 561px) and (max-width: 760px) {
+@media (min-width: 561px) and (max-width: 760px) and (min-height: 501px) {
   .janela-combate { height: 46dvh; }
   .mapa-ampliado .janela-combate { height: 67dvh; }
   .arena-batalha:has(.mapa-ampliado) { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr); }
@@ -2138,19 +2186,26 @@ button.cidade-vaga[data-estado="pronta"] .cidade-vaga-progresso { border-color: 
   .cidade-em-fortalecimento :is(.cidade-evoluir, .cidade-construir) { grid-column: 1; }
   .cidade-em-fortalecimento .cidade-custos-compra { gap: 4px; padding-inline: 5px; font-size: .72rem; }
 }
+.adversario-dados .jogador-pontos {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #ffe5a6;
+}
+.adversario-dados .jogador-pontos-valor { white-space: nowrap; font-weight: 600; }
+.adversario-dados .jogador-pontos strong { font-size: 1.4rem; line-height: 1; color: var(--destaque); }
+#adversario-cartas .carta-unidade { min-block-size: 0; max-width: 104px; }
+#adversario-cartas .carta-unidade-ilustracao { --foto-unidade: clamp(42px, 6dvh, 52px); padding-block: 3px; }
+#adversario-cartas .carta-unidade-dados { padding-block: 4px; }
+#adversario-cartas .perfil-unidade-forca {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 1px;
+}
+#adversario-cartas .perfil-unidade-forca strong { font-size: 1.25rem; }
 @media (max-height: 420px) and (min-width: 600px) {
-  #adversario-cartas .carta-unidade { min-block-size: 0; }
-  #adversario-cartas .carta-unidade-ilustracao { padding-block: 3px; }
-  #adversario-cartas .carta-unidade-ilustracao { --foto-unidade: 42px; }
-  #adversario-cartas .carta-unidade-dados { padding-block: 3px; }
-  #adversario-cartas .perfil-unidade-forca {
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    margin-top: 1px;
-  }
-  #adversario-cartas .perfil-unidade-forca strong { font-size: 1.25rem; }
   #efeitos-adversario p { margin-top: 5px; padding: 5px 8px; font-size: .8rem; line-height: 1.25; }
 }
 @media (max-height: 660px) and (min-width: 600px) {
@@ -3536,8 +3591,8 @@ button.link {
   .menu-mobile[aria-expanded="true"] { background: #584526; }
   #opcoes-partida { display: none; }
   .menu-mobile[aria-expanded="true"] + #opcoes-partida {
-    display: grid; gap: 6px; position: absolute; top: 50px; left: 8px; z-index: 10;
-    max-height: calc(100dvh - 58px);
+    display: grid; gap: 6px; position: fixed; top: 50%; left: 50%; z-index: 10;
+    transform: translate(-50%, -50%); max-height: calc(100dvh - 16px);
     overflow-y: auto;
     padding: 8px; width: 200px; border: 1px solid #897444; border-radius: 10px;
     background: var(--painel); box-shadow: 0 8px 22px #0009;
@@ -3547,10 +3602,6 @@ button.link {
     width: 100%; min-height: 44px; font-size: 14px;
   }
   #velocidade-ia { text-align: center; }
-  #opcoes-partida [data-som-partida][aria-pressed="true"]::after { content: "Som ligado"; }
-  #opcoes-partida [data-som-partida][aria-pressed="false"]::after { content: "Som desligado"; }
-  #seguir-ia[aria-pressed="true"]::after { content: "Seguindo a IA"; }
-  #seguir-ia[aria-pressed="false"]::after { content: "Seguir a IA"; }
   .turno { padding: 2px 4px; gap: 4px; font-size: 12px; justify-content: center; }
   .turno-num { font-size: 12px; white-space: nowrap; }
   .regua-fases { gap: 1px; }
@@ -3800,13 +3851,6 @@ button.link {
   .acoes-turno > .btn-avancar { font-size: 13px; }
   .acoes-turno .cartao-coleta { padding: 4px; font-size: 12px; }
   .topo .resultado-salvar-partida:not([hidden]) { position: fixed; z-index: 9; left: 25%; top: 52px; }
-  .menu-mobile[aria-expanded="true"] + #opcoes-partida {
-    position: fixed;
-    top: 5px;
-    left: calc(56px + env(safe-area-inset-left));
-    max-height: calc(100dvh - 10px);
-    overflow-y: auto;
-  }
   .topo .recursos-com-icones svg { width: 21px; height: 21px; }
   .topo #lista-jogadores .jogador-pontos { font-size: 11px; }
 }
@@ -3820,4 +3864,165 @@ button.link {
     display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
     top: 6px; left: 0; right: 0; gap: 6px; z-index: 10;
   }
+}
+
+#ajustes-partida > button:not([hidden]) {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 46px; margin-top: 6px; font-size: 15px;
+}
+#ajustes-partida #velocidade-ia::before { content: "Velocidade da"; }
+#ajustes-partida [data-som-partida][aria-pressed="true"]::after { content: "Som ligado"; }
+#ajustes-partida [data-som-partida][aria-pressed="false"]::after { content: "Som desligado"; }
+#seguir-ia[aria-pressed="true"]::after { content: "Seguindo a IA"; }
+#seguir-ia[aria-pressed="false"]::after { content: "Seguir a IA"; }
+
+/* Batalha em celulares deitados */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .cartao-combate:has(.arena-batalha) {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 16px);
+    padding: 8px 12px;
+  }
+  #combate-conteudo:has(.arena-batalha) {
+    display: grid;
+    --colunas-batalha: minmax(0, 43fr) minmax(0, 57fr);
+    grid-template-columns: var(--colunas-batalha);
+    grid-template-rows: repeat(6, auto) minmax(var(--altura-confirmacao, 0px), 1fr);
+    align-content: start;
+    column-gap: 14px;
+    height: calc(100dvh - 40px);
+  }
+  #cartao-combate #combate-conteudo > .arena-batalha {
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / var(--colunas-batalha); min-height: 0;
+    align-items: start;
+    column-gap: 14px; row-gap: 0;
+    pointer-events: none;
+  }
+  .arena-batalha > * { pointer-events: auto; }
+  .arena-batalha > .vista-combate { grid-area: 1 / 1 / -1 / 2; }
+  .arena-batalha > :is(.lado-esquerda, .lado-direita) {
+    grid-area: 1 / 2;
+    width: calc(50% - 3px);
+  }
+  .arena-batalha > .lado-direita { justify-self: end; }
+  #combate-conteudo:has(.arena-batalha) > :is(.regua-ataques, .confronto-batalha, .batalha-acoes, .cartas-reveladas-batalha, footer) {
+    grid-column: 2;
+    width: 100%;
+    margin-block: 3px;
+    min-width: 0;
+  }
+  #combate-conteudo > .regua-ataques { grid-row: 2; }
+  #combate-conteudo > .confronto-batalha { grid-row: 3; }
+  #combate-conteudo > .cartas-reveladas-batalha { grid-row: 4; }
+  /* O espaço livre fica entre os avisos e os comandos da batalha. */
+  #combate-conteudo:has(> .batalha-acoes > .batalha-controle button):not(:has(.sorteio-cartas-batalha:not(:empty))) {
+    grid-template-rows: max-content repeat(4, auto) 1fr auto;
+  }
+  #combate-conteudo:has(> .batalha-acoes > .batalha-controle button) > footer { grid-row: 5; }
+  #combate-conteudo > .batalha-acoes:has(> .batalha-controle button) {
+    grid-row: 6;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+  .batalha-acoes > .batalha-controle:has(button) { margin-top: auto; align-items: end; }
+  #combate-conteudo:has(> .cartas-reveladas-batalha [data-fechar-sorteio]) {
+    grid-template-rows: repeat(3, auto) minmax(min-content, 1fr) repeat(3, auto);
+  }
+  .cartas-reveladas-batalha .sorteio-cartas-batalha:has(> [data-fechar-sorteio]) {
+    height: 100%;
+    grid-template-rows: auto 1fr;
+  }
+  .cartas-reveladas-batalha [data-fechar-sorteio] { align-self: end; width: 100%; }
+  #combate-conteudo > .batalha-acoes { grid-row: 5; }
+  #combate-conteudo:has(.arena-batalha) > footer { grid-row: 6; }
+  #combate-conteudo:has(.arena-batalha) .batalha-descricao-habilidade:empty,
+  #combate-conteudo:has(.arena-batalha) > footer:empty,
+  #combate-conteudo:has(.arena-batalha) > footer:has(> .batalha-descricao-habilidade:only-child:empty) { display: none; }
+  #combate-conteudo:has(.arena-batalha) > footer p { margin: 2px 0; font-size: 12px; }
+  .cartao-combate:has(.arena-batalha) .cabecalho-combate {
+    position: absolute; top: 6px; left: 6px; z-index: 1;
+  }
+  .arena-batalha .vista-combate {
+    display: flex; flex-direction: column; align-self: stretch; min-height: 0;
+  }
+  .arena-batalha .janela-combate, .arena-batalha .mapa-ampliado .janela-combate {
+    flex: 1; min-height: 0; height: auto;
+  }
+  .arena-batalha .janela-combate .mapa-batalha { width: 100%; height: 100%; max-height: none; }
+  .arena-batalha .conteudo-lado-batalha:has(.perfil-unidade) {
+    display: grid; grid-template-columns: 1fr auto; align-items: center;
+  }
+  .arena-batalha .perfil-unidade { grid-area: 1 / 2 / 3 / 3; }
+  .arena-batalha .perfil-unidade-forca strong { font-size: 19px; }
+  .arena-batalha .perfil-unidade { column-gap: 2px; }
+  .arena-batalha .vista-combate.escolhendo-tropa { overflow: visible; }
+  .arena-batalha .escolhendo-tropa .controles-mapa-combate {
+    position: absolute; grid-area: 7 / 2 / 8 / 3; inset: auto 0 0; padding: 0;
+  }
+
+  @media (max-width: 760px) {
+    #combate-conteudo:has(.confirmar-baixa:not([hidden])) {
+      --altura-confirmacao: 48px;
+    }
+  }
+  .arena-batalha .faixa-habilidades-batalha { min-block-size: 0; padding: 1px; }
+  .arena-batalha .faixa-habilidades-batalha .perfil-selo { min-height: 32px; grid-auto-flow: column; grid-template-columns: auto auto; padding: 2px; }
+  .batalha-acoes .aviso-batalha, .batalha-acoes .btn-avancar {
+    font-size: clamp(12px, 1.65vw, 14px); line-height: 1.25; padding: 5px 7px;
+  }
+  .batalha-acoes .btn-avancar { min-height: 40px; flex: 1; }
+  .batalha-acoes .avisos-da-rodada { gap: 3px; margin-bottom: 3px; }
+  .batalha-acoes .decisao-devorar { gap: 5px; width: 100%; }
+  .confronto-batalha:not(:has(.cartas-nas-laterais)) {
+    --tamanho-dado-batalha: clamp(30px, 4.5vw, 38px);
+    grid-template-columns: 1fr clamp(60px, 10vw, 84px) 1fr; gap: 4px;
+  }
+  .confronto-batalha:not(:has(.cartas-nas-laterais)) > .confronto-esquerda { grid-column: 1; }
+  .confronto-batalha:not(:has(.cartas-nas-laterais)) > .confronto-direita { grid-column: 3; }
+  .confronto-batalha:not(:has(.cartas-nas-laterais)) > .batalha-dado-botao { grid-column: 2; }
+  .confronto-batalha .dados-batalha { gap: 3px; }
+  .arena-batalha .lado-batalha { min-block-size: 0; }
+  .arena-batalha .conteudo-lado-batalha { padding: 4px; }
+  .arena-batalha .lado-batalha h3 { font-size: clamp(11px, 1.75vw, 13px); }
+  .arena-batalha .papel-batalha { margin: 1px 0; font-size: 12px; }
+  .arena-batalha .perfil-unidade { grid-template-columns: auto auto; justify-content: center; align-items: center; }
+  .arena-batalha .perfil-selos { grid-column: 1 / -1; }
+  .arena-batalha .perfil-unidade-ficha { width: clamp(24px, 4vw, 34px); height: auto; }
+  .arena-batalha .faixa-habilidades-batalha:empty { display: none; }
+  .trilho-ataques span { font-size: clamp(11px, 1.6vw, 13px); }
+  .cartas-reveladas-batalha .sorteio-cartas-batalha { grid-template-columns: 1fr clamp(66px, 13vw, 110px) 1fr; }
+  .cartas-reveladas-batalha .sorteio-carta { width: min(100%, 26dvh, 106px); }
+  #combate-conteudo > .regua-ataques { min-height: max-content; }
+  @media (max-height: 370px) {
+    #combate-conteudo:has(.arena-batalha) > :is(.regua-ataques, .confronto-batalha, .batalha-acoes) { margin-block: 1px; }
+    .batalha-acoes .aviso-batalha { padding-block: 2px; }
+    .batalha-acoes .batalha-controle:has(.aviso-baixa-batalha) { min-height: 0; }
+    .arena-batalha .conteudo-lado-batalha { padding: 2px; }
+    .trilho-ataques span { padding-block: 2px; }
+    .confronto-batalha .carta-vertical-jogavel { min-block-size: 82px; }
+  }
+}
+
+@media (orientation: portrait) and (max-height: 560px) {
+  #adversario-cartas .carta-unidade:only-child {
+    display: flex;
+    align-items: center;
+    max-width: 196px;
+  }
+  #adversario-cartas .carta-unidade:only-child .carta-unidade-ilustracao {
+    width: 56px;
+    flex-shrink: 0;
+    border: 0;
+  }
+  #adversario-cartas .carta-unidade:only-child .carta-unidade-dados { flex: 1; }
+  #cartao-adversario .adversario-dados { margin-block: 4px; padding-bottom: 4px; }
+  #cartao-adversario h3 { margin-bottom: 4px; }
+}
+/* Concluir a obra mantém a fileira de operários e o Passar divide a linha do aviso. */
+#cartao-cidade:not(.cidade-em-fortalecimento):has(.cidade-encerrar-turno:not([hidden])) {
+  .cidade-operarios-disponiveis { display: flex; }
+  .cidade-rodape { grid-template-columns: minmax(0, 1fr) auto; }
+  .cidade-acoes-planta { grid-column: 2; }
 }
