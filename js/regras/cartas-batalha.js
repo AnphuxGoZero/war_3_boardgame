@@ -3,14 +3,24 @@ window.TD = window.TD || {};
 
 TD.CartasBatalha = class CartasBatalha {
   constructor(estado) {
+    this.passesDeBaixa = new Set();
     this.estado = estado;
     this.rodada = 0;
     this.etapa = null;
     this.bloqueadas = new Set();
+    this.fichasTransformadas = 0;
+    this.banidas = new Set();
+    this.escudos = new Set();
+    this.sifoes = new Map();
+    this.silenciadas = new Map();
+    this.poderesUsados = new Set();
     this.devoradas = new Map();
     this.presas = new Set();
     this.rerrolagens = new Set();
     this.brasas = new Map();
+    this.gelo = new Set();
+    this.sombras = new Map();
+    this.flechas = new Set();
     this.baixasEvitadas = new Map();
     this.curasUsadas = new Set();
     this.janela = null;
@@ -18,12 +28,140 @@ TD.CartasBatalha = class CartasBatalha {
     this.historico = [];
   }
 
+  avisarAcao(jogadorId, nome, detalhe, carta = false) {
+    this.estado.eventos.emit("combate:acao", { jogadorId, nome, detalhe, carta });
+  }
+
+  avisarMagia(jogadorId, nome, detalhe, alvoId, defesa) {
+    this.estado.eventos.emit("combate:acao", { jogadorId, nome, detalhe, alvoId, magia: true, defesa });
+  }
+
+  iniciar() {
+    const jogo = this.estado;
+    const { atacantes, atacanteId, defensorId } = jogo.batalhaAtual;
+    this.iniciais = [];
+    const batalha = jogo.batalhaAtual;
+    for (const h of jogo.fichasHerois || []) {
+      if (batalha.ids.includes(h.jogadorId) && jogo.aoAlcanceDoVidente(h, batalha.campoId)) {
+        this.iniciais.push({ tipo: "visao", vez: h.jogadorId, heroi: h, campo: batalha.campoId });
+      }
+    }
+    for (const h of jogo.participantesDaBatalha().filter(u => u.heroi)) {
+      const heroi = jogo.herois.get(h.jogadorId);
+      const sifao = heroi === "mago" && h.nivel >= 2;
+      if (!sifao && heroi !== "sacerdotisa" && heroi !== "demonios") continue;
+      const alvo = atacantes.includes(h.jogadorId) ? defensorId : atacanteId;
+      if (!alvo) continue;
+      const descarte = sifao || heroi === "demonios";
+      this.iniciais.push({ tipo: "mao-inicial", alvo, descarte,
+        autor: h.jogadorId, sifao, nome: sifao ? "Sifão de Mana" : descarte ? "Queima de Mana" : "Exploração", vez: descarte ? alvo : h.jogadorId });
+    }
+    this._proximaInicial();
+  }
+
+  _proximaInicial() {
+    this.janela = null;
+    while (this.iniciais.length) {
+      const decisao = this.iniciais.shift();
+      if (decisao.tipo === "visao") {
+        if (this._jogador(decisao.vez).ehHumano) {
+          this.janela = decisao;
+          return;
+        }
+        if (decisao.heroi.vida - decisao.heroi.ferimentos > 1) this._trazerVidente(decisao);
+        continue;
+      }
+      const baralho = this.estado.experiencia.get(decisao.alvo);
+      if (!baralho?.mao.length) continue;
+      this.avisarMagia(decisao.autor, decisao.nome, decisao.sifao ? "Uma carta reservada para mana" : decisao.descarte ? "Descarte de uma carta" : "Consulta da mão adversária");
+      if (this.estado.jogadores.find(j => j.id === decisao.vez)?.ehHumano) {
+        this.janela = decisao;
+        return;
+      }
+      if (decisao.descarte) {
+        const valor = nome => nome === TD.Experiencia.cartaDeVitoria ? Infinity : TD.Experiencia.mana(nome);
+        const carta = baralho.mao.reduce((a, b) => valor(a) <= valor(b) ? a : b);
+        this._retirarCartaInicial(decisao, baralho.mao.indexOf(carta));
+      }
+    }
+    if (this.estado.participantesDaBatalha().some(u =>
+      u.heroi && u.nivel >= 3 && this.estado.herois.get(u.jogadorId) === "rei")) {
+      this.abrir("inicio", null, () => this.preparar());
+    } else this.preparar();
+  }
+
+  _retirarCartaInicial(decisao, indice) {
+    const b = this.estado.experiencia.get(decisao.alvo);
+    const [carta] = b.mao.splice(indice, 1);
+    if (decisao.sifao) this.sifoes.set(decisao.autor, { carta, dono: decisao.alvo });
+    else b.descarte.push(carta);
+  }
+
+  descartarSifao(id) {
+    const reserva = this.sifoes.get(id);
+    if (!reserva) return;
+    this.estado.experiencia.get(reserva.dono).descarte.push(reserva.carta);
+    this.sifoes.delete(id);
+  }
+
+  _trazerVidente({ heroi, campo }) {
+    this.avisarMagia(heroi.jogadorId, "Visão Distante", "O Vidente entrou na batalha");
+    heroi.territorioId = campo;
+    this.estado.batalhaAtual.temDistancia = true;
+  }
+
+  concluirInicial(id, indice) {
+    const j = this.janela;
+    if (j?.tipo === "visao") {
+      if (j.vez !== id || typeof indice !== "boolean") return false;
+      if (indice) this._trazerVidente(j);
+      this._proximaInicial();
+      return true;
+    }
+    if (j?.tipo !== "mao-inicial" || id !== j.vez) return false;
+    if (j.descarte) {
+      const b = this.estado.experiencia.get(j.alvo);
+      if (!Number.isInteger(indice) || indice < 0 || indice >= b.mao.length) return false;
+      this._retirarCartaInicial(j, indice);
+    }
+    this._proximaInicial();
+    return true;
+  }
+
   preparar() {
     const { rodada } = this.estado.proximoAtaque();
+    if (this.rodada && rodada > this.rodada && this.fimOferecido !== this.rodada) {
+      this.fimOferecido = this.rodada;
+      this.abrir("fim-rodada", null, () => this.preparar());
+      return;
+    }
     if (this.rodada !== rodada) {
       this.rodada = rodada;
       this.bloqueadas.clear();
+      this.fichasTransformadas = 0;
+      this.silenciadas.clear();
+      for (const h of this.estado.fichasHerois) this.poderesUsados.delete(h.id + "Besouro Carniceiro");
+      this.banidas.clear();
+      this.escudos.clear();
+      this.gelo.clear();
       this.abrir("rodada", null, () => this.preparar());
+      return;
+    }
+    // A etapa à distância vem primeiro, mesmo quando não há arqueiros.
+    for (const [alvo, marca] of this.sombras) {
+      if (marca.rodada === rodada) continue;
+      marca.rodada = rodada;
+      if (!this.estado.participantesDaBatalha().includes(alvo)) {
+        this.sombras.delete(alvo);
+        continue;
+      }
+      this.estado.resolverPoderDeArea(marca.poder, { fichas: [alvo], territorio: alvo.territorioId });
+      if (this.estado.batalhaAtual.encerrada || this.estado.batalhaAtual.reacaoMagia || this.janela) return;
+    }
+    if (this.marteloOferecido !== rodada && this.estado.participantesDaBatalha().some(u =>
+        u.heroi && this.estado.herois.get(u.jogadorId) === "rei")) {
+      this.marteloOferecido = rodada;
+      this.abrir("martelo", null, () => this.preparar());
       return;
     }
     if (!this.estado.prepararPeconha(rodada)) return;
@@ -40,12 +178,35 @@ TD.CartasBatalha = class CartasBatalha {
   }
 
   abrir(tipo, alvo, continuar) {
-    this.janela = { tipo, alvo, continuar, passes: 0, jogadas: [], vez: this.estado.batalhaAtual.atacanteId };
+    if (tipo === "depois-dados") this.passesDeBaixa.clear();
+    const { jogadores, indicePrimeiroJogador, batalhaAtual } = this.estado;
+    const ordem = jogadores.slice(indicePrimeiroJogador).concat(jogadores.slice(0, indicePrimeiroJogador))
+      .map(j => j.id).filter(id => batalhaAtual.ids.includes(id));
+    this.janela = { tipo, alvo, continuar, passes: 0, jogadas: [], ordem, vez: ordem[0] };
     this._processar();
   }
 
+  // Um passe vale para a mesma carta e o mesmo adversário até a próxima rolagem.
+  proximaCartaDeBaixa(id) {
+    if (this.pendente || this.janela?.vez !== id) return;
+    const { tipo } = this.janela;
+    if (!["depois-dados", "defesa", "antes-baixa"].includes(tipo)) return;
+    const mao = this.estado.experiencia.get(id).mao;
+    const batalha = this.estado.batalhaAtual;
+    if (!batalha.ataques.some(a => a.jogadorId === id && a.baixas > 0)) return;
+    if (tipo !== "antes-baixa" && mao.includes("Mira Certeira")) return "Mira Certeira";
+    if (mao.includes("Pilhagem") && this.estado.jogadores.some(j => j.ehHumano &&
+      batalha.ids.includes(j.id) && !this.estado.saoAliados(id, j.id))) return "Pilhagem";
+  }
+
+  _chaveDaBaixa(jogadorId) {
+    const { tipo, alvo } = this.janela;
+    if (tipo === "antes-baixa") return `mira:${jogadorId}:${alvo}`;
+    if (tipo === "baixa") return `pilhagem:${jogadorId}:${alvo.jogadorId}`;
+  }
+
   opcoes(jogadorId) {
-    if (this.janela?.vez !== jogadorId) return [];
+    if (this.janela?.vez !== jogadorId || ["mao-inicial", "visao"].includes(this.janela.tipo)) return [];
     const jogo = this.estado;
     const unidades = jogo.participantesDaBatalha();
     const proprias = unidades.filter(u => u.jogadorId === jogadorId);
@@ -59,8 +220,8 @@ TD.CartasBatalha = class CartasBatalha {
     };
 
     if (tipo === "rodada") {
-      incluir("Polimorfo", inimigas.filter(u => !this.bloqueadas.has(u.id)));
-      incluir("Devorar", inimigas.filter(u => u.tipo !== "voadora"));
+      incluir("Polimorfo", inimigas.filter(u => !u.heroi && (u.jogadorId === 0 ? this.fichasTransformadas < u.dados : !this.bloqueadas.has(u.id))));
+      incluir("Devorar", inimigas.filter(u => !u.heroi && u.tipo !== "voadora"));
     }
     if (tipo === "dados") {
       if (alvo === "infantaria") {
@@ -86,16 +247,239 @@ TD.CartasBatalha = class CartasBatalha {
         incluir("Selo Funesto", [null]);
       }
     }
-    if (tipo === "baixa" && !jogo.saoAliados(alvo.jogadorId, jogadorId)) incluir("Pilhagem", [alvo]);
-    if (tipo === "antes-baixa" && !jogo.saoAliados(alvo, jogadorId) && !jogo.batalhaAtual.baixaEscolhidaPorCarta) {
+    const passouBaixa = this.passesDeBaixa.has(jogadorId) || this.passesDeBaixa.has(this._chaveDaBaixa(jogadorId));
+    if (!passouBaixa && tipo === "baixa" && !jogo.saoAliados(alvo.jogadorId, jogadorId)) incluir("Pilhagem", [alvo]);
+    if (!passouBaixa && tipo === "antes-baixa" && !jogo.saoAliados(alvo, jogadorId) && !jogo.batalhaAtual.baixaEscolhidaPorCarta) {
       incluir("Mira Certeira", jogo.alvosDaBaixa(alvo));
+    }
+    const h = proprias.find(u => u.heroi);
+    if (h && !this.silenciadas.has(h.id) && !this.pendente) {
+      const reserva = this.sifoes.get(jogadorId);
+      const sifao = reserva?.usada ? null : reserva?.carta;
+      const mana = mao.reduce((n, c) => n + TD.Experiencia.mana(c), TD.Experiencia.mana(sifao));
+      const poderes = TD.Herois.poderes[jogo.herois.get(jogadorId)] || [];
+      const ritual = poderes.find(p => p.etapa === "pagamento" && h.nivel >= p.nivel &&
+        !this.poderesUsados.has(h.id + p.nome));
+      const sacrificios = ritual ? proprias.filter(u => !u.heroi) : [];
+      for (const poder of poderes) {
+        if (poder.etapa !== tipo || h.nivel < (poder.nivel || 1) || (poder.custo > mana && !sacrificios.length) ||
+            this.poderesUsados.has(h.id + poder.nome)) continue;
+        if ((tipo === "inicio" && !poder.avatar) || (poder.fenix && h.fenix)) continue;
+        if (poder.besouro && h.besouros >= 3) continue;
+        const alvos = poder.ressurreicao ? this.alvosRessurreicao(jogadorId)
+          : poder.avatar ? [{ id: h.id, texto: h.nome }]
+          : poder.natureza ? this.florestasDaBatalha().length ? [{ id: h.id, texto: h.nome }] : []
+          : poder.sombra ? inimigas.map(u => ({ id: u.id, unidade: u, texto: u.nome || jogo.rotuloDaTropa(u) }))
+          : poder.banimento ? inimigas.filter(u => !this.banidas.has(u.id))
+          .map(u => ({ id: u.id, unidade: u, texto: jogo.rotuloDaTropa(u) }))
+          : poder.escudo || poder.gelo || poder.flechas ? [{ id: h.id, texto: h.nome }]
+          : poder.martelo ? [{ id: h.id, texto: "Ataque extra · Força " + h.forca }]
+          : poder.movimento ? this.destinosDoVento(h, unidades)
+          : poder.area ? this.alvosDeArea(poder, h, unidades)
+          : poder.invocacao ? [{ id: h.id, texto: h.nome }]
+          : tipo === "rodada" ? inimigas.filter(u => (poder.sono || !u.heroi) && !this.silenciadas.has(u.id))
+          .map(u => ({ id: u.id, unidade: u, texto: jogo.rotuloDaTropa(u) }))
+          : this.alvosDeCura(unidades).filter(a => jogo.saoAliados(h.jogadorId, a.jogadorId));
+        if (alvos.length) opcoes.push({ ...poder, heroi: h, alvos, sifao, ritual, sacrificios });
+      }
     }
     return opcoes;
   }
 
+  alvosRessurreicao(id) {
+    const jogo = this.estado, b = jogo.batalhaAtual;
+    const vagas = 3 - jogo.unidadesDeCombate.filter(u => !u.heroi && u.territorioId === b.campoId &&
+      jogo.saoAliados(id, u.jogadorId)).length;
+    if (vagas <= 0) return [];
+    const mortas = [...new Set(b.registroDeBaixas.map(r => r.unidade))].filter(u =>
+      u.jogadorId === id && !u.heroi && !u.invocador && !u.armado && !b.invocadas.includes(u) &&
+      !jogo[u.tipo].some(v => v.id === u.id));
+    const grupos = mortas.map(u => [u]);
+    if (vagas >= 2) mortas.forEach((u, i) => {
+      for (const outra of mortas.slice(i + 1)) grupos.push([u, outra]);
+    });
+    return grupos.reverse().map(tropas => ({
+      id: tropas.map(u => u.id).join("+"), tropas,
+      texto: tropas.map(u => jogo.rotuloDaTropa(u) + " " + u.numero).join(" + ")
+    }));
+  }
+
+  florestasDaBatalha() {
+    const jogo = this.estado, campo = jogo.batalhaAtual.campoId;
+    return [campo, ...TD.Combate.flancos(jogo.tabuleiro, campo)].filter(id =>
+      jogo.tabuleiro.obter(id).tipo === "floresta" && jogo.exaustaoPorTerritorio.get(id) !== "total" &&
+      jogo.reservasNaturais?.get(id) !== 0);
+  }
+
+  destinosDoVento(h, unidades) {
+    const jogo = this.estado, campo = jogo.batalhaAtual.campoId;
+    const flancos = TD.Combate.flancos(jogo.tabuleiro, campo);
+    const abandona = h.territorioId === campo && !unidades.some(u => u !== h &&
+      u.territorioId === campo && jogo.saoAliados(u.jogadorId, h.jogadorId));
+    return TD.Movimento.destinosDaInfantaria(jogo.tabuleiro, h).map(({ territorio }) => {
+      const id = territorio.id;
+      const sai = id !== campo && !flancos.includes(id);
+      const perigo = jogo.criaturas.has(id) || jogo.unidadesDeCombate.some(u =>
+        u.territorioId === id && !jogo.saoAliados(u.jogadorId, h.jogadorId));
+      const efeito = abandona ? "Ceder o campo" : sai ? "Sair da batalha" : id === campo ? "Entrar no campo" : "Flanco";
+      return { id, territorio, retirada: (sai || abandona) && !perigo,
+        texto: efeito + (perigo ? " · Inimigo" : "") };
+    });
+  }
+
+  alvosDeArea(poder, h, unidades) {
+    const jogo = this.estado;
+    const campo = jogo.batalhaAtual.campoId;
+    if (poder.area === "corrente") {
+      return unidades.filter(u => !jogo.saoAliados(u.jogadorId, h.jogadorId))
+        .map(u => ({ id: u.id, territorio: u.territorioId, unidade: u, amigos: 0, inimigos: 1 }));
+    }
+    if (poder.area === "terrestre") {
+      return unidades.filter(u => !u.heroi && u.tipo !== "voadora" && !jogo.saoAliados(u.jogadorId, h.jogadorId))
+        .map(u => ({ id: u.id, territorio: u.territorioId, fichas: [u], amigos: 0, inimigos: 1,
+          texto: jogo.rotuloDaTropa(u) + (u.numero ? " #" + u.numero : "") }));
+    }
+    const locais = poder.area === "inimigos" ? [h.territorioId]
+      : [campo, ...TD.Combate.flancos(jogo.tabuleiro, campo)];
+    const aliado = u => jogo.saoAliados(u.jogadorId, h.jogadorId);
+    return locais.flatMap(id => {
+      const fichas = unidades.filter(u => u.territorioId === id &&
+        (!poder.excluirConjurador || u !== h) && (poder.area !== "inimigos" || !aliado(u)));
+      if (!fichas.length) return [];
+      const amigos = fichas.filter(aliado).length;
+      const inimigos = fichas.length - amigos;
+      const texto = `${id === campo ? "Campo" : "Flanco"} · ${inimigos} inim. · ${amigos} aliad.`;
+      return [{ id, texto, fichas, amigos, inimigos }];
+    });
+  }
+
+  alvosDeCura(unidades) {
+    const jogo = this.estado;
+    const alvos = jogo.batalhaAtual.ataques.filter(a => a.jogadorId &&
+      a.baixasSofridas > a.baixasEvitadas + (this.baixasEvitadas.get(a.jogadorId) || 0) &&
+      jogo.alvosDaBaixa(a.jogadorId).length).map(a => ({
+        id: "baixa-" + a.jogadorId, jogadorId: a.jogadorId,
+        texto: "Evitar 1 baixa · " + this._jogador(a.jogadorId).nome + " · " + TD.CONFIG.faccoes[this._jogador(a.jogadorId).faccao].nome
+      }));
+    for (const h of unidades.filter(u => u.heroi && u.ferimentos > 0)) {
+      alvos.push({ id: h.id, jogadorId: h.jogadorId, unidade: h, texto: "Curar 1 ferimento · " + h.nome });
+    }
+    return alvos;
+  }
+
+  ativarPoder(id, nome, alvoId, indices, automatico = false, sacrificio = null, dadoCura = null) {
+    const poder = this.opcoes(id).find(o => o.heroi && o.nome === nome);
+    let alvo;
+    if (poder?.area === "corrente") {
+      const casas = new Set(poder.alvos.map(a => a.territorio));
+      if (!Array.isArray(alvoId) || alvoId.length !== casas.size) return false;
+      const fichas = [];
+      for (const escolhido of alvoId) {
+        const a = poder.alvos.find(a => a.id === escolhido);
+        if (!a || !casas.delete(a.territorio)) return false;
+        fichas.push(a.unidade);
+      }
+      alvo = { fichas };
+    } else alvo = poder?.alvos.find(a => a.id === alvoId);
+    if (!alvo) return false;
+    if (sacrificio != null) {
+      const unidade = poder.sacrificios.find(u => u.id === sacrificio);
+      if (!unidade || !Array.isArray(indices) || indices.length || poder.custo > poder.ritual.desconto) return false;
+      if (alvo.fichas) {
+        alvo.fichas = alvo.fichas.filter(u => u !== unidade);
+        if (!alvo.fichas.length) return false;
+      }
+      this.avisarMagia(id, poder.ritual.nome, "Uma tropa foi sacrificada");
+      this.poderesUsados.add(poder.heroi.id + poder.ritual.nome);
+      this.estado._registrarBaixaDaBatalha(unidade);
+    } else if (poder.movimento || poder.custo === 0) {
+      if (indices?.length) return false;
+    } else {
+      const b = this.estado.experiencia.get(id);
+      // A última opção é a carta reservada. Ela nunca entra na mão do Mago.
+      if (poder.sifao && Array.isArray(indices) && indices.includes(b.mao.length)) {
+        if (new Set(indices).size !== indices.length) return false;
+        const proprias = indices.filter(i => i !== b.mao.length);
+        const falta = poder.custo - TD.Experiencia.mana(poder.sifao);
+        if (falta > 0 ? !TD.Experiencia.pagarMana(b, proprias, falta) : proprias.length) return false;
+        this.sifoes.get(id).usada = true;
+      } else if (!TD.Experiencia.pagarMana(b, indices, poder.custo)) return false;
+    }
+    this.poderesUsados.add(poder.heroi.id + nome);
+    this.avisarMagia(id, nome, poder.natureza ? "Dois entes por floresta disponível" : poder.invocacao
+      ? `Invocação · ${poder.invocacao.dados} dados de força ${poder.invocacao.forca}`
+      : poder.sono ? alvo.texto + " dorme nesta rodada e não pode atacar nem usar habilidades."
+      : nome === "Hex" ? "Uma tropa não ataca nesta rodada"
+      : poder.heroi.nome, alvoId);
+    if (poder.martelo) {
+      this.janela = null;
+      this.estado.atacarComMartelo(poder.heroi);
+      return true;
+    }
+    if (poder.avatar) {
+      const h = poder.heroi;
+      h.avatar = true;
+      h.forca++;
+      h.vida += 2;
+    } else if (poder.ressurreicao) {
+      for (const u of alvo.tropas) {
+        u.territorioId = this.estado.batalhaAtual.campoId;
+        this.estado[u.tipo].push(u);
+      }
+    } else if (poder.sombra) {
+      this.sombras.set(alvo.unidade, { poder: { nome, heroi: poder.heroi, sombra: true } });
+    } else if (poder.natureza) {
+      for (const territorioId of this.florestasDaBatalha()) {
+        for (let i = 0; i < 2; i++) this.estado.batalhaAtual.temporarias.push({
+          ...poder.invocacao, nome: "Ente", id: "ente-" + poder.heroi.id + "-" + territorioId + "-" + i,
+          invocador: poder.heroi.id, jogadorId: id, territorioId, ente: true
+        });
+      }
+    } else if (poder.banimento) {
+      this.banidas.add(alvo.id);
+    } else if (poder.escudo) {
+      this.escudos.add(poder.heroi.id);
+    } else if (poder.gelo) {
+      for (const adversario of this.estado.batalhaAtual.ids) {
+        if (!this.estado.saoAliados(id, adversario)) this.gelo.add(adversario);
+      }
+    } else if (poder.flechas) {
+      this.flechas.add(poder.heroi.id);
+    } else if (poder.movimento) {
+      poder.heroi.territorioId = alvo.id;
+      if (this.estado._encerrarBatalhaSemConfronto(nome)) return true;
+    } else if (poder.area) {
+      if (this.estado.resolverPoderDeArea(poder, alvo) || !this.janela) return true;
+    } else if (poder.besouro) {
+      const h = poder.heroi;
+      h.besouros = (h.besouros || 0) + 1;
+      this.estado.adicionarBesouro(h);
+    } else if (poder.invocacao) {
+      const h = poder.heroi;
+      if (poder.fenix) h.fenix = true;
+      this.estado.batalhaAtual.temporarias.push({
+        ...poder.invocacao, fenix: poder.fenix, id: "inv-" + h.id, invocador: h.id,
+        jogadorId: id, territorioId: h.territorioId
+      });
+    } else if (poder.etapa === "rodada") {
+      this.silenciadas.set(alvo.id, nome);
+    } else if (alvo.unidade) {
+      alvo.unidade.ferimentos--;
+    } else {
+      // O dado escolhido só determina onde mostrar a baixa evitada.
+      const inimigos = this.estado.batalhaAtual.ataques.filter(a => !this.estado.saoAliados(a.jogadorId, alvo.jogadorId) && a.baixas);
+      const origem = inimigos.find(a => a.jogadorId === dadoCura?.origem) || inimigos[0];
+      if (origem) (origem.curasNosDados ??= []).push({ nome, indice: dadoCura?.indice });
+      this.baixasEvitadas.set(alvo.jogadorId, (this.baixasEvitadas.get(alvo.jogadorId) || 0) + 1);
+    }
+    this._mudarVez(false);
+    if (!automatico) this._processar();
+    return true;
+  }
+
   jogar(jogadorId, nome, alvoId) {
     if (this.pendente) return false;
-    const carta = this.opcoes(jogadorId).find(opcao => opcao.nome === nome);
+    const carta = this.opcoes(jogadorId).find(opcao => !opcao.heroi && opcao.nome === nome);
     if (!carta) return false;
     const indice = carta.alvos.findIndex(alvo => String(alvo?.id ?? alvo ?? "") === String(alvoId ?? ""));
     if (indice < 0) return false;
@@ -104,8 +488,11 @@ TD.CartasBatalha = class CartasBatalha {
     return true;
   }
 
-  passar(jogadorId) {
-    if (this.pendente || this.janela?.vez !== jogadorId) return false;
+  passar(jogadorId, resolverBaixas = false) {
+    if (this.pendente || this.janela?.vez !== jogadorId || ["mao-inicial", "visao"].includes(this.janela.tipo)) return false;
+    if (resolverBaixas && this.proximaCartaDeBaixa(jogadorId)) this.passesDeBaixa.add(jogadorId);
+    const chave = this._chaveDaBaixa(jogadorId);
+    if (chave) this.passesDeBaixa.add(chave);
     this._mudarVez(true);
     this._processar();
     return true;
@@ -114,6 +501,11 @@ TD.CartasBatalha = class CartasBatalha {
   responder(jogadorId, dispersar) {
     if (this.pendente?.responde !== jogadorId) return false;
     if (dispersar && !TD.Experiencia.descartar(this.estado.experiencia.get(jogadorId), "Dispersar Magia")) return false;
+    if (dispersar) this.estado.eventos.emit("carta:jogada", { jogadorId, nome: "Dispersar Magia" });
+    if (!dispersar && this.pendente.proximos?.length) {
+      this.pendente.responde = this.pendente.proximos.shift();
+      return true;
+    }
     this._resolver(dispersar);
     this._processar();
     return true;
@@ -121,7 +513,7 @@ TD.CartasBatalha = class CartasBatalha {
 
   _processar() {
     while (this.janela && !this.pendente) {
-      if (this.janela.passes === this.estado.batalhaAtual.ids.length) {
+      if (this.janela.passes === this.janela.ordem.length) {
         const { continuar } = this.janela;
         this.janela = null;
         continuar();
@@ -130,7 +522,36 @@ TD.CartasBatalha = class CartasBatalha {
       const jogador = this._jogador(this.janela.vez);
       const opcoes = this.opcoes(jogador.id);
       if (jogador.ehHumano && opcoes.length) return;
-      const acao = TD.IA.escolherCartaDeBatalha(this.estado, jogador, opcoes, this.janela);
+      // A IA evita fogo amigo e prioriza o local com mais inimigos.
+      const seguro = a => !a.amigos && a.inimigos > 0;
+      const poder = opcoes.find(o => o.area && o.alvos.some(seguro)) || opcoes.find(o => o.heroi && !o.area);
+      if (poder && !jogador.ehHumano) {
+        const alvo = poder.area === "corrente"
+          ? { id: [...new Map(poder.alvos.map(a => [a.territorio, a.id])).values()] }
+          : poder.movimento ? poder.alvos.find(a => a.retirada && poder.heroi.ferimentos >= poder.heroi.vida - 1)
+          : poder.area ? poder.alvos.filter(seguro).sort((a,b) => b.inimigos - a.inimigos)[0]
+          : poder.alvos.find(a => poder.avatar || poder.ressurreicao || poder.martelo || poder.etapa === "rodada" || this.estado.saoAliados(a.jogadorId, jogador.id));
+        const mao = this.estado.experiencia.get(jogador.id).mao;
+        const indices = mao.map((c, i) => i).filter(i => TD.Experiencia.mana(mao[i]) && mao[i] !== TD.Experiencia.cartaDeVitoria)
+          .sort((a,b) => TD.Experiencia.mana(mao[a]) - TD.Experiencia.mana(mao[b]));
+        const unico = indices.find(i => TD.Experiencia.mana(mao[i]) >= poder.custo);
+        const pagar = [];
+        let restante = poder.custo;
+        if (poder.sifao) {
+          pagar.push(mao.length);
+          restante -= TD.Experiencia.mana(poder.sifao);
+        }
+        for (const i of unico == null ? indices : [unico]) {
+          if (restante <= 0) break;
+          pagar.push(i);
+          restante -= TD.Experiencia.mana(mao[i]);
+        }
+        // A IA só sacrifica se faltar mana e houver outra tropa no campo central.
+        const oferta = restante > 0 && poder.sacrificios.find(u =>
+          u.territorioId !== this.estado.batalhaAtual.campoId || poder.heroi.territorioId === u.territorioId);
+        if (alvo && this.ativarPoder(jogador.id, poder.nome, alvo.id, oferta ? [] : pagar, true, oferta?.id)) continue;
+      }
+      const acao = TD.IA.escolherCartaDeBatalha(this.estado, jogador, opcoes.filter(o => !o.heroi), this.janela);
       if (acao) this._jogar(jogador.id, acao.nome, acao.alvo);
       else this._mudarVez(true);
     }
@@ -138,15 +559,15 @@ TD.CartasBatalha = class CartasBatalha {
 
   _jogar(jogadorId, nome, alvo) {
     const jogo = this.estado;
-    const contraparte = jogo.batalhaAtual.ids.find(id => !jogo.saoAliados(id, jogadorId));
-    const humano = jogo.jogadores.find(j => j.ehHumano && jogo.batalhaAtual.ids.includes(j.id) &&
-      !jogo.saoAliados(j.id, jogadorId) && jogo.participantesDaBatalha().some(u => u.jogadorId === j.id));
-    const responde = humano?.id ?? contraparte;
+    const [responde, ...proximos] = this.janela.ordem.filter(id =>
+      !jogo.saoAliados(id, jogadorId) && this._jogador(id).ehHumano &&
+      jogo.experiencia.get(id).mao.includes("Dispersar Magia") &&
+      jogo.participantesDaBatalha().some(u => u.jogadorId === id));
     TD.Experiencia.descartar(jogo.experiencia.get(jogadorId), nome);
     this.janela.jogadas.push(nome);
-    this.pendente = { jogadorId, nome, alvo, responde };
-    if (!this._jogador(responde).ehHumano || !jogo.experiencia.get(responde).mao.includes("Dispersar Magia") ||
-        !jogo.participantesDaBatalha().some(u => u.jogadorId === responde)) this._resolver(false);
+    this.pendente = { jogadorId, nome, alvo, responde, proximos };
+    jogo.eventos.emit("carta:jogada", { jogadorId, nome });
+    if (responde === undefined) this._resolver(false);
   }
 
   _resolver(cancelada) {
@@ -154,6 +575,7 @@ TD.CartasBatalha = class CartasBatalha {
     this.pendente = null;
     const jogada = { jogadorId, nome, alvo, cancelada, rodada: this.rodada };
     this.historico.push(jogada);
+    this.avisarAcao(jogadorId, nome, cancelada ? "Anulada por Dispersar Magia" : "Carta usada", true);
     if (!cancelada) {
       const ganhos = this._aplicar(jogadorId, nome, alvo);
       if (ganhos) jogada.ganhos = ganhos;
@@ -163,7 +585,11 @@ TD.CartasBatalha = class CartasBatalha {
 
   _aplicar(jogadorId, nome, alvo) {
     switch (nome) {
-      case "Polimorfo": this.bloqueadas.add(alvo.id); break;
+      case "Polimorfo":
+        // As fichas da criatura compartilham um único id na batalha.
+        if (alvo.jogadorId === 0) this.fichasTransformadas++;
+        this.bloqueadas.add(alvo.id);
+        break;
       case "Devorar":
         this.devoradas.set(alvo.id, { unidade: alvo, jogadorId });
         this.estado._encerrarBatalhaSemConfronto("Devorar");
@@ -181,6 +607,7 @@ TD.CartasBatalha = class CartasBatalha {
         const defesa = TD.Combate.atacar(Array(acertos), 3, rolarDadoDaEtapa);
         ataques.find(a => a.jogadorId === jogadorId).seloFunesto = true;
         this.baixasEvitadas.set(jogadorId, (this.baixasEvitadas.get(jogadorId) || 0) + defesa.acertos);
+        this.estado.eventos.emit("combate:selo", { jogadorId, dados: defesa.dados, evitadas: defesa.acertos });
         return { dados: defesa.dados, baixasEvitadas: defesa.acertos };
       }
       case "Invisibilidade": this.baixasEvitadas.set(jogadorId, (this.baixasEvitadas.get(jogadorId) || 0) + 1); break;
@@ -207,8 +634,8 @@ TD.CartasBatalha = class CartasBatalha {
 
   _mudarVez(passou) {
     this.janela.passes = passou ? this.janela.passes + 1 : 0;
-    const { ids } = this.estado.batalhaAtual;
-    this.janela.vez = ids[(ids.indexOf(this.janela.vez) + 1) % ids.length];
+    const { ordem, vez } = this.janela;
+    this.janela.vez = ordem[(ordem.indexOf(vez) + 1) % ordem.length];
   }
 
   _jogador(jogadorId) { return this.estado.jogadores.find(j => j.id === jogadorId); }

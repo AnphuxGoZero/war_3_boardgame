@@ -77,11 +77,14 @@ TD.CartasFase = class CartasFase {
     const jogo = this.estado;
     if (jogo.fase !== "recolha" || jogo.jogadorAtual.id !== jogadorId || jogo.recolhaEmAndamento ||
         jogo.territoriosRecolhidos.size || jogo.ganhosDaColetaAutomatica || !this._tem(jogadorId, "Revigorar Floresta")) return [];
+    if (jogo.reservasNaturais) return [...jogo.reservasNaturais.keys()].filter(id => jogo.tabuleiro.obter(id)?.tipo === "floresta");
     return [...jogo.exaustaoPorTerritorio.keys()].filter(id => jogo.tabuleiro.obter(id)?.tipo === "floresta");
   }
 
   revigorarFloresta(jogadorId, id) {
     if (!this.florestasParaRevigorar(jogadorId).includes(id)) return false;
+    const reservas = this.estado.reservasNaturais;
+    if (reservas) reservas.set(id, reservas.get(id) + 10);
     this.estado.exaustaoPorTerritorio.delete(id);
     this._jogar(jogadorId, "Revigorar Floresta", id);
     this.estado.eventos.emit("recolha:mudou");
@@ -114,7 +117,7 @@ TD.CartasFase = class CartasFase {
     }
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.saoAliados(jogo.jogadorAtual.id, jogadorId) || jogo.combateEmResolucao ||
-        jogo.movimentosDaVez.length || jogo.origensDoMovimento.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
+        jogo.movimentosDaVez.length || jogo.estruturasMovidas.size || jogo.origensDoMovimento.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
     return [...new Set(jogo.pecasEmJogo.filter(p => p.jogadorId === jogo.jogadorAtual.id).map(p => p.territorioId))];
   }
 
@@ -285,7 +288,10 @@ TD.CartasFase = class CartasFase {
         continue;
       }
       const escolha = TD.IA.escolherPortal(this.estado, jogador, opcoes);
-      if (escolha) this._usarPortal(jogador.id, escolha.plano);
+      if (escolha) {
+        this._usarPortal(jogador.id, escolha.plano);
+        this.estado.eventos.emit("portal:recuo-ia", { jogador, quantidade: escolha.plano.unidades.length });
+      }
       else this._alternarPortal(true);
     }
   }
@@ -302,7 +308,7 @@ TD.CartasFase = class CartasFase {
     if (!this._tem(jogadorId, "Portal de Cidade")) return [];
     const jogador = jogo.jogadores.find(j => j.id === jogadorId);
     const cidade = [...jogo.tabuleiro.cidades.values()].find(c => c.faccao === jogador.faccao);
-    const locais = new Set([cidade.territorio, ...jogo.fortesDoJogador(jogadorId).filter(f => !f.operario).map(f => f.territorioId)]);
+    const locais = new Set([cidade.territorio, ...jogo.fortesDoJogador(jogadorId).filter(f => !jogo.obraEmAndamento(f)).map(f => f.territorioId)]);
     const origens = new Set(jogo.unidadesDeCombate.filter(u => u.jogadorId === jogadorId &&
       !jogo.cidadesComSaidaBloqueada.has(u.territorioId)).map(u => u.territorioId));
     return [...origens].flatMap(origem => [...locais].filter(destino => destino !== origem).map(destino =>
@@ -314,7 +320,8 @@ TD.CartasFase = class CartasFase {
     const unidades = jogo.unidadesDeCombate.filter(u => u.jogadorId === jogadorId && u.territorioId === origem);
     const vizinhos = jogo.tabuleiro.vizinhos(jogo.tabuleiro.obter(destino)).map(t => t.id).filter(id => id !== origem);
     const capacidade = Object.fromEntries([destino, ...vizinhos].map(id => [id,
-      Math.max(0, 3 - jogo.unidadesDeCombate.filter(u => jogo.saoAliados(u.jogadorId, jogadorId) && u.territorioId === id).length)]));
+      Math.max(0, 3 - jogo.unidadesDeCombate.filter(u => !u.heroi && jogo.saoAliados(u.jogadorId, jogadorId) && u.territorioId === id).length)]));
+    capacidade[destino] += unidades.filter(u => u.heroi).length;
     const vagasCentrais = Math.min(capacidade[destino], unidades.length);
     const plano = { origem, destino, unidades, capacidade, vagasCentrais };
     const para = this.completarDistribuicaoDoPortal(plano);
@@ -324,7 +331,7 @@ TD.CartasFase = class CartasFase {
   completarDistribuicaoDoPortal({ unidades, capacidade, destino, vagasCentrais }, escolhas = {}) {
     const para = {};
     const vagas = { ...capacidade };
-    const aceita = (unidade, id) => vagas[id] > 0 &&
+    const aceita = (unidade, id) => vagas[id] > 0 && (!unidade.heroi || id === destino) &&
       (unidade.tipo === "voadora" || this.estado.tabuleiro.obter(id).tipo !== "montanha");
     const restantes = [];
     for (const unidade of unidades) {
@@ -337,7 +344,7 @@ TD.CartasFase = class CartasFase {
       para[unidade.id] = id;
       vagas[id]--;
     }
-    restantes.sort((a, b) => Number(a.tipo === "voadora") - Number(b.tipo === "voadora"));
+    restantes.sort((a, b) => Number(!!b.heroi) - Number(!!a.heroi) || Number(a.tipo === "voadora") - Number(b.tipo === "voadora"));
     const destinos = [destino, ...Object.keys(capacidade).filter(id => id !== destino)];
     for (const unidade of restantes) {
       const id = destinos.find(id => aceita(unidade, id));
@@ -397,6 +404,7 @@ TD.CartasFase = class CartasFase {
     TD.Experiencia.descartar(this.estado.experiencia.get(jogadorId), nome);
     const registro = { jogadorId, nome, detalhe };
     this.historico.push(registro);
+    this.estado.eventos.emit("carta:jogada", registro);
     this._emitir();
     return registro;
   }

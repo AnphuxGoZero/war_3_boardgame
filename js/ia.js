@@ -13,7 +13,8 @@ TD.IA = {
   },
 
   escolherPortal(estado, jogador, opcoes) {
-    if (jogador.ehHumano) return null;
+    // Na defesa orc, a IA deve completar os ataques programados mesmo em desvantagem.
+    if (jogador.ehHumano || estado.rotasTesteOrc?.[estado.turno]) return null;
     const inimigos = estado.unidadesDeCombate.filter(u => !estado.saoAliados(u.jogadorId, jogador.id));
     const plano = opcoes.find(p => inimigos.filter(u => u.territorioId === p.origem).length > p.unidades.length &&
       Object.values(p.para).every(id => !inimigos.some(u => u.territorioId === id)));
@@ -42,6 +43,7 @@ TD.IA = {
           }
           case "colocar-em-jogo":
             for (const forte of estado.fortesParaConcluir()) estado.concluirForte(jogador.id, forte.id);
+            if (estado.locaisDoHeroi().length) estado.colocarHeroi(estado.locaisDoHeroi()[0]);
             estado.colocarOperario(jogador.id, estado.locaisParaColocarOperario()[0]);
             for (const id of estado.quarteisConcluidos(jogador.id)) {
               estado.colocarInfantaria(jogador.id, id, estado.locaisParaColocarInfantaria(id)[0]);
@@ -61,7 +63,7 @@ TD.IA = {
               const { ouro, madeira } = jogador.recursos;
               estado.cartasFase.usarRecursos(jogador.id, madeira < ouro ? "madeira" : "ouro");
             }
-            this.comprar(estado, jogador);
+            if (!estado.reviverHeroi()) this.comprar(estado, jogador);
             estado.encerrarCompra(jogador.id);
             break;
         }
@@ -101,6 +103,13 @@ TD.IA = {
   },
 
   comprar(estado, jogador) {
+    // Antecipar um edifício sem consumir a compra normal.
+    if (estado.habilidadeRacial("azul") && jogador.recursos.ouro >= 5 && jogador.recursos.madeira >= 5) {
+      const tipo = ["distancia", "voadora", "infantaria"].find(t =>
+        !estado.construcoesDoJogador(jogador.id, t).length &&
+        !estado.avaliarSelecaoDeCompra("construcao", [t], true).impedimento);
+      if (tipo) estado.confirmarSelecaoDeCompra(jogador.id, "construcao", [tipo], true);
+    }
     const evoluiuInfantaria = estado.evoluirInfantaria(jogador.id);
     const evoluiuDistancia = estado.evoluirDistancia(jogador.id);
     const evoluiuVoadora = estado.evoluirVoadora(jogador.id);
@@ -130,7 +139,10 @@ TD.IA = {
         ouro >= TD.Construcoes.custoEmOuro + TD.Voadora.custoEmOuro &&
         madeira >= TD.Construcoes.custoEmMadeira + TD.Voadora.custoEmMadeira &&
         (estado.construirEdificioVoadora(jogador.id) || estado.cartasFase.usarObraEspectral(jogador.id, "voadora"))) return;
-    estado.treinarOperario(jogador.id);
+    if (estado.podePesquisar() && (!estado.podeTreinarOperario() ||
+        (estado.experiencia.get(jogador.id).mao.length < 3 && estado.operarios.filter(o => o.jogadorId === jogador.id).length >= 2))) {
+      estado.recrutar(jogador.id, [{ tipo: "pesquisa", id: "operarios", quantidade: estado.podePesquisar(2) ? 2 : 1 }]);
+    } else estado.treinarOperario(jogador.id);
     for (const id of estado.quarteisConcluidos(jogador.id)) estado.treinarInfantaria(jogador.id, id);
     for (const id of estado.edificiosDistanciaConcluidos(jogador.id)) estado.treinarDistancia(jogador.id, id);
     for (const id of estado.edificiosVoadoraConcluidos(jogador.id)) estado.treinarVoadora(jogador.id, id);
@@ -140,6 +152,11 @@ TD.IA = {
     const { jogadorAtual: jogador, turno } = estado;
     const aindaNoMovimento = () => estado.fase === "movimento" && estado.jogadorAtual === jogador &&
       estado.turno === turno && !estado.combateEmResolucao;
+    if (estado.altarDeChamas) {
+      const valor = u => (u.territorioId === estado.altarDeChamas ? 10 : 0) + estado.perfilUnidade(u.tipo, u.jogadorId).forca;
+      const alvo = estado.alvosDoAltar().sort((a, b) => valor(b) - valor(a))[0];
+      if (alvo) estado.tentarConversao(alvo)?.converter?.();
+    }
     await this.moverOperarios(estado, animarMovimento, aindaNoMovimento);
     if (!aindaNoMovimento()) return;
 
@@ -151,6 +168,15 @@ TD.IA = {
       if (!estado.moverPeca(destino.territorio.id, unidade.id)) break;
       await estado.cartasFase.aguardarApelo();
       if (!aindaNoMovimento()) return;
+    }
+    // Recuar para uma clareira protegida quando houver inimigos ao lado.
+    for (const estrutura of estado.estruturasElficas()) {
+      const ameacas = id => estado.unidadesDeCombate.filter(u => !estado.saoAliados(u.jogadorId, jogador.id) &&
+        estado.tabuleiro.obter(id).vizinhos.some(v => v.id === u.territorioId)).length;
+      if (!ameacas(estrutura.territorioId)) continue;
+      const segura = estrutura.destinos.find(t => t.tipo === "vazio" && !ameacas(t.id) &&
+        estado.unidadesDeCombate.some(u => u.jogadorId === jogador.id && u.territorioId === t.id));
+      if (segura) estado.moverEstrutura(estrutura.id, segura.id);
     }
     estado.avancarTurno();
   },

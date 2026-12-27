@@ -6,6 +6,7 @@ TD.MAPAS["limiar-de-ambar"] = {
   id: "limiar-de-ambar",
   nome: "Limiar de Âmbar",
   jogadores: 2,
+  moverMinas: [["T02-3", "T01-5"], ["T06-3", "T05-5"]],
   pecas: [
     { numero: 1, molde: "A", origem: { q: -3, r: 0 }, rotacao: 0, faccao: "rubra", cidade: { id: "C1", nome: "Fortaleza" } },
     { numero: 2, molde: "E", origem: { q: -4, r: 2 }, rotacao: 5 },
@@ -21,6 +22,7 @@ TD.MAPAS["estrada-das-cinzas"] = {
   id: "estrada-das-cinzas",
   nome: "Estrada das Cinzas",
   jogadores: 2,
+  moverMinas: [["T02-3", "T01-5"], ["T06-3", "T05-5"]],
   pecas: [
     { numero: 1, molde: "A", origem: { q: -6, r: 0 }, rotacao: 0, faccao: "rubra", cidade: { id: "C1", nome: "Fortaleza" } },
     { numero: 2, molde: "E", origem: { q: -4, r: 1 }, rotacao: 2 },
@@ -36,6 +38,7 @@ TD.MAPAS["redutos-gemeos"] = {
   id: "redutos-gemeos",
   nome: "Redutos Gêmeos",
   jogadores: 2,
+  moverMinas: [["T02-3", "T01-5"], ["T06-3", "T05-5"]],
   pecas: [
     { numero: 1, molde: "A", origem: { q: -4, r: 0 }, rotacao: 0, faccao: "rubra", cidade: { id: "C1", nome: "Fortaleza" } },
     { numero: 2, molde: "E", origem: { q: -2, r: 0 }, rotacao: 1 },
@@ -51,6 +54,7 @@ TD.MAPAS["coroa-verde"] = {
   id: "coroa-verde",
   nome: "Coroa Verde",
   jogadores: 2,
+  moverMinas: [["T02-3", "T01-5"], ["T06-3", "T05-5"]],
   pecas: [
     { numero: 1, molde: "A", origem: { q: -5, r: 0 }, rotacao: 0, faccao: "rubra", cidade: { id: "C1", nome: "Fortaleza" } },
     { numero: 2, molde: "E", origem: { q: -3, r: 1 }, rotacao: 2 },
@@ -68,6 +72,7 @@ TD.MAPAS["passo-das-duas-serras"] = {
   id: "passo-das-duas-serras",
   nome: "Passo das Duas Serras",
   jogadores: 2,
+  moverMinas: [["T02-3", "T01-5"], ["T07-3", "T06-5"]],
   pecas: [
     { numero: 1, molde: "A", origem: { q: -5, r: 0 }, rotacao: 0, faccao: "rubra", cidade: { id: "C1", nome: "Fortaleza" } },
     { numero: 2, molde: "E", origem: { q: -4, r: 2 }, rotacao: 2 },
@@ -81,3 +86,35 @@ TD.MAPAS["passo-das-duas-serras"] = {
     { numero: 10, molde: "B", origem: { q: -1, r: 3 }, rotacao: 4 }
   ]
 };
+
+// Cenário da página 7. Cada linha registra uma peça e suas casas axiais.
+{
+  const pecas = [];
+  function p(numero, casas, faccao) {
+    const molde = "CHAMAS_" + numero;
+    TD.PECAS[molde] = {
+      nome: "Altar de Chamas · " + numero,
+      territorios: casas.map(([q, r, tipo = "vazio"]) => ({ q, r, tipo }))
+    };
+    const peca = { numero, molde, origem: { q: 0, r: 0 }, rotacao: 0 };
+    if (faccao) {
+      peca.faccao = faccao;
+      peca.cidade = { id: "C" + numero, nome: TD.CONFIG.faccoes[faccao].cidade };
+    }
+    pecas.push(peca);
+  }
+  p(13, [[0,-5,"objetivo"], [0,-4,"objetivo"], [0,-3], [0,-2]]);
+  p(9, [[-1,-3], [-1,-2]]);
+  p(5, [[1,-4], [1,-3]]);
+  p(1, [-1,0,1,2].map(r => [0,r,"montanha"]));
+  p(11, [[-2,0,"objetivo"], [-2,-1], [-3,0,"floresta"], [-3,1], [-1,-1]]);
+  p(4, [[2,-2,"objetivo"], [2,-3,"floresta"], [1,-2], [3,-3], [3,-2]]);
+  p(10, [[-2,1,"cidade"], [-1,0,"mina"], [-1,1,"floresta"], [-1,2,"montanha"], [-2,2], [-3,2]], "azul");
+  p(12, [[2,-1,"cidade"], [2,0,"mina"], [3,-1,"floresta"], [1,1,"montanha"], [1,0], [1,-1]], "mortos-vivos");
+  p(8, [[-6,3], [-5,2], [-5,3,"floresta"], [-4,2,"mina"]]);
+  p(6, [[6,-3], [5,-2], [5,-3,"floresta"], [4,-2,"mina"]]);
+  TD.MAPAS["altar-de-chamas"] = {
+    id: "altar-de-chamas", nome: "Altar de Chamas", jogadores: 2,
+    pecas, altarDeChamas: "T13-1", racasFixas: ["azul", "mortos-vivos"]
+  };
+}

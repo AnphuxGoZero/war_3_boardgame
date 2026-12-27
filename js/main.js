@@ -23,6 +23,7 @@
   }
   let config = TD.CONFIG;
   const batalha = modo === "batalha";
+  const testeCriatura = batalha && parametros.get("teste-criatura") === "1";
   const mapasDisponiveis = Object.entries(TD.MAPAS);
   const idMapa = parametros.get("mapa");
   if (parametros.get("configurar") === "1") {
@@ -57,7 +58,7 @@
     config = { ...config, jogadores };
   } else if (racaJogador !== null || racaAdversario !== null) {
     if (!Object.hasOwn(config.faccoes, racaJogador) || !Object.hasOwn(config.faccoes, racaAdversario) ||
-      racaJogador === racaAdversario) {
+      racaJogador === racaAdversario || (mapa.racasFixas && !mapa.racasFixas.every(id => [racaJogador, racaAdversario].includes(id)))) {
       mostrarEntrada("Escolha duas raças disponíveis e diferentes.");
       return;
     }
@@ -68,6 +69,7 @@
       return { ...jogador, faccao, cor };
     });
     const pecas = mapa.pecas.map(peca => {
+      if (mapa.racasFixas) return peca;
       const raca = porLado.get(peca.faccao);
       if (!raca || raca.id === peca.faccao) return peca;
       const cidade = peca.cidade && { ...peca.cidade, nome: raca.cidade };
@@ -82,6 +84,15 @@
       ? { ...j, tipo: "humano", nome: "Jogador " + (locais.indexOf(j.faccao) + 1) } : j) };
   }
   const estado = new TD.Estado(config, mapa);
+  estado.estrategico = !batalha && estado.porEquipes && mapa.jogadores === 4 &&
+    parametros.get("estrategico") === "1";
+  if (!batalha && !partidaSalva && parametros.get("pesquisa") === "1") estado.pesquisas = new Map();
+  const coleta = parametros.get("reservas");
+  if (!batalha && !partidaSalva && ["1", "ocultas"].includes(coleta)) estado.iniciarReservasNaturais(coleta === "ocultas");
+  estado.raciais = !batalha && parametros.get("raciais") === "1";
+  if (!batalha && !partidaSalva && (parametros.get("criaturas") === "1" || parametros.get("herois") === "1")) {
+    estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos);
+  }
   let artesSalvas;
   if (partidaSalva) {
     try {
@@ -91,13 +102,32 @@
       return;
     }
   } else if (batalha) {
+    const valorNivel = Number(parametros.get("nivel-herois"));
+    const nivelHerois = [1, 2, 3].includes(valorNivel) ? valorNivel : 2;
+    const escolhido = !testeCriatura && parametros.get("duelo") === "1"
+      ? await TD.Herois.escolherParaTeste(estado.jogadores.find(j => j.ehHumano), nivelHerois)
+      : null;
     prepararBatalha(estado, {
+      escolhido, nivelHerois,
       comEvolucaoDistancia: parametros.get("evoluir-distancia") === "1",
       voadorasNoMaximo: parametros.get("voadoras-no-maximo") === "1"
     });
   }
   document.getElementById("tela-inicial").hidden = true;
   TD.instalarIcones();
+
+  if (!batalha && !partidaSalva && parametros.get("herois") === "1") {
+    await TD.Herois.escolher(estado);
+  }
+  if (estado.herois.size) {
+    const botao = document.createElement("button");
+    botao.className = "btn-salvar-partida";
+    botao.type = "button";
+    botao.id = "ver-herois";
+    botao.textContent = "★ Heróis";
+    botao.onclick = () => TD.Herois.revelar(estado);
+    document.getElementById("salvar-partida").before(botao);
+  }
 
   // Acesso pelo console do navegador. A leitura de validacao executa o diagnóstico.
   TD.jogo = {
@@ -258,9 +288,16 @@
     return render.animarMovimento(peca, caminho, lenta ? 500 : 300);
   }, { retomada: Boolean(partidaSalva) });
   document.getElementById("indicador-turno").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
   if (!batalha) {
-    window.scrollTo(0, 0);
     render.enquadrarCidadeInicial();
+  } else if (estado.rotasTesteOrc) {
+    render.enquadrarCidadeInicial(estado.jogadorLocal, 200);
+  } else {
+    const h = estado.altarDoJogador(estado.jogadorLocal);
+    const teleporte = parametros.get("duelo") === "1" && !testeCriatura &&
+      h?.nivel === 3 && estado.herois.get(h.jogadorId) === "arquimago";
+    render.enquadrarTerritorio(teleporte ? h.territorioId : TD.CENARIO_BATALHA.lados.humano.infantaria[0], 200);
   }
 
   function mostrarMenu(mensagem) {
@@ -424,6 +461,19 @@
       const atual = ++revisao;
       const destino = new URLSearchParams(location.search);
       const tipo = destino.get("modo");
+      const trono = destino.get("edicao") === "trono";
+      const tela = document.getElementById("tela-inicial");
+      const mudou = tela.classList.contains("trono") !== trono;
+      tela.classList.toggle("trono", trono);
+      tela.querySelector(".titulo-inicial-subtitulo").textContent = trono ? "Trono Gelado" : "Boardgame";
+      const normal = menu.querySelector(".modo-normal");
+      normal.href = "?modo=normal&configurar=1&edicao=" + (trono ? "trono" : "reino");
+      normal.querySelector("strong").textContent = trono ? "Nova partida" : "Reino do Caos";
+      normal.querySelector("span").textContent = trono ? "Escolha o mapa e as raças." : "Jogo básico";
+      menu.querySelector(".modo-batalha").href = "?modo=batalha&configurar=1" + (trono ? "&edicao=trono" : "");
+      menu.querySelector(".modo-trono").hidden = trono;
+      menu.querySelector(".retorno-trono").hidden = !trono;
+      if (mudou && !menu.hidden) (trono ? normal : menu.querySelector(".modo-trono")).focus({ preventScroll: true });
       if (destino.get("configurar") === "1" && ["normal", "batalha"].includes(tipo)) {
         if (!TD.miniaturaDoMapa || carregamento) {
           try {
@@ -451,7 +501,7 @@
       if (!link || evento.defaultPrevented || evento.button !== 0 || evento.ctrlKey ||
           evento.metaKey || evento.shiftKey || evento.altKey) return;
       evento.preventDefault();
-      history.pushState(null, "", link.classList.contains("voltar-menu") ? location.pathname : link.href);
+      history.pushState(null, "", link.href);
       exibir();
     });
     window.addEventListener("popstate", exibir);
@@ -468,7 +518,10 @@
     const titulo = document.getElementById("titulo-configurar-partida");
     const opcoes = document.getElementById("opcoes-cenario-batalha");
     formulario.elements.modo.value = modo;
-    titulo.textContent = batalha ? "Batalha teste" : "Nova partida";
+    const reino = destino.get("edicao") === "reino";
+    const trono = destino.get("edicao") === "trono";
+    if (trono) formulario.querySelector(".voltar-menu").href = "?edicao=trono";
+    titulo.textContent = batalha ? "Batalha teste" : reino ? "Reino do Caos" : trono ? "Trono Gelado" : "Nova partida";
     formulario.classList.toggle("modo-batalha", batalha);
     opcoes.hidden = opcoes.disabled = !batalha;
     if (!batalha) {
@@ -494,18 +547,26 @@
         cartao.append(radio, TD.miniaturaDoMapa(mapa), nome);
         opcoesMapa.append(cartao);
       }
+      opcoesMapa.append(escolha.querySelector(".opcoes-expansao"), formulario.elements.estrategico.parentElement);
+      const { herois, criaturas } = formulario.elements;
+      if (reino) {
+        formulario.elements.reservas.value = "0";
+        for (const campo of opcoesMapa.querySelectorAll(".opcoes-expansao input")) campo.checked = false;
+      }
+      herois.onchange = () => { if (herois.checked) criaturas.checked = true; };
+      criaturas.onchange = () => { if (!criaturas.checked) herois.checked = false; };
       const filtros = escolha.querySelectorAll(".filtro-jogadores button");
       const ultimos = new Map();
       function filtrarMapas(quantidade) {
-        const atual = opcoesMapa.querySelector("input:checked");
+        const atual = opcoesMapa.querySelector("input[name=mapa]:checked");
         ultimos.set(TD.MAPAS[atual.value].jogadores, atual);
         for (const botao of filtros) {
           botao.setAttribute("aria-pressed", String(Number(botao.value) === quantidade));
         }
-        for (const radio of opcoesMapa.querySelectorAll("input")) {
+        for (const radio of opcoesMapa.querySelectorAll("input[name=mapa]")) {
           radio.parentElement.hidden = radio.disabled = TD.MAPAS[radio.value].jogadores !== quantidade;
         }
-        const proximo = ultimos.get(quantidade) ?? opcoesMapa.querySelector("input:not([disabled])");
+        const proximo = ultimos.get(quantidade) ?? opcoesMapa.querySelector("input[name=mapa]:enabled");
         proximo.checked = true;
       }
       for (const botao of filtros) {
@@ -549,11 +610,13 @@
           opcao.type = "button";
           opcao.className = "cartao-faccao-partida";
           opcao.style.setProperty("--cor-faccao", raca.cor);
-          opcao.disabled = campo === adversario && id === jogador.value;
+          const fixas = TD.MAPAS[formulario.elements.mapa?.value]?.racasFixas;
+          opcao.disabled = fixas ? !fixas.includes(id) : campo === adversario && id === jogador.value;
           opcao.setAttribute("aria-pressed", String(id === campo.value));
           opcao.append(TD.brasao(id), raca.nome);
           opcao.onclick = () => {
             campo.value = id;
+            if (fixas && campo === adversario) jogador.value = fixas.find(r => r !== id);
             atualizarLados();
             escolhaRaca.close();
           };
@@ -588,10 +651,26 @@
       });
       while (lista.children.length > faccoes.length) lista.lastElementChild.remove();
     }
+    const resumoTeste = opcoes.querySelector("p");
+    const resumoPadrao = resumoTeste.textContent;
     function atualizarLados() {
+      if (batalha) resumoTeste.textContent = formulario.elements["teste-criatura"].checked
+        ? "Entre no centro para revelar a criatura sorteada."
+        : formulario.elements.duelo.checked
+        ? "Escolha seu herói. As duas raças começam no centro, prontas para combater."
+        : jogador.value === "rubra"
+        ? "Defenda as Tocas! A IA ataca o forte no turno 1 e a cidade no turno 2. Mantenha tropas e peões nos dois locais."
+        : resumoPadrao;
       const selecionado = formulario.querySelector("input[name=mapa]:checked");
       const mapa = !batalha && TD.MAPAS[selecionado?.value];
+      if (mapa?.racasFixas) {
+        if (!mapa.racasFixas.includes(jogador.value)) jogador.value = mapa.racasFixas[0];
+        adversario.value = mapa.racasFixas.find(id => id !== jogador.value);
+      }
       const multiplayer = mapa?.jogadores > 2;
+      const estrategico = formulario.elements.estrategico;
+      estrategico.parentElement.hidden = estrategico.disabled =
+        mapa?.formato !== "equipes" || mapa.jogadores !== 4;
       adversario.nextElementSibling.hidden = adversario.disabled = multiplayer;
       if (!multiplayer && jogador.value === adversario.value) {
         adversario.value = racas.find(([id]) => id !== jogador.value)[0];
@@ -619,7 +698,9 @@
       atualizarCartoes(cartoesOutroLado, rivais, locais);
     }
     formulario.addEventListener("change", evento => {
-      if (["mapa", "jogador", "adversario", "pessoas"].includes(evento.target.name)) atualizarLados();
+      if (evento.target.checked && evento.target.name === "duelo") formulario.elements["teste-criatura"].checked = false;
+      if (evento.target.checked && evento.target.name === "teste-criatura") formulario.elements.duelo.checked = false;
+      if (["mapa", "jogador", "adversario", "pessoas", "duelo", "teste-criatura"].includes(evento.target.name)) atualizarLados();
     });
     atualizarLados();
     if (erro) {
@@ -632,26 +713,115 @@
     titulo.focus();
   }
 
-  function prepararBatalha(estado, { comEvolucaoDistancia, voadorasNoMaximo }) {
+  function prepararBatalha(estado, { escolhido, nivelHerois, comEvolucaoDistancia, voadorasNoMaximo }) {
     const { recursos, nivelDistancia, anexos, lados, testesPorFaccao } = TD.CENARIO_BATALHA;
+    estado.raciais = true;
+    estado.pesquisas = new Map();
+    estado.iniciarReservasNaturais(true);
+    // Os dois objetivos laterais conservam suas criaturas.
+    const centro = lados.humano.infantaria[0];
+    const laterais = Object.entries(estado.valoresDosObjetivos).filter(([id]) => id !== centro);
+    const objetivos = Object.fromEntries(laterais);
+    const pilhas = TD.Combate.pilhasDeCriaturas();
+    if (testeCriatura) {
+      // Ponderar pelo tamanho das pilhas dá a mesma chance a cada ficha.
+      objetivos[centro] = Math.random() * (pilhas[1].length + pilhas[2].length) < pilhas[1].length ? 1 : 2;
+    }
+    estado.criaturas = TD.Combate.sortearCriaturas(objetivos, pilhas);
+    TD.Herois.prepararTeste(estado, centro, escolhido, nivelHerois);
+    // Permite testar o Pacto da Morte antes do primeiro movimento do duelo.
+    if (escolhido === "cavaleiro" && nivelHerois >= 2) {
+      const humano = estado.jogadores.find(j => j.ehHumano);
+      estado.fichasHerois.find(h => h.jogadorId === humano.id).ferimentos = 1;
+    }
     const primeiro = estado.jogadores.findIndex(jogador => jogador.ehHumano);
+    const defesaOrc = !testeCriatura && !escolhido && estado.jogadores[primeiro].faccao === "rubra";
+    const base = "T08-1", forte = "T09-5";
+    if (defesaOrc) {
+      // As duas colunas seguem caminhos separados para não compartilhar flancos.
+      estado.rotasTesteOrc = {
+        1: { "T09-2": forte, "T12-1": "T08-3" },
+        2: { "T08-3": base }
+      };
+    }
     estado.indicePrimeiroJogador = primeiro;
     estado.indiceJogador = primeiro;
 
     for (const jogador of estado.jogadores) {
       const { id: jogadorId, faccao } = jogador;
-      const { infantaria, distancia, voadora } = lados[jogador.tipo];
+      let { infantaria, distancia, voadora } = lados[jogador.tipo];
+      if (testeCriatura) {
+        const alvo = jogador.ehHumano ? centro : estado._cidadeDoJogador(jogador).territorio;
+        const casas = estado.tabuleiro.vizinhos(estado.tabuleiro.obter(alvo))
+          .filter(t => t.tipo !== "montanha" && !estado.criaturas.has(t.id)).map(t => t.id);
+        infantaria = jogador.ehHumano ? casas.slice(0, 3) : [alvo, casas[0], casas[1]];
+        distancia = infantaria[1];
+        voadora = infantaria[2];
+        estado.fichasHerois.find(h => h.jogadorId === jogadorId).territorioId = infantaria[0];
+      } else if (defesaOrc) {
+        const heroi = estado.fichasHerois.find(h => h.jogadorId === jogadorId);
+        if (jogador.ehHumano) {
+          infantaria = [forte, forte, base];
+          distancia = forte;
+          voadora = base;
+          heroi.territorioId = base;
+        } else {
+          infantaria = ["T09-2", "T09-2", "T12-1"];
+          distancia = "T12-1";
+          voadora = estado._cidadeDoJogador(jogador).territorio;
+          heroi.territorioId = distancia;
+        }
+      }
+      if (jogador.ehHumano && escolhido === "arquimago" && nivelHerois === 3) {
+        // O destacamento parte da cidade. Uma sentinela no centro e outra no flanco abrem dois destinos.
+        const cidade = estado._cidadeDoJogador(jogador).territorio;
+        estado.fichasHerois.find(h => h.jogadorId === jogadorId).territorioId = cidade;
+        infantaria = [centro, cidade, lados.humano.infantaria[1]];
+        distancia = voadora = cidade;
+      }
+      const testeMortos = !testeCriatura && !escolhido && jogador.ehHumano && faccao === "mortos-vivos";
+      if (testeMortos) {
+        const floresta = "T08-3";
+        infantaria = Array(3).fill(floresta);
+        estado.operarios.find(o => o.jogadorId === jogadorId).territorioId = floresta;
+        estado.fichasHerois.find(h => h.jogadorId === jogadorId).territorioId = base;
+      }
       const teste = testesPorFaccao[faccao];
+      if (jogador.ehHumano && (faccao === "elfos" || defesaOrc)) {
+        const territorioId = faccao === "elfos" ? "T08-4" : forte;
+        estado.fortes.push({ id: `F${estado.proximoForteId++}`, jogadorId, territorioId,
+          operario: null, turnoDisponivel: estado.turno });
+        if (faccao === "rubra") {
+          const peoes = estado.operarios.filter(o => o.jogadorId === jogadorId);
+          peoes.forEach((o, i) => o.territorioId = i < 2 ? territorioId : base);
+        }
+      }
       Object.assign(jogador.recursos, recursos);
       for (const unidade of estado.infantaria.filter(unidade => unidade.jogadorId === jogadorId)) {
         unidade.territorioId = infantaria[unidade.numero - 1];
       }
       estado.distancia.push(TD.Distancia.criar(jogadorId, 1, distancia));
       estado.voadora.push(TD.Voadora.criar(jogadorId, 1, voadora));
-      if (teste?.tresTropasDistancia) {
+      if (defesaOrc && !jogador.ehHumano) {
+        estado.distancia.push(TD.Distancia.criar(jogadorId, 2, distancia));
+      } else if (teste?.tresTropasDistancia) {
         estado.distancia.push(TD.Distancia.criar(jogadorId, 2, distancia), TD.Distancia.criar(jogadorId, 3, voadora));
       }
       if (teste?.cartasExclusivas) estado.experiencia.set(jogadorId, TD.Experiencia.preparar(faccao, { maoExclusiva: true }));
+      if (jogador.ehHumano && faccao === "azul" && nivelHerois === 3) {
+        const { mao, compra } = estado.experiencia.get(jogadorId);
+        while (mao.reduce((s, c) => s + TD.Experiencia.mana(c), 0) < 4) {
+          const i = compra.findIndex(c => TD.Experiencia.mana(c) === 2);
+          if (i < 0) break;
+          mao.push(...compra.splice(i, 1));
+        }
+      }
+      // A mão exclusiva só fornece 1 de mana. Reserve 2 para Sono ou Besouro.
+      if (jogador.ehHumano && ["terror", "cripta"].includes(escolhido) && nivelHerois >= 2) {
+        const { mao, compra } = estado.experiencia.get(jogadorId);
+        const portal = compra.indexOf("Portal de Cidade");
+        if (portal >= 0) mao.push(...compra.splice(portal, 1));
+      }
       if (!comEvolucaoDistancia) {
         const evolucao = estado.evolucaoDistancia.get(jogadorId);
         evolucao.nivel = teste?.distanciaNoMaximo ? evolucao.perfis.length : nivelDistancia;
@@ -661,6 +831,7 @@
         evolucao.nivel = evolucao.perfis.length;
       }
       for (const { tipo, numero } of anexos) {
+        if (testeMortos && numero === 2) continue;
         const criarId = { infantaria: TD.Construcoes.idQuartel, distancia: TD.Construcoes.idEdificioDistancia,
           voadora: TD.Construcoes.idEdificioVoadora }[tipo];
         const id = criarId(jogadorId, numero);
@@ -672,7 +843,10 @@
       const local = cidade && estado.tabuleiro.obter(cidade.territorio);
       const floresta = local && estado.tabuleiro.todos().filter(t => t.tipo === "floresta")
         .sort((a, b) => TD.Hex.distancia(local, a) - TD.Hex.distancia(local, b))[0];
-      if (floresta) estado.exaustaoPorTerritorio.set(floresta.id, "parcial");
+      if (floresta) {
+        estado.reservasOcultas.delete(floresta.id);
+        estado.reservasNaturais.set(floresta.id, 6);
+      }
     }
   }
 })();

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=1.07c">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.40d">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -29,54 +29,124 @@
     <script>
       document.getElementById("numero-versao").textContent =
         "v" + new URL(document.getElementById("estilo-jogo").href).searchParams.get("v");
-      if ("serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
-        const statusOffline = document.getElementById("estado-offline");
-        async function prepararOffline() {
-          const informar = texto => { statusOffline.textContent = texto + " · "; };
-          informar("Preparando modo offline…");
-          try {
-            const registro = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
-            const verificar = async () => {
-              const pronto = registro.active?.state === "activated";
-              if (pronto) {
-                informar(registro.waiting ? "Atualização pronta. Feche e reabra o jogo" : "Pronto para jogar offline");
-              } else if (!registro.installing && !registro.active) informar("Modo offline indisponível");
-            };
-            registro.installing?.addEventListener("statechange", verificar);
-            registro.addEventListener("updatefound", () => registro.installing?.addEventListener("statechange", verificar));
-            navigator.serviceWorker.ready.then(verificar);
-            verificar();
-          } catch {
-            informar("Modo offline indisponível");
-          }
+    </script>
+    <dialog id="menu-inicial-opcoes" class="escolha-lista" aria-labelledby="titulo-opcoes-iniciais">
+      <header><h3 id="titulo-opcoes-iniciais">Opções</h3><button type="button" aria-label="Voltar ao menu">×</button></header>
+      <div>
+        <button type="button" data-chave="td.som-dos-dados">Sons da partida<strong data-valor="ligado">Ligados</strong><strong data-valor="desligado" hidden>Desligados</strong></button>
+        <button type="button" data-chave="tabuleiro-digital.seguir-ia">Seguir movimentos da IA<strong data-valor="true">Sim</strong><strong data-valor="false" hidden>Não</strong></button>
+        <button type="button" data-chave="tabuleiro-digital.velocidade-ia">Velocidade da IA<strong data-valor="normal">Normal</strong><strong data-valor="lenta" hidden>Lenta</strong></button>
+        <button type="button" data-chave="tabuleiro-digital.coleta-local">Coleta com vários jogadores locais<strong data-valor="automatica">Automática</strong><strong data-valor="manual" hidden>Manual</strong></button>
+        <small role="alert"></small>
+        <button type="button" id="baixar-offline">Baixar para jogar offline</button></div>
+      <p role="status">Salva o jogo neste navegador. Mantenha a página aberta até concluir.</p>
+    </dialog>
+    <script>
+      (() => {
+        const menu = document.getElementById("menu-inicial-opcoes");
+        const botao = document.getElementById("baixar-offline");
+        const aviso = menu.querySelector("p");
+        const versao = document.getElementById("numero-versao").textContent.slice(1);
+        const campos = menu.querySelectorAll("button[data-chave]");
+        const erro = menu.querySelector("small");
+        function exibir(campo, valor) {
+          const [padrao, alternativa] = campo.querySelectorAll("[data-valor]");
+          padrao.hidden = valor === alternativa.dataset.valor;
+          alternativa.hidden = !padrao.hidden;
+          campo.value = (padrao.hidden ? alternativa : padrao).dataset.valor;
         }
-        window.addEventListener("load", () => {
-          if ("requestIdleCallback" in window) {
-            requestIdleCallback(prepararOffline, { timeout: 1500 });
-          } else {
-            setTimeout(prepararOffline, 350);
+        document.addEventListener("DOMContentLoaded", () => {
+          document.getElementById("opcoes-iniciais").onclick = () => {
+            erro.textContent = "";
+            for (const campo of campos) {
+              try {
+                exibir(campo, localStorage.getItem(campo.dataset.chave));
+                campo.disabled = false;
+              } catch { campo.disabled = true; erro.textContent = "Armazenamento indisponível."; }
+            }
+            menu.showModal();
+          };
+        });
+        for (const campo of campos) {
+          campo.onclick = () => {
+            const valor = campo.querySelector("[data-valor][hidden]").dataset.valor;
+            try {
+              localStorage.setItem(campo.dataset.chave, valor);
+              exibir(campo, valor);
+              erro.textContent = "";
+            } catch { erro.textContent = "Não foi possível salvar o ajuste."; }
+          };
+        }
+        menu.querySelector("header button").onclick = () => menu.close();
+        if (!("serviceWorker" in navigator) || !window.isSecureContext || location.protocol === "file:") {
+          botao.disabled = true;
+          aviso.textContent = "Para baixar, abra o jogo por HTTPS ou em localhost.";
+          return;
+        }
+        const pronto = () => {
+          botao.disabled = true;
+          botao.textContent = "Jogo baixado";
+          aviso.textContent = "Esta versão já está disponível offline neste navegador.";
+          document.getElementById("estado-offline").textContent = "Pronto para jogar offline · ";
+        };
+        const script = new URL("./sw.js?baixar=" + versao, location.href).href;
+        navigator.serviceWorker.getRegistration().then(async registro => {
+          if (registro?.active?.scriptURL === script &&
+              await caches.match(new URL("index.html", location.href), { cacheName: "tabuleiro-offline:" + registro.scope + versao })) pronto();
+        }).catch(() => {});
+        botao.onclick = async () => {
+          botao.disabled = true;
+          botao.textContent = "Baixando…";
+          aviso.textContent = "Mantenha a página aberta até concluir.";
+          try {
+            const registro = await navigator.serviceWorker.register(script, { updateViaCache: "none" });
+            const worker = registro.installing || registro.waiting || registro.active;
+            if (!worker || worker.scriptURL !== script) throw Error();
+            await new Promise((resolve, reject) => {
+              const verificar = () => {
+                if (worker.state === "activated") resolve();
+                if (worker.state === "redundant") reject();
+              };
+              worker.addEventListener("statechange", verificar);
+              verificar();
+            });
+            const resposta = await caches.match(new URL("index.html", location.href), { cacheName: "tabuleiro-offline:" + registro.scope + versao });
+            if (!resposta) throw Error();
+            pronto();
+          } catch {
+            botao.disabled = false;
+            botao.textContent = "Tentar baixar novamente";
+            aviso.textContent = "Não foi possível baixar. Confira a conexão e o espaço disponível.";
           }
-          window.addEventListener("online", prepararOffline);
-        }, { once: true });
-      }
+        };
+      })();
     </script>
     <div class="inicio-conteudo">
       <h1 id="titulo-inicial">
         <span class="titulo-inicial-nome">Warcraft III</span><span class="somente-leitor"> - </span><span class="titulo-inicial-subtitulo">Boardgame</span>
       </h1>
       <div id="modos-jogo" class="modos-jogo" role="group" aria-label="Modos de jogo">
-        <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1">
-          <strong>Nova partida</strong>
-          <span>Escolha o mapa e as raças.</span>
+        <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1&amp;edicao=reino">
+          <strong>Reino do Caos</strong>
+          <span>Jogo básico</span>
         </a>
-        <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos" hidden>
-          <strong>Carregar partida</strong>
-          <span id="resumo-partidas-salvas">Nenhuma partida salva</span>
-        </button>
+        <a class="modo-jogo modo-trono" href="?edicao=trono">
+          <strong>Trono Gelado</strong>
+          <span>Expansão com heróis e criaturas</span>
+        </a>
         <a class="modo-jogo modo-batalha" href="?modo=batalha&amp;configurar=1">
           <strong>Batalha teste</strong>
           <span>Teste cartas e habilidades.</span>
         </a>
+        <button type="button" id="opcoes-iniciais" class="modo-jogo" aria-haspopup="dialog" aria-controls="menu-inicial-opcoes">
+          <strong>Opções</strong>
+          <span>Som, IA, coleta e jogo offline.</span>
+        </button>
+        <a class="modo-jogo retorno-trono" href="index.html" hidden><strong>Voltar ao menu</strong></a>
+        <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos" hidden>
+          <strong>Carregar partida</strong>
+          <span id="resumo-partidas-salvas">Nenhuma partida salva</span>
+        </button>
       </div>
       <form id="configurar-partida" class="modo-jogo modo-normal configurar-partida" method="get" action="#iniciar" hidden>
         <h2 id="titulo-configurar-partida" tabindex="-1">Nova partida</h2>
@@ -109,18 +179,60 @@
             <button type="button" value="4">4</button>
           </div>
           <div id="opcoes-mapa" class="opcoes-mapa"></div>
+          <div class="opcoes-expansao">
+            <label class="modo-estrategico" id="opcao-reservas">Coleta
+              <select name="reservas" aria-label="Modo de coleta">
+                <option value="0">Dados</option>
+                <option value="1">Fixa</option>
+                <option value="ocultas" selected>Oculta</option>
+              </select>
+            </label>
+            <label class="modo-estrategico" title="Pesquisa de Feitiços substitui as compras por batalha">
+              <input type="checkbox" name="pesquisa" value="1" checked> Pesquisa
+            </label>
+            <label class="modo-estrategico" id="opcao-raciais">
+              <input type="checkbox" name="raciais" value="1" checked> Raciais
+            </label>
+            <label class="modo-estrategico" id="opcao-criaturas">
+              <input type="checkbox" name="criaturas" value="1" checked> Criaturas
+            </label>
+            <label class="modo-estrategico" id="opcao-herois">
+              <input type="checkbox" name="herois" value="1" checked> Heróis (prévia)
+            </label>
+          </div>
+          <label class="modo-estrategico" hidden>
+            <input type="checkbox" name="estrategico" value="1" disabled>
+            Expansão · Vitória com 20 pontos em vez de 30
+          </label>
         </fieldset>
         <fieldset id="opcoes-cenario-batalha" class="opcoes-cenario-batalha" hidden disabled>
           <legend>Opções de teste</legend>
+          <label class="modo-batalha-opcao nivel-teste">
+            Nível dos heróis
+            <select name="nivel-herois">
+              <option>1</option>
+              <option selected>2</option>
+              <option>3</option>
+            </select>
+          </label>
+          <label class="modo-batalha-opcao">
+            <input type="checkbox" name="duelo" value="1">
+            Batalha de heróis
+          </label>
+          <label class="modo-batalha-opcao">
+            <input type="checkbox" name="teste-criatura" value="1">
+            Batalha contra criatura
+          </label>
           <label class="modo-batalha-opcao">
             <input type="checkbox" name="evoluir-distancia" value="1">
             Começar as tropas à distância no nível 1
           </label>
           <label class="modo-batalha-opcao">
-            <input type="checkbox" name="voadoras-no-maximo" value="1">
-            Começar também com as voadoras de Humanos e Orcs no nível máximo
+            <input type="checkbox" name="voadoras-no-maximo" value="1" checked>
+            Voadoras de Humanos e Orcs no nível máximo
           </label>
-          <p>Mortos-Vivos e Elfos Noturnos começam com as voadoras no nível máximo e as quatro cartas exclusivas na mão.</p>
+          <p>Criaturas laterais, Coleta oculta, Pesquisa e Raciais.</p>
+          <p>Elfos e Mortos-Vivos têm voadoras no máximo e 4 cartas exclusivas.</p>
         </fieldset>
         <p id="aviso-configurar-partida" role="status" hidden></p>
         <div class="acoes-partida">
@@ -174,6 +286,7 @@
     <main class="area-tabuleiro" id="area-tabuleiro">
       <svg id="tabuleiro" tabindex="0" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tabuleiro hexagonal"></svg>
       <div id="mini-cartao-unidade" class="mini-cartao-unidade" role="status" hidden></div>
+      <div id="mini-reserva" class="mini-cartao-unidade" role="status" hidden></div>
       <button id="btn-construir-forte-mapa" class="btn-avancar btn-construir-forte-mapa" type="button" hidden></button>
       <p id="instrucao-campo-batalha" class="instrucao-campo-batalha" role="status" hidden>Escolha o campo de batalha</p>
       <button id="btn-mover-grupo" class="btn-avancar btn-mover-grupo" type="button" hidden></button>
@@ -183,6 +296,10 @@
       </div>
       <p id="aviso-carta-jogada" class="somente-leitor" role="status"></p>
     </main>
+    <div id="aviso-portal-ia" role="status" aria-atomic="true"></div>
+    <dialog id="aviso-ruina" aria-label="Raiz da Ruína">
+      <button type="button" class="carta-na-mao" autofocus></button>
+    </dialog>
     <div id="vez-no-centro" class="vez-no-centro" hidden>
       <div class="mensagem-vez" role="status" aria-atomic="true">
         <span id="mensagem-vez"></span>
@@ -214,12 +331,20 @@
           <ul id="mao-experiencia" class="mao-experiencia" aria-label="Cartas na sua mão"></ul>
           <div id="medidas-efeitos-mao" aria-hidden="true"></div>
           <div id="escolha-carta-mapa" class="escolha-carta-mapa" hidden>
+            <button type="button" id="mini-ruina" aria-label="Raiz da Ruína" aria-expanded="false" hidden>
+              <span class="dono-ruina"></span>
+              <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-carta-raiz"/></svg>
+              <span>Raiz da Ruína</span>
+              <small>Reduza o movimento do inimigo.</small>
+            </button>
             <div class="texto-carta-mapa" role="status" aria-atomic="true">
               <strong id="nome-carta-mapa"></strong>
               <p id="efeito-carta-mapa"></p>
               <p id="instrucao-carta-mapa" hidden></p>
             </div>
             <div class="acoes-carta-mapa">
+              <button type="button" class="btn-avancar" data-carta-mapa-acao="usar-ruina" hidden>Usar</button>
+              <button type="button" class="btn-avancar" data-carta-mapa-acao="recolher" hidden>Voltar ao mapa</button>
               <button type="button" class="btn-avancar" id="usar-carta-consultada" data-carta-mapa-acao="usar" hidden>Usar</button>
               <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="cancelar" aria-describedby="instrucao-carta-mapa" hidden>Cancelar</button>
               <button type="button" class="btn-avancar botao-secundario-carta" data-carta-mapa-acao="voltar" hidden>Voltar</button>
@@ -241,6 +366,8 @@
         <button id="btn-abrir-cidade" class="btn-avancar" type="button" data-atalho-cidade="compra" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Fortalecer</button>
         <button class="btn-avancar" type="button" data-atalho-cidade="reforcos" aria-pressed="false" aria-controls="tabuleiro" hidden>Colocar unidades</button>
         <button class="btn-avancar" type="button" data-atalho-cidade="obras" aria-haspopup="dialog" aria-controls="cartao-cidade" hidden>Finalizar construção</button>
+        <button id="btn-altar" type="button" class="btn-avancar" hidden></button>
+        <button id="btn-ancientes" type="button" class="btn-avancar" aria-controls="tabuleiro" hidden>Mover estruturas</button>
         <button id="btn-avancar" class="btn-avancar btn-encerrar-fase" type="button" hidden></button>
         <div id="estoque-destino-coleta" class="estoque-destino-coleta" aria-hidden="true" hidden>
           <strong>Estoque</strong>
@@ -250,7 +377,11 @@
   </div>
 
   <dialog id="classificacao" aria-labelledby="titulo-classificacao">
-    <div id="titulo-classificacao">🏆 Pontos de Vitória</div>
+    <div id="titulo-classificacao">🏆 Classificação</div>
+    <div class="condicoes-vitoria">
+      <strong>Condições de vitória</strong>
+      <div id="regra-vitoria"></div>
+    </div>
     <svg width="0" height="0" aria-hidden="true" style="position:absolute">
       <symbol id="brasao-azul" viewBox="0 0 48 48">
         <path fill="#e6f4ff" d="M2 2l8 3 35 39-8-4L4 10zm44 0-8 3L3 44l8-4 33-30z"/>
@@ -464,42 +595,43 @@
 
   <template id="scripts-jogo">
   <!-- Ordem importa: cada arquivo registra suas peças no namespace global "TD". -->
-  <script data-configurar src="js/config.js"></script>
+  <script data-configurar src="js/config.js?v=2.23a"></script>
   <script src="js/eventos.js"></script>
   <script data-configurar src="js/hex.js"></script>
   <!-- dados do tabuleiro (sem regras) -->
   <script data-configurar src="js/dados/terrenos.js"></script>
   <script data-configurar src="js/dados/pecas.js"></script>
-  <script data-configurar src="js/mapas/dois-jogadores.js"></script>
-  <script data-configurar src="js/mapas/variantes.js"></script>
-  <script data-configurar src="js/mapas/mais-jogadores.js"></script>
+  <script data-configurar src="js/mapas/dois-jogadores.js?v=2.21a"></script>
+  <script data-configurar src="js/mapas/variantes.js?v=2.23a"></script>
+  <script data-configurar src="js/mapas/mais-jogadores.js?v=2.00b"></script>
   <!-- modelo -->
   <script data-configurar src="js/conexoes.js"></script>
-  <script data-configurar src="js/tabuleiro.js"></script>
+  <script data-configurar src="js/tabuleiro.js?v=2.21a"></script>
   <script src="js/jogadores.js"></script>
   <script src="js/regras/operarios.js"></script>
-  <script src="js/regras/infantaria.js?v=1.04g"></script>
+  <script src="js/regras/infantaria.js?v=2.23a"></script>
   <script src="js/regras/distancia.js"></script>
   <script src="js/regras/voadora.js"></script>
   <script src="js/regras/construcoes.js"></script>
   <script src="js/regras/movimento.js"></script>
   <script src="js/regras/recolha.js"></script>
-  <script src="js/regras/combate.js"></script>
-  <script src="js/regras/experiencia.js?v=1.04h"></script>
-  <script src="js/regras/cartas-batalha.js"></script>
-  <script src="js/regras/cartas-fase.js?v=1.06v"></script>
+  <script src="js/regras/combate.js?v=2.40d"></script>
+  <script src="js/regras/experiencia.js?v=2.40d"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.40d"></script>
+  <script src="js/regras/cartas-fase.js?v=2.31r"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/estado.js?v=1.06s"></script>
-  <script data-menu src="js/salvamento.js"></script>
+  <script src="js/regras/herois.js?v=2.40d"></script>
+  <script src="js/estado.js?v=2.40d"></script>
+  <script data-menu src="js/salvamento.js?v=2.29e"></script>
   <script src="js/dados/cenario-batalha.js"></script>
-  <script src="js/ia-movimento.js"></script>
-  <script src="js/ia.js"></script>
+  <script src="js/ia-movimento.js?v=2.26h"></script>
+  <script src="js/ia.js?v=2.26i"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=1.07b"></script>
-  <script data-configurar src="js/render.js?v=1.06u"></script>
-  <script src="js/som-da-partida.js?v=1.04e"></script>
-  <script src="js/ui.js?v=1.07b"></script>
-  <script data-menu src="js/main.js?v=1.07c"></script>
+  <script data-configurar src="js/icones.js?v=2.40d"></script>
+  <script data-configurar src="js/render.js?v=2.35a"></script>
+  <script src="js/som-da-partida.js?v=2.31c"></script>
+  <script src="js/ui.js?v=2.40d"></script>
+  <script data-menu src="js/main.js?v=2.40d"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

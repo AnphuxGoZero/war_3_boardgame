@@ -23,15 +23,36 @@ function embaralharExperiencia(cartas) {
 TD.Experiencia = {
   cartaDeVitoria,
 
+  // Apenas cartas do baralho atual identificadas nas folhas da expansão.
+  mana(nome) {
+    return ({
+      "Recursos": 1, "Rapidez": 1, "Portal de Cidade": 2, [cartaDeVitoria]: 3,
+      "Apelo às Armas": 2, "Dispersar Magia": 2, "Invisibilidade": 1, "Polimorfo": 1,
+      "Devorar": 2, "Prender": 1, "Lanças Envenenadas": 2, "Pilhagem": 2,
+      "Brasa Arcana": 2, "Mira Certeira": 2, "Gume Lunar": 2, "Revigorar Floresta": 3,
+      "Teia Funesta": 1
+    })[nome] || 0;
+  },
+
+  pagarMana(baralho, indices, custo) {
+    if (!Array.isArray(indices) || !Number.isInteger(custo) || custo < 1 ||
+        new Set(indices).size !== indices.length || indices.some(i =>
+          !Number.isInteger(i) || !this.mana(baralho.mao[i]))) return false;
+    const total = indices.reduce((s, i) => s + this.mana(baralho.mao[i]), 0);
+    if (total < custo) return false;
+    for (const i of [...indices].sort((a, b) => b - a)) baralho.descarte.push(...baralho.mao.splice(i, 1));
+    return true;
+  },
+
   efeitos: {
     "Recursos": "Em qualquer momento da sua vez, ganhe 2 de ouro ou 2 de madeira.",
     "Rapidez": "Durante seu Movimento, aumente para até 3 passos o alcance das peças de um hexágono que ainda não se moveram.",
     "Portal de Cidade": "Leve as tropas de um hexágono para sua cidade ou forte antes dos combates.",
-    "Apelo às Armas": "Operários alcançados por uma tropa inimiga lutam como infantaria até o fim desse Movimento.",
+    "Apelo às Armas": "Operários alcançados por uma tropa inimiga lutam como unidades corpo a corpo até o fim desse Movimento.",
     "Dispersar Magia": "Cancele o efeito de uma carta de batalha antes de ele acontecer.",
     "Invisibilidade": "Evite uma baixa da sua facção antes da primeira retirada da etapa.",
     "Polimorfo": "Impeça uma tropa de atacar nesta rodada. Ela ainda pode usar habilidades e sofrer baixas.",
-    "Devorar": "Tire uma infantaria ou unidade à distância da batalha até seu desfecho.",
+    "Devorar": "Tire uma unidade corpo a corpo ou à distância da batalha até seu desfecho.",
     "Prender": "Permita que voadoras inimigas sofram baixas no corpo a corpo pelo resto da batalha.",
     "Lanças Envenenadas": "Role de novo os dados que errarem nesta etapa e mantenha o segundo resultado.",
     "Pilhagem": "Após uma baixa inimiga, tome até o custo da ficha em ouro e madeira do adversário.",

@@ -1,13 +1,17 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "1.07c";
+const versao = "2.40d";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
 const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
+  ...Array.from({ length: 24 }, (_, i) => `criaturas/${i + 1}.webp`),
+  "herois/retratos.webp", "retratos/tocas.png", "retratos/onda-cura.webp", "retratos/nevasca.png", "retratos/hex.webp", "retratos/totem.png", "retratos/elemental.png",
+  ...[1, 4, 6, 8].map(n => `herois/foto-${n}.png`),
+  "criaturas/foto-1.png", "criaturas/foto-2.png", "criaturas/foto-3.png", "criaturas/foto-4.png", "criaturas/foto-5.png",
   ...faccoes.map(id => "construcoes/" + id + "-campo.webp"), "construcoes/azul-clareira.webp",
-  "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
+  "trono.jpg", "trono-vertical.jpg", "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
   ...["soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
   ...["vazio", "montanha", "floresta", "floresta-parcial", "floresta-exaurida",
     "mina", "mina-parcial", "mina-exaurida", "pv-1", "pv-2",
@@ -20,7 +24,10 @@ const sons = ["preparando-dados.mp3", "rolando-dados.mp3", "marcar-recrutamento.
   "cartas.wav", "revelar-carta.wav", "pontos-vitoria.wav", "fim-vitoria.wav", "fim-derrota.wav",
   "ataque-distancia.wav", "ataque-voadora.wav", "ataque-infantaria.wav"];
 
+// O navegador também atualiza registros antigos sem um clique do jogador.
+const solicitado = new URL(self.location.href).searchParams.get("baixar") === versao;
 async function instalar() {
+  if (!solicitado) return;
   const pagina = await fetch(inicio, { cache: "reload" });
   const html = await pagina.clone().text();
   if (!pagina.ok || !html.includes("css/style.css?v=" + versao + '"')) throw Error("Versão incompleta");
@@ -40,10 +47,11 @@ async function instalar() {
   }
   await Promise.all([baixar(), baixar(), baixar()]);
   await cache.put(inicio, pagina);
+  await self.skipWaiting();
 }
 self.addEventListener("install", evento => evento.waitUntil(instalar()));
 self.addEventListener("activate", evento => evento.waitUntil((async () => {
-  for (const chave of await caches.keys()) {
+  if (solicitado) for (const chave of await caches.keys()) {
     if (chave.startsWith(prefixo) && chave !== nomeCache) await caches.delete(chave);
   }
   await self.clients.claim();
@@ -69,6 +77,16 @@ self.addEventListener("fetch", evento => {
   const caminho = pedido.url.split("?")[0];
   const pagina = caminho === raiz || caminho === inicio;
   evento.respondWith((async () => {
+    if (!solicitado) {
+      try { return await fetch(pedido); }
+      catch (erro) {
+        const anterior = (await caches.keys()).reverse().find(chave => chave.startsWith(prefixo));
+        const salva = anterior && await caches.match(pagina ? inicio : pedido, { cacheName: anterior });
+        if (!salva) throw erro;
+        const intervalo = pedido.headers.get("Range");
+        return intervalo ? trecho(salva, intervalo) : salva;
+      }
+    }
     const cache = await caches.open(nomeCache);
     const resposta = await cache.match(pagina ? inicio : pedido);
     if (!resposta) return fetch(pedido);

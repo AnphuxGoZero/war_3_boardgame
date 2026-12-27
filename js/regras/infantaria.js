@@ -20,7 +20,7 @@ TD.Infantaria = {
         .filter(territorio => territorio.tipo === "vazio")
         .sort((a, b) => a.id.localeCompare(b.id));
       return Array.from({ length: 3 }, (_, i) => {
-        const local = vizinhosVazios[i] ?? base;
+        const local = tabuleiro.mapa.altarDeChamas ? base : vizinhosVazios[i] ?? base;
         // No duelo, avance a retaguarda uma casa até a floresta ao lado da cidade.
         const recuada = jogadores.length === 2 && TD.Hex.distancia(local, centro) > TD.Hex.distancia(base, centro);
         const floresta = recuada && tabuleiro.vizinhos(local).find(t =>

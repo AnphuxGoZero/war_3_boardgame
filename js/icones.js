@@ -176,6 +176,50 @@ TD.ICONES_SVG = `
   <path d="m20 5 12 7v15l-12 8-12-8V12z" fill="currentColor" stroke="#e8d5a7" stroke-width="1.5"/>
 </symbol>
 
+<symbol id="ic-inv-elemental" viewBox="0 0 40 40">
+  <use href="#ic-moldura-hexagonal" width="40" height="40"/>
+  <path d="M9 24Q14 24 16 17C19 9 29 10 30 18Q26 15 24 19C22 23 26 25 30 23Q27 29 20 25Q14 29 9 24Z"
+    fill="#efffff" stroke="#123752" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M14 23Q18 21 19 17Q21 13 25 14Q20 16 20 22Z" fill="#32c5ed"/>
+  <path d="M15 28Q18 28 20 27Q23 29 25 28" fill="none" stroke="#b3f5ff" stroke-width="1.6" stroke-linecap="round"/>
+</symbol>
+<symbol id="ic-inv-ente" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="19" fill="#163525"/>
+  <path fill="#74ad46" d="M3 19L8 8 15 9 20 2 27 8 34 7 38 19 30 24 9 23Z"/>
+  <path fill="#956039" stroke="#482e1c" stroke-width="2" d="M13 12L20 16 27 11 25 23 35 16 30 27 25 28 30 36 20 32 10 36 15 27 8 26 4 16 15 23Z"/>
+  <path stroke="#edff76" stroke-width="3" d="M15 19L19 21 M25 19L21 21"/>
+</symbol>
+<symbol id="ic-inv-feral" viewBox="0 0 40 40">
+  <path fill="#6d201a" stroke="#ffc174" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
+  <path fill="#ffb46a" d="M8 7L16 13H24L32 7 30 22 24 32H16L10 22Z"/>
+  <path fill="#371010" d="M11 16L18 19 16 22 12 20ZM29 16L22 19 24 22 28 20ZM16 25H24L20 30Z"/>
+</symbol>
+<symbol id="ic-inv-espelho" viewBox="0 0 40 40">
+  <path fill="#18325f" stroke="#85ebff" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
+  <path fill="#a4f8ff" d="M18 8L9 14 11 25 18 31Z M22 8L31 14 29 25 22 31Z"/>
+  <path fill="#23458d" d="M10 16L17 19V22L11 20ZM30 16L23 19V22L29 20Z"/>
+</symbol>
+<symbol id="ic-inv-fenix" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="19" fill="#202e61" stroke="#ffb240"/>
+  <path fill="#ff551e" d="M20 37Q9 31 10 23L4 17L9 18L4 8L17 15L21 8L27 12L23 14L23 18L36 7L33 18L37 16L28 26L23 27Z"/>
+  <path fill="#ffe26a" d="M19 33L14 23L8 16L19 22L21 12L24 13L22 23L32 16L25 25L21 26Z"/>
+</symbol>
+<symbol id="ic-inv-besouro" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="19" fill="#30203e" stroke="#c799ed" stroke-width="2"/>
+  <path fill="none" stroke="#ffd384" stroke-width="2" d="M17 12L13 5M23 12L27 5M12 18L6 12M28 18L34 12M12 21H4M28 21H36M12 25L7 31M28 25L33 31"/>
+  <ellipse cx="20" cy="15" rx="7" ry="6" fill="#ec9453"/>
+  <ellipse cx="20" cy="24" rx="10" ry="11" fill="#bf344d" stroke="#240e30" stroke-width="2"/>
+  <path stroke="#361230" stroke-width="2" d="M20 14V35"/>
+  <path fill="#ff9659" d="M12 22Q14 16 18 16L16 25ZM28 22Q26 16 22 16L24 25Z"/>
+</symbol>
+<symbol id="ic-inv-totem" viewBox="0 0 40 40">
+  <use href="#ic-moldura-hexagonal" width="40" height="40"/>
+  <path d="M20 10Q31 11 29 18L24 24 25 28 20 31 15 28 16 24 11 18Q9 11 20 10Z"
+    fill="#ffe2a1" stroke="#351c13" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M13 15L19 17 18 20 15 19ZM27 15L21 17 22 20 25 19ZM16 22H24L22 27 20 25 18 27Z" fill="#401b16"/>
+  <path d="M20 12L22 14 20 16 18 14Z" fill="#d44a22"/>
+</symbol>
+
 <symbol id="ic-infantaria" viewBox="0 0 40 40">
   <use href="#ic-moldura-hexagonal" width="40" height="40"/>
   <path d="m14 26 12-12 2-1-1 4-11 11m-3-7 8 8" fill="none" stroke="#fff1cd" stroke-width="2.6" stroke-linecap="round"/>
@@ -193,6 +237,20 @@ TD.ICONES_SVG = `
   <path d="m11 14 9 4 9-4-3 9-6 5-6-5zm9 4v10m-6-8 6 4 6-4" fill="none" stroke="#fff2d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </symbol>
 
+<symbol id="ic-heroi" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="18" fill="currentColor" stroke="#27190c" stroke-width="2"/>
+  <path d="M20 3 25 14 37 15 28 23 31 35 20 29 9 35 12 23 3 15 15 14Z" fill="#ffe086" stroke="#422704" stroke-width="2"/>
+</symbol>
+<symbol id="ic-sapo" viewBox="0 0 40 40">
+  <g stroke="#102f22" stroke-width="2" fill="#7ecc48">
+    <path d="M14 24Q0 16 3 33L12 35H28L37 33Q40 16 26 24"/>
+    <ellipse cx="20" cy="25" rx="12" ry="12" fill="#d9ef88"/>
+    <path d="M5 14C2 0 17 0 18 9H22C23 0 38 0 35 14Q44 29 20 29T5 14Z"/>
+    <circle cx="11" cy="11" r="6" fill="#ffe575"/><circle cx="29" cy="11" r="6" fill="#ffe575"/>
+    <path d="M8 21Q20 28 32 21" fill="none"/>
+  </g>
+  <path stroke="#15271e" stroke-width="5" stroke-linecap="round" d="M11 10v2M29 10v2"/>
+</symbol>
 <symbol id="ic-ovelha" viewBox="0 0 40 40">
   <circle cx="20" cy="20" r="18" fill="#1b1b29" stroke="currentColor" stroke-width="3"/>
   <path d="M10 17a5 5 0 0 1 5-6 5 5 0 0 1 8 0 5 5 0 0 1 6 6 5 5 0 0 1 1 7c-2 4-6 6-10 6s-8-2-10-6a5 5 0 0 1 0-7z" fill="#fff6e3"/>
@@ -436,6 +494,7 @@ const retratosPorFaccao = {
   },
   rubra: {
     operario: ["peao"],
+    tocas: ["tocas"],
     infantaria: ["grunhidor", "saqueador", "kodo", "tauren"],
     distancia: ["headhunter", "berserker", "xama"],
     voadora: ["morcego", "ventos"]
@@ -456,6 +515,7 @@ const retratosPorFaccao = {
 
 function simbolosDeRetratos() {
   const fotos = {
+    tocas: '<image href="assets/retratos/tocas.png" width="40" height="40"/>',
     esqueleto: '<image href="assets/retratos/esqueleto.png" width="40" height="40"/>',
     soldado: '<image href="assets/retratos/soldado.png" width="40" height="40"/>',
     maquina: '<image href="assets/retratos/maquina.png" width="40" height="40"/>'
@@ -475,6 +535,7 @@ function simbolosDeRetratos() {
 }
 
 TD.iconeDaMiniatura = function (tipo, nivel, faccao) {
+  if (tipo === "heroi") return nivel > 1 ? `ic-heroi-nivel-${nivel}` : "ic-heroi";
   const foto = retratosPorFaccao[faccao]?.[tipo]?.[(nivel || 1) - 1];
   if (foto) return "retrato-" + foto;
   const temDivisa = tiposDeMiniatura.includes(tipo) && Object.hasOwn(divisasPorNivel, nivel);
@@ -495,12 +556,23 @@ TD.instalarIcones = function () {
       <use href="#divisa-${nivel}" width="40" height="40"/>
     </symbol>`)).join("");
   const marcas = Object.entries(divisasPorNivel).map(([nivel, divisas]) => `
+    <symbol id="divisa-retrato-${nivel}" viewBox="0 0 40 40">
+      <g fill="#ffd456" stroke="#131b19" stroke-width="1.2" stroke-linejoin="round">
+        <rect x="4" y="2" width="32" height="4" rx="1"/>
+        ${divisas.map(x => `<path transform="translate(${x} 4)" d="M0-3.4 4 0 0 3.4-4 0Z"/>`).join("")}
+      </g>
+    </symbol>
     <symbol id="divisa-${nivel}" viewBox="0 0 40 40">
       <g fill="#ffd456" stroke="#131b19" stroke-width="1.25" stroke-linejoin="round">
         <path d="M4.6 10.5 20 2 35.4 10.5v4.1L20 6.2 4.6 14.6Z"/>
         ${divisas.map(x => `<path transform="translate(${x} 0)" d="M-5.2 4.3 0 1.2 5.2 4.3v4.9L0 6.1l-5.2 3.1Z"/>`).join("")}
       </g>
     </symbol>`).join("");
-  svg.innerHTML = TD.ICONES_SVG + marcas + miniaturas + simbolosDeRetratos();
+  const herois = [2, 3].map(nivel => `
+    <symbol id="ic-heroi-nivel-${nivel}" viewBox="0 0 40 40">
+      <use href="#ic-heroi" x="2" y="4" width="36" height="36"/>
+      <use href="#divisa-${nivel}" width="40" height="40"/>
+    </symbol>`).join("");
+  svg.innerHTML = TD.ICONES_SVG + marcas + miniaturas + herois + simbolosDeRetratos();
   document.body.prepend(svg);
 };

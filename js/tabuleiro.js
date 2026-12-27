@@ -31,6 +31,12 @@ TD.Tabuleiro = class Tabuleiro {
     this._porPosicao = new Map(); // "q,r" → Territorio
 
     this._montar();
+    for (const [de, para] of mapa.moverMinas || []) {
+      const mina = this.obter(de), destino = this.obter(para);
+      if (mina?.tipo !== "mina" || destino?.tipo !== "vazio") throw new Error("Posição de mina inválida em " + mapa.id);
+      mina.tipo = "vazio";
+      destino.tipo = "mina";
+    }
     TD.Conexoes.ligar(this, mapa.bloqueios);
     this._calcularPosicoes();
   }

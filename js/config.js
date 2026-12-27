@@ -9,6 +9,12 @@ TD.CONFIG = {
   equipes: { azul: ["azul", "elfos"], rubra: ["rubra", "mortos-vivos"] },
 
   pontosDosObjetivos: {
+    "altar-de-chamas": { "T13-2": 2, "T11-1": 1, "T04-1": 1 },
+    // Valores provisórios até conferir as faces das peças da expansão.
+    "expansao-tres": {
+      "T29-1": 2, "T29-2": 2, "T29-3": 2, "T11-1": 1, "T13-1": 1,
+      "T04-1": 1, "T01-1": 1, "T27-1": 1, "T26-1": 1
+    },
     "dois-jogadores": { "T03-2": 1, "T07-1": 2, "T10-2": 1 },
     "limiar-de-ambar": { "T03-2": 2, "T04-1": 2, "T07-2": 2 },
     "estrada-das-cinzas": { "T03-2": 2, "T04-1": 2, "T07-2": 2 },

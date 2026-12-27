@@ -16,6 +16,17 @@ TD.MovimentoIA = class MovimentoIA {
 
   melhorMovimento() {
     this._atualizarPosicoes();
+    const rotas = this.estado.rotasTesteOrc?.[this.estado.turno];
+    if (rotas) {
+      for (const unidade of this.aliadas) {
+        if (unidade.jogadorId !== this.jogador.id || unidade.moveu) continue;
+        const alvo = rotas[unidade.territorioId];
+        if (!alvo) continue;
+        const destino = this.estado.destinosDaPeca(unidade).find(d => d.territorio.id === alvo);
+        if (destino) return { unidade, destino };
+      }
+      return null;
+    }
     let melhor = null;
     for (const unidade of this.aliadas.filter(u => u.jogadorId === this.jogador.id)) {
       const origem = unidade.territorioId;
@@ -51,7 +62,7 @@ TD.MovimentoIA = class MovimentoIA {
   _avaliar(unidade, id) {
     const origem = unidade.territorioId;
     const grupo = this._noLocal(this.aliadas, id);
-    if (grupo.length >= 3) return -Infinity;
+    if (!unidade.heroi && grupo.filter(u => !u.heroi).length >= 3) return -Infinity;
 
     const oposicao = this._noLocal(this.inimigas, id);
     const apoioInimigo = this._apoio(this.inimigas, id);
@@ -71,6 +82,7 @@ TD.MovimentoIA = class MovimentoIA {
       this._forca(this._apoio(this.aliadas, origem)) >= this._forca(this._apoio(this.inimigas, origem)) ? 10 : 0;
     const risco = Math.max(0, -vantagem) * 4;
     const confrontar = oposicao.length ? Math.min(4, vantagem * 4) : 0;
+    if (origem === this.estado.altarDeChamas && id !== origem) return -Infinity;
     return avanco + flanco + confrontar - manterControle - manterBatalha - risco - grupo.length;
   }
 
@@ -83,6 +95,11 @@ TD.MovimentoIA = class MovimentoIA {
     }
     for (const objetivo of this.objetivos) {
       const aliadosNoObjetivo = this._noLocal(this.aliadas, objetivo.id).some(u => u !== unidade);
+      if (objetivo.id === this.estado.altarDeChamas) {
+        const passos = ganho(objetivo.id);
+        if (passos > 0) nota = Math.max(nota, passos * 12 + (id === objetivo.id ? 30 : 0));
+        continue;
+      }
       if (aliadosNoObjetivo && !this._noLocal(this.inimigas, objetivo.id).length) continue;
       const passos = ganho(objetivo.id);
       if (!(passos > 0)) continue;
@@ -127,7 +144,7 @@ TD.MovimentoIA = class MovimentoIA {
 
   _forca(unidades) {
     return unidades.reduce((total, unidade) => {
-      const perfil = this.estado.perfilUnidade(unidade.tipo, unidade.jogadorId);
+      const perfil = unidade.heroi ? unidade : this.estado.perfilUnidade(unidade.tipo, unidade.jogadorId);
       return total + ((perfil.forca || 0) + Number(Boolean(perfil.ataqueDeArea))) / 6;
     }, 0);
   }

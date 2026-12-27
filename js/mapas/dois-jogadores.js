@@ -15,6 +15,7 @@ TD.MAPAS["dois-jogadores"] = {
   id: "dois-jogadores",
   nome: "Tabuleiro de dois jogadores",
   jogadores: 2,
+  moverMinas: [["T02-5", "T01-5"], ["T09-5", "T08-5"]],
 
   pecas: [
     // --- lado oeste (Facção Rubra) ---

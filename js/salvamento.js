@@ -119,7 +119,7 @@ window.TD = window.TD || {};
 
     podeSalvar(estado) {
       return (estado.jogadorAtual.ehHumano || estado.fase === "fim") &&
-        !estado.combateEmResolucao && !estado.batalhaAtual && !estado.recolhaEmAndamento &&
+        !estado.auraPesquisa && !estado.evolucaoPendente && !estado.combateEmResolucao && !estado.batalhaAtual && !estado.recolhaEmAndamento &&
         !estado.cartasFase.pendente && !estado.cartasFase._continuarIA;
     },
 
@@ -128,7 +128,7 @@ window.TD = window.TD || {};
       if (!this.podeSalvar(estado)) throw new Error("A partida ainda está em resolução.");
       const partida = {
         versao, modo: parametros.get("modo"), parametros: parametros.toString(),
-        mapa: estado.tabuleiro.mapa.nome, assinatura: assinatura(estado.tabuleiro),
+        mapa: estado.tabuleiro.mapa.nome, assinatura: assinatura(estado.arvore ? new TD.Tabuleiro(estado.tabuleiro.mapa) : estado.tabuleiro),
         fase: estado.fase, turno: estado.turno, salvoEm: new Date().toISOString(),
         estado: codificar({ ...dadosDaPartida(estado), artes })
       };
@@ -137,9 +137,66 @@ window.TD = window.TD || {};
     },
 
     restaurar(estado, partida) {
-      if (partida.assinatura !== assinatura(estado.tabuleiro)) throw new Error("O mapa salvo mudou.");
+      if (partida.assinatura !== assinatura(estado.tabuleiro)) {
+        // Manter as minas e os saldos de partidas iniciadas antes da 2.21a.
+        const mapa = estado.tabuleiro.mapa;
+        const antigo = mapa.moverMinas && new TD.Tabuleiro({ ...mapa, moverMinas: null });
+        if (!antigo || partida.assinatura !== assinatura(antigo)) throw new Error("O mapa salvo mudou.");
+        estado.tabuleiro = antigo;
+      }
       const { dados, cartas, artes } = decodificar(partida.estado);
       const esperados = dadosDaPartida(estado);
+      // Partidas anteriores à expansão não tinham estas opções.
+      if (!Object.hasOwn(dados, "estrategico")) dados.estrategico = false;
+      if (!Object.hasOwn(dados, "altarResolvido")) dados.altarResolvido = false;
+      if (!Object.hasOwn(dados, "cartasPesquisaPendentes")) dados.cartasPesquisaPendentes = [];
+      if (!Object.hasOwn(dados, "pesquisas")) dados.pesquisas = null;
+      if (!Object.hasOwn(dados, "auraPesquisa")) dados.auraPesquisa = null;
+      if (!Object.hasOwn(dados, "reservasOcultas")) dados.reservasOcultas = null;
+      if (!Object.hasOwn(dados, "reservasNaturais")) dados.reservasNaturais = null;
+      if (!Object.hasOwn(dados, "reservasIniciais")) {
+        // Partidas antigas não registravam a ficha original das fontes já reveladas.
+        dados.reservasIniciais = dados.reservasNaturais && new Map([...dados.reservasNaturais].map(
+          ([id, saldo]) => [id, dados.reservasOcultas?.has(id) ? saldo : Math.max(20, saldo)]));
+      }
+      if (!Object.hasOwn(dados, "rotasTesteOrc")) dados.rotasTesteOrc = null;
+      if (!Object.hasOwn(dados, "raciais")) {
+        dados.raciais = false;
+        dados.construtoresUsados = new Set();
+      }
+      if (!Object.hasOwn(dados, "estruturasMovidas")) {
+        dados.estruturasMovidas = new Set();
+        dados.arvore = null;
+      }
+      if (!Object.hasOwn(dados, "criaturas")) dados.criaturas = new Map();
+      if (!Object.hasOwn(dados, "herois")) dados.herois = new Map();
+      if (!(dados.herois instanceof Map) || (dados.herois.size &&
+          (dados.herois.size !== estado.jogadores.length ||
+           !estado.jogadores.every(j => TD.Herois.carta(j, dados.herois.get(j.id)))))) {
+        throw new Error("Seleção de heróis inválida.");
+      }
+      if (!Object.hasOwn(dados, "fichasHerois")) dados.fichasHerois = [];
+      const fichas = dados.fichasHerois;
+      if (!Array.isArray(fichas) || (fichas.length && (fichas.length !== dados.herois.size ||
+          !estado.jogadores.every(j => {
+            const h = fichas.find(u => u.jogadorId === j.id);
+            const f = TD.Herois.carta(j, dados.herois.get(j.id));
+            // A prévia 2.06 usava valores estimados e ataque à distância.
+            if (h && f.id === "sombras" && h.tipo === "distancia") {
+              h.tipo = "infantaria";
+              if (h.nivel === 2 && h.forca === 3 && h.vida === 4) {
+                h.forca = 4;
+                h.vida = 3;
+                if (h.ferimentos === 3) h.ferimentos = 2;
+              }
+            }
+            const perfil = TD.Herois.atributos(f, h?.nivel);
+            return perfil && h?.heroi === true && h.id === "H" + j.id && h.nome === f.nome &&
+              (h.ultimoTurnoEvolucao == null || (Number.isInteger(h.ultimoTurnoEvolucao) && h.ultimoTurnoEvolucao <= dados.turno)) &&
+              h.forca === perfil.forca && h.vida === perfil.vida && h.tipo === (f.tipo === "Distância" ? "distancia" : "infantaria") &&
+              Number.isInteger(h.ferimentos) && h.ferimentos >= 0 && h.ferimentos < h.vida &&
+              Number.isInteger(h.xp) && h.xp >= 0 && (h.territorioId === null || estado.tabuleiro.obter(h.territorioId));
+          })))) throw new Error("Ficha de herói inválida.");
       conferirCampos(dados, esperados.dados);
       conferirCampos(cartas, esperados.cartas);
       const objetivos = estado.tabuleiro.todos().filter(t => t.tipo === "objetivo");
@@ -151,7 +208,9 @@ window.TD = window.TD || {};
             dados.jogadores[i].id === j.id && dados.jogadores[i].faccao === j.faccao && dados.jogadores[i].tipo === j.tipo) ||
           !(artes instanceof Map) || artes.size !== objetivos.length ||
           !objetivos.every(t => /^objetivo-[1-8]$/.test(artes.get(t.id)))) throw new Error("Partida inválida.");
+      if (dados.arvore) estado.posicionarArvore(dados.arvore.id);
       Object.assign(estado, dados);
+      if (estado.herois.size && !estado.fichasHerois.length) estado.posicionarHerois();
       Object.assign(estado.cartasFase, cartas);
       if (!this.podeSalvar(estado)) throw new Error("A partida não está em um ponto de retomada.");
       return artes;

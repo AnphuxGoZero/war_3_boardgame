@@ -48,12 +48,13 @@
       // A conquista pode vir depois do combate, fora do gesto que iniciou a ação.
       const Contexto = window.AudioContext || window.webkitAudioContext;
       const vitoria = this.#efeitos.get("pontos-vitoria");
-      if (Contexto && vitoria && location.protocol !== "file:") {
+      if (Contexto) {
         const preparar = () => {
           if (!this.#ativo) return;
           try {
             this.#contexto ??= new Contexto();
             if (this.#contexto.state !== "running") this.#contexto.resume().catch(() => {});
+            if (!vitoria || location.protocol === "file:") return;
             for (const nome of ["revelar-carta", "pontos-vitoria", "fim-vitoria", "fim-derrota"]) {
               if (this.#sonsPreparados.has(nome)) continue;
               this.#sonsPreparados.set(nome, fetch(this.#efeitos.get(nome).src)
@@ -87,6 +88,28 @@
     rolar(comPreparo = false) {
       this.#tocar(this.#rolagem, 1);
       if (comPreparo) this.#tocar(this.#preparo, .5);
+    }
+
+    coletar(recurso) {
+      const ctx = this.#contexto;
+      if (!this.#ativo || document.hidden || ctx?.state !== "running") return;
+      const ouro = recurso === "ouro";
+      // Duas moedas tilintando ou dois golpes secos em madeira.
+      for (const [i, hz] of (ouro ? [1318, 1760] : [340, 255]).entries()) {
+        const inicio = ctx.currentTime + i * .075;
+        const fim = inicio + (ouro ? .18 : .09);
+        const nota = ctx.createOscillator();
+        const volume = ctx.createGain();
+        nota.type = ouro ? "sine" : "triangle";
+        nota.frequency.setValueAtTime(hz, inicio);
+        if (!ouro) nota.frequency.exponentialRampToValueAtTime(hz * .55, inicio + .035);
+        volume.gain.setValueAtTime(0, inicio);
+        volume.gain.linearRampToValueAtTime(ouro ? .08 : .21, inicio + .003);
+        volume.gain.exponentialRampToValueAtTime(.0001, fim);
+        nota.connect(volume).connect(ctx.destination);
+        nota.start(inicio);
+        nota.stop(fim);
+      }
     }
 
     efeito(nome) {
