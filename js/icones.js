@@ -183,11 +183,26 @@ TD.ICONES_SVG = `
   <path d="M14 23Q18 21 19 17Q21 13 25 14Q20 16 20 22Z" fill="#32c5ed"/>
   <path d="M15 28Q18 28 20 27Q23 29 25 28" fill="none" stroke="#b3f5ff" stroke-width="1.6" stroke-linecap="round"/>
 </symbol>
+<symbol id="ic-inv-vinganca" viewBox="0 0 40 40">
+  <path fill="#282039" stroke="#bcff8d" d="M3 37L8 15L14 5L20 2L26 5L32 15L37 37L25 32L20 38L14 31Z"/>
+  <path fill="#100e20" d="M10 18L20 8L30 18L20 28Z"/>
+  <path fill="#adff57" d="M12 16L19 18L18 21ZM28 16L21 18L22 21Z"/>
+  <path stroke="#b697da" fill="none" stroke-width="2" d="M5 24L20 33L35 24"/>
+</symbol>
 <symbol id="ic-inv-ente" viewBox="0 0 40 40">
   <circle cx="20" cy="20" r="19" fill="#163525"/>
   <path fill="#74ad46" d="M3 19L8 8 15 9 20 2 27 8 34 7 38 19 30 24 9 23Z"/>
   <path fill="#956039" stroke="#482e1c" stroke-width="2" d="M13 12L20 16 27 11 25 23 35 16 30 27 25 28 30 36 20 32 10 36 15 27 8 26 4 16 15 23Z"/>
   <path stroke="#edff76" stroke-width="3" d="M15 19L19 21 M25 19L21 21"/>
+</symbol>
+<symbol id="ic-inv-infernal" viewBox="0 0 40 40">
+ <path fill="#292037" stroke="#ceff43" stroke-width="2" d="M16 11L12 3L20 7L28 3L24 11L35 9L39 24L32 28L27 19L26 26L33 36H23L20 29L17 36H7L14 26L13 19L8 28L1 24L5 9Z"/>
+ <path fill="#cfff35" d="M12 14L20 18L28 14L20 26Z M16 10H24L20 14Z M3 18L11 13L9 19Z M37 18L29 13L31 19Z"/>
+</symbol>
+<symbol id="ic-inv-zumbi" viewBox="0 0 40 40">
+ <path stroke="#241629" stroke-width="3" fill="#a1bf74" d="M13 5L23 3L27 9L24 16L33 19L37 12L39 21L31 26L25 23L26 30L31 37H22L18 29L13 37H6L12 25L6 23L2 13L9 17L15 15Z"/>
+ <path fill="#563c57" d="M12 16L22 19L26 16L27 30L19 27L13 31Z"/>
+ <path stroke="#211225" stroke-width="3" d="M15 9H18M21 8H24M17 14L23 13"/>
 </symbol>
 <symbol id="ic-inv-feral" viewBox="0 0 40 40">
   <path fill="#6d201a" stroke="#ffc174" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
@@ -195,9 +210,15 @@ TD.ICONES_SVG = `
   <path fill="#371010" d="M11 16L18 19 16 22 12 20ZM29 16L22 19 24 22 28 20ZM16 25H24L20 30Z"/>
 </symbol>
 <symbol id="ic-inv-espelho" viewBox="0 0 40 40">
-  <path fill="#18325f" stroke="#85ebff" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
-  <path fill="#a4f8ff" d="M18 8L9 14 11 25 18 31Z M22 8L31 14 29 25 22 31Z"/>
-  <path fill="#23458d" d="M10 16L17 19V22L11 20ZM30 16L23 19V22L29 20Z"/>
+  <path fill="#89151d" stroke="#ff7666" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
+  <path fill="#ffcfab" d="M18 8L9 14 11 25 18 31Z M22 8L31 14 29 25 22 31Z"/>
+  <path fill="#a02022" d="M10 16L17 19V22L11 20ZM30 16L23 19V22L29 20Z"/>
+</symbol>
+<symbol id="ic-avatar" viewBox="0 0 40 40">
+  <path d="M20 1L38 7V21Q35 33 20 39Q5 33 2 21V7Z" fill="#103049" stroke="#99fcff" stroke-width="2"/>
+  <path fill="#86eaff" d="M8 16Q8 6 20 6T32 16L23 19V27L20 31L17 27V19Z"/>
+  <path fill="#f4ffff" d="M3 5L12 12L11 18L5 14ZM37 5L28 12L29 18L35 14ZM8 20L14 22V29L8 25ZM32 20L26 22V29L32 25Z"/>
+  <path fill="#ffca54" stroke="#103049" stroke-width="1.5" d="M20 3L25 10L20 18L15 10Z"/>
 </symbol>
 <symbol id="ic-inv-fenix" viewBox="0 0 40 40">
   <circle cx="20" cy="20" r="19" fill="#202e61" stroke="#ffb240"/>

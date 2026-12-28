@@ -71,19 +71,24 @@ TD.Herois = (() => {
       { nome: "Sifão de Mana", nivel: 2, etapa: "inicio" },
       { nome: "Golpe Flamejante", custo: 1, etapa: "fim-rodada", area: "territorio", excluirConjurador: true, acerto: 1 }],
     lich: [
+      { nome: "Morte e Decomposição", nivel: 3, custo: 4, etapa: "fim-rodada", area: "territorio", excluirConjurador: true, acerto: 3, decomposicao: true },
       { nome: "Ritual Sombrio", nivel: 2, etapa: "pagamento", desconto: 4 },
       { nome: "Nova Congelante", custo: 1, etapa: "fim-rodada", area: "territorio", acerto: 1, congela: true },
       { nome: "Armadura de Gelo", nivel: 2, custo: 2, etapa: "rodada", gelo: true }
     ],
-    sacerdotisa: [{ nome: "Flechas Ardentes", nivel: 2, custo: 2, etapa: "rodada", flechas: true }],
+    sacerdotisa: [{ nome: "Chuva de Estrelas", nivel: 3, custo: 4, etapa: "rodada", area: "estrelas", acerto: 1 },
+      { nome: "Flechas Ardentes", nivel: 2, custo: 2, etapa: "rodada", flechas: true }],
     terror: [
+      { nome: "Inferno", nivel: 3, custo: 4, etapa: "rodada", inferno: true, acerto: 1, invocacao: { nome: "Infernal", tipo: "infantaria", forca: 3, dados: 3, revelada: true } },
       { nome: "Sono", nivel: 2, custo: 2, etapa: "rodada", sono: true },
       { nome: "Aura Vampírica", nivel: 2, etapa: "passiva" },
       { nome: "Enxame de Carniça", custo: 1, etapa: "fim-rodada", area: "inimigos", acerto: 1 }],
-    guardia: [{ nome: "Translocação", nivel: 2, etapa: "permanente" },
+    guardia: [{ nome: "Vingança", nivel: 3, custo: 4, etapa: "rodada", vinganca: true, invocacao: { nome: "Espírito de Vingança", tipo: "infantaria", forca: 5, dados: 1, revelada: true } },
+      { nome: "Translocação", nivel: 2, etapa: "permanente" },
       { nome: "Golpe Sombrio", nivel: 2, custo: 2, etapa: "rodada", sombra: true },
       { nome: "Leque de Facas", custo: 1, etapa: "fim-rodada", area: "inimigos" }],
     cripta: [
+      { nome: "Enxame de Gafanhotos", nivel: 3, custo: 4, etapa: "rodada", gafanhotos: true, acerto: 2 },
       { nome: "Carapaça Espinhosa", nivel: 2, etapa: "passiva" },
       { ...invocacao("Besouro Carniceiro", 1, 4, 595, 160), besouro: true },
       { nome: "Empalar", custo: 1, etapa: "fim-rodada", area: "terrestre", acerto: 4 }],
@@ -91,7 +96,8 @@ TD.Herois = (() => {
       { nome: "Avatar", nivel: 3, custo: 4, etapa: "inicio", avatar: true },
       { nome: "Martelo da Tempestade", custo: 1, etapa: "martelo", martelo: true },
       { nome: "Trovoada", nivel: 2, custo: 2, etapa: "fim-rodada", area: "inimigos" }],
-    demonios: [{ nome: "Evasão", nivel: 2, etapa: "passiva" },
+    demonios: [{ nome: "Metamorfose", nivel: 3, custo: 4, etapa: "inicio", metamorfose: true },
+      { nome: "Evasão", nivel: 2, etapa: "passiva" },
       { nome: "Imolação", nivel: 2, custo: 2, etapa: "fim-rodada", area: "inimigos" }],
     mestre: [
       invocacao("Imagem Espelhada", 0, 1, 290, 440, 0),
@@ -99,10 +105,12 @@ TD.Herois = (() => {
       { nome: "Tempestade de Lâminas", nivel: 3, custo: 4, etapa: "rodada", area: "inimigos", acerto: 3 }
     ],
     vidente: [
+      { nome: "Terremoto", nivel: 3, custo: 4, etapa: "fim-movimento" },
       invocacao("Espírito Feral", 4, 1, 587, 440),
       { nome: "Corrente de Raios", nivel: 2, custo: 2, etapa: "fim-rodada", area: "corrente" }
     ],
-    tauren: [{ nome: "Aura de Resistência", nivel: 2, etapa: "permanente" },
+    tauren: [{ nome: "Reencarnação", nivel: 3, custo: 4, etapa: "reacao" },
+      { nome: "Aura de Resistência", nivel: 2, etapa: "permanente" },
       { nome: "Onda de Choque", custo: 1, etapa: "fim-rodada", area: "inimigos" }],
     paladino: [
       { nome: "Ressurreição", nivel: 3, custo: 4, etapa: "fim-rodada", ressurreicao: true },
@@ -111,15 +119,18 @@ TD.Herois = (() => {
       { nome: "Aura de Devoção", nivel: 2, etapa: "permanente" }
     ],
     cavaleiro: [
+      { nome: "Animar Mortos", nivel: 3, custo: 4, etapa: "rodada", zumbis: true, invocacao: { nome: "Zumbi", tipo: "infantaria", forca: 1, dados: 1, revelada: true } },
       { nome: "Pacto da Morte", nivel: 2, etapa: "mover", custo: 0 },
       { nome: "Aura Profana", nivel: 2, etapa: "permanente" },
       { nome: "Espiral da Morte", custo: 1, etapa: "defesa" }],
     sombras: [
+      { nome: "Grande Vodu", nivel: 3, custo: 4, etapa: "rodada", vodu: true },
       { nome: "Onda de Cura", custo: 1, etapa: "defesa" },
       { nome: "Hex", custo: 2, etapa: "rodada", nivel: 2 },
       invocacao("Totem da Serpente", 2, 3, 864, 440)
     ],
-    bosque: [{ nome: "Aura de Espinhos", nivel: 2, etapa: "passiva" },
+    bosque: [{ nome: "Tranquilidade", nivel: 3, custo: 4, etapa: "rodada", tranquilidade: true },
+      { nome: "Aura de Espinhos", nivel: 2, etapa: "passiva" },
       { ...invocacao("Força da Natureza", 2, 1, 435, 701), natureza: true },
       { nome: "Raízes Enredantes", custo: 1, etapa: "rodada" }]
   };
@@ -151,6 +162,11 @@ TD.Herois = (() => {
     TD.Interface.ativarConsultaMagias();
     const escolha = opcoes.some(o => !o.dono);
     confirmar.disabled = escolha;
+    if (escolha) {
+      const tituloPainel = janela.querySelector("h2");
+      tituloPainel.tabIndex = -1;
+      tituloPainel.autofocus = true;
+    }
     let selecionado;
     for (const { ficha: f, dono, cor } of opcoes) {
       const item = document.createElement(escolha ? "div" : "article");
@@ -164,8 +180,10 @@ TD.Herois = (() => {
       item.querySelector("small").textContent = dono ? f.tipo + " · " + dono : f.tipo;
       item.querySelector("strong").textContent = f.nome;
       ficha.querySelector("small + span").innerHTML = f.situacao || `Força ${f.forca} · ${vidaVisual(f)}`;
-      item.insertAdjacentHTML("beforeend", TD.Interface.magiasDoHeroi(f.id, { ...f, nivel: f.nivel || 1 }));
+      item.insertAdjacentHTML("beforeend", TD.Interface.magiasDoHeroi(f.id, { ...f, nivel: f.nivel || 1 }, undefined, escolha));
       if (escolha) {
+        retrato.insertAdjacentHTML("beforeend", vidaVisual(f));
+        ficha.querySelector("small + span").textContent = "Força " + f.forca;
         ficha.setAttribute("aria-pressed", "false");
         ficha.onclick = () => {
           selecionado = f.id;
@@ -180,7 +198,8 @@ TD.Herois = (() => {
     if (acao !== "Voltar") {
       const sair = document.createElement("a");
       sair.href = "index.html";
-      sair.textContent = "Menu inicial";
+      sair.className = "btn-salvar-partida";
+      sair.textContent = "Voltar ao menu";
       confirmar.before(sair);
     }
     return new Promise(resolve => {
@@ -287,26 +306,26 @@ TD.Herois = (() => {
   }
 
   function revelar(estado, inicio = false) {
-    return painel("Heróis escolhidos", "Movimento de até 2 casas · Habilidades de combate em implementação.",
+    return painel("Heróis escolhidos", "Movimento de até 2 casas",
       estado.jogadores.map(j => ({
         ficha: { ...carta(j, estado.herois.get(j.id)), situacao: situacao(estado, j), nivel: estado.altarDoJogador(j)?.nivel }, dono: j.nome + (j.ehHumano ? "" : " · IA"), cor: j.cor
       })), inicio ? "Continuar" : "Voltar");
   }
 
-  // Filtro temporário para testar a evolução. Use null para liberar o elenco completo.
-  const elencoEmTeste = {
+  // Adversários fixos da Batalha teste.
+  const heroisDoDuelo = {
     azul: "arquimago", rubra: "sombras", elfos: "sacerdotisa", "mortos-vivos": "lich"
   };
 
   async function escolher(estado) {
     const locais = estado.jogadores.filter(j => j.ehHumano);
     for (const j of estado.jogadores) {
-      const lista = cartas[j.faccao].filter(f => !elencoEmTeste || f.id === elencoEmTeste[j.faccao]);
+      const lista = cartas[j.faccao];
       let id;
       if (j.ehHumano) {
         const nome = TD.CONFIG.faccoes[j.faccao].nome;
         if (locais.length > 1) await painel(j.nome, "Passe o aparelho para quem joga com " + nome + ".", [], "Estou pronto");
-        id = await painel(nome, elencoEmTeste ? "Teste de evolução · Início no nível 1" : "Escolha secreta · Nível 1 · Movimento e combate básicos.",
+        id = await painel(nome, "Escolha seu herói · Nível 1",
           lista.map(f => ({ ficha: f, cor: j.cor })), "Confirmar");
       } else id = lista[Math.floor(Math.random() * lista.length)].id;
       estado.herois.set(j.id, id);
@@ -319,11 +338,11 @@ TD.Herois = (() => {
     const opcoes = cartas[jogador.faccao].map(f => ({
       ficha: { ...f, ...atributos(f, nivel) }, cor: jogador.cor
     }));
-    return painel("Escolha seu herói", "Nível " + nivel + " · Algumas habilidades ainda estão em desenvolvimento.", opcoes, "Confirmar");
+    return painel("Escolha seu herói", "Nível " + nivel, opcoes, "Confirmar");
   }
 
   function prepararTeste(estado, centro, escolhido, nivel = 2) {
-    for (const j of estado.jogadores) estado.herois.set(j.id, (j.ehHumano && escolhido) || elencoEmTeste?.[j.faccao] || cartas[j.faccao][0].id);
+    for (const j of estado.jogadores) estado.herois.set(j.id, (j.ehHumano && escolhido) || heroisDoDuelo?.[j.faccao] || cartas[j.faccao][0].id);
     estado.posicionarHerois();
     for (const h of estado.fichasHerois) Object.assign(h, estado.atributosHeroi(h, nivel), { territorioId: centro });
   }

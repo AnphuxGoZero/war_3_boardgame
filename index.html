@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.40d">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.46v">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -126,23 +126,26 @@
         <span class="titulo-inicial-nome">Warcraft III</span><span class="somente-leitor"> - </span><span class="titulo-inicial-subtitulo">Boardgame</span>
       </h1>
       <div id="modos-jogo" class="modos-jogo" role="group" aria-label="Modos de jogo">
+        <div class="abas-edicao" role="group" aria-label="Edição">
+          <button type="button" class="retorno-trono" data-edicao="reino" aria-pressed="true">Reino do Caos</button>
+          <button type="button" class="modo-trono" data-edicao="trono" aria-pressed="false">Trono Gelado</button>
+        </div>
         <a class="modo-jogo modo-normal" href="?modo=normal&amp;configurar=1&amp;edicao=reino">
-          <strong>Reino do Caos</strong>
-          <span>Jogo básico</span>
+          <strong>Nova partida</strong>
+          <span>Jogue no modo clássico</span>
         </a>
-        <a class="modo-jogo modo-trono" href="?edicao=trono">
-          <strong>Trono Gelado</strong>
-          <span>Expansão com heróis e criaturas</span>
+        <a class="modo-batalha" href="?modo=batalha&amp;configurar=1" aria-label="Batalha teste" title="Batalha teste">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <path d="M14 17 3 6V3h3l11 11M13 18l5-5m-2.5 2.5L21 21m-1 0 1-1"/>
+            <path d="m14.5 8.5 5.5-5.5h1v3l-5 5M8.5 14.5 6 17m5 1-5-5m2.5 2.5L3 21m1 0-1-1"/>
+          </svg>
         </a>
-        <a class="modo-jogo modo-batalha" href="?modo=batalha&amp;configurar=1">
-          <strong>Batalha teste</strong>
-          <span>Teste cartas e habilidades.</span>
-        </a>
-        <button type="button" id="opcoes-iniciais" class="modo-jogo" aria-haspopup="dialog" aria-controls="menu-inicial-opcoes">
-          <strong>Opções</strong>
-          <span>Som, IA, coleta e jogo offline.</span>
+        <button type="button" id="opcoes-iniciais" aria-label="Opções" title="Opções" aria-haspopup="dialog" aria-controls="menu-inicial-opcoes">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2h4l.6 2.6 1.8.8 2.3-1.3 2.8 2.8-1.3 2.3.8 1.8 2 .4v3.2l-2 .4-.8 1.8 1.3 2.3-2.8 2.8-2.3-1.3-1.8.8L14 24h-4l-.6-2.6-1.8-.8-2.3 1.3-2.8-2.8 1.3-2.3L3 15l-2-.4v-3.2l2-.4.8-1.8-1.3-2.3 2.8-2.8 2.3 1.3 1.8-.8Z" transform="translate(1.2 .3) scale(.9)"/>
+            <circle cx="12" cy="12" r="3.5"/>
+          </svg>
         </button>
-        <a class="modo-jogo retorno-trono" href="index.html" hidden><strong>Voltar ao menu</strong></a>
         <button id="carregar-partida" class="modo-jogo modo-carregar" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos" hidden>
           <strong>Carregar partida</strong>
           <span id="resumo-partidas-salvas">Nenhuma partida salva</span>
@@ -155,6 +158,16 @@
           <div class="opcoes-raca"></div>
         </dialog>
         <input type="hidden" name="modo" value="normal">
+        <fieldset id="jogadores-partida" aria-label="Jogadores" hidden disabled>
+          <input type="hidden" name="locais">
+          <input type="hidden" name="pessoas" value="1">
+          <div class="filtro-jogadores" role="group" aria-label="Quantidade de jogadores">
+            <h3 id="titulo-mapa">Jogadores</h3>
+            <button type="button" value="2">2</button>
+            <button type="button" value="3">3</button>
+            <button type="button" value="4">4</button>
+          </div>
+        </fieldset>
         <div class="lados-partida">
           <section aria-labelledby="titulo-seu-lado">
             <h3 id="titulo-seu-lado">Você</h3>
@@ -165,40 +178,34 @@
             <ul id="cartoes-outro-lado"></ul>
           </section>
         </div>
-        <fieldset id="escolha-mapa" class="escolha-mapa" hidden disabled>
-          <legend>Escolha o mapa</legend>
-          <input type="hidden" name="locais">
-          <label class="pessoas-locais">Neste aparelho
-            <input type="hidden" name="pessoas" value="1">
-            <button type="button" aria-haspopup="dialog"></button>
-          </label>
-          <div class="filtro-jogadores" role="group" aria-label="Quantidade de jogadores">
-            Total
-            <button type="button" value="2">2</button>
-            <button type="button" value="3">3</button>
-            <button type="button" value="4">4</button>
-          </div>
+        <fieldset id="escolha-mapa" class="escolha-mapa" aria-label="Mapa e coleta" hidden disabled>
           <div id="opcoes-mapa" class="opcoes-mapa"></div>
           <div class="opcoes-expansao">
-            <label class="modo-estrategico" id="opcao-reservas">Coleta
-              <select name="reservas" aria-label="Modo de coleta">
-                <option value="0">Dados</option>
-                <option value="1">Fixa</option>
-                <option value="ocultas" selected>Oculta</option>
-              </select>
-            </label>
-            <label class="modo-estrategico" title="Pesquisa de Feitiços substitui as compras por batalha">
-              <input type="checkbox" name="pesquisa" value="1" checked> Pesquisa
-            </label>
-            <label class="modo-estrategico" id="opcao-raciais">
-              <input type="checkbox" name="raciais" value="1" checked> Raciais
-            </label>
-            <label class="modo-estrategico" id="opcao-criaturas">
-              <input type="checkbox" name="criaturas" value="1" checked> Criaturas
-            </label>
-            <label class="modo-estrategico" id="opcao-herois">
-              <input type="checkbox" name="herois" value="1" checked> Heróis (prévia)
-            </label>
+            <div id="opcao-reservas" role="radiogroup" aria-labelledby="titulo-coleta">
+              <strong id="titulo-coleta">Coleta de recursos</strong>
+              <label>
+                <input type="radio" name="reservas" value="0" aria-describedby="desc-dados">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3" d="M7.5 7.5h0M12 12h0M16.5 16.5h0"/></svg>
+                Dados
+              </label>
+              <label>
+                <input type="radio" name="reservas" value="1" aria-describedby="desc-fixa">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/></svg>
+                Fixa
+              </label>
+              <label>
+                <input type="radio" name="reservas" value="ocultas" aria-describedby="desc-oculta" checked>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14M12 17h0"/></svg>
+                Oculta
+              </label>
+              <span id="desc-dados">Cada dado rende de 1 a 3 recursos. O segundo 3 na mesma mina ou floresta esgota a reserva.</span>
+              <span id="desc-fixa">Cada mina e floresta começa com 20 recursos.</span>
+              <span id="desc-oculta">A primeira coleta revela a reserva oculta.</span>
+            </div>
+            <input type="hidden" name="pesquisa" value="1">
+            <input type="hidden" name="raciais" value="1">
+            <input type="hidden" name="criaturas" value="1">
+            <input type="hidden" name="herois" value="1">
           </div>
           <label class="modo-estrategico" hidden>
             <input type="checkbox" name="estrategico" value="1" disabled>
@@ -236,7 +243,7 @@
         </fieldset>
         <p id="aviso-configurar-partida" role="status" hidden></p>
         <div class="acoes-partida">
-          <a class="voltar-menu" href="index.html">Voltar ao menu</a>
+          <a class="voltar-menu btn-salvar-partida" href="index.html">Voltar ao menu</a>
           <button class="btn-avancar" type="submit">Iniciar partida</button>
         </div>
       </form>
@@ -252,7 +259,7 @@
         <button id="salvar-partida" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Salvar partida</button>
         <button id="carregar-no-jogo" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="tela-salvamentos">Carregar partida</button>
         <button id="reiniciar-mapa" class="btn-salvar-partida" type="button">Reiniciar o mapa</button>
-        <a class="btn-salvar-partida" href="index.html">Menu inicial</a>
+        <a class="btn-salvar-partida" href="index.html">Voltar ao menu</a>
       </div>
       <div class="turno" id="indicador-turno" tabindex="-1">
         <span class="turno-num">Turno <strong id="turno-numero">1</strong></span>
@@ -615,23 +622,23 @@
   <script src="js/regras/construcoes.js"></script>
   <script src="js/regras/movimento.js"></script>
   <script src="js/regras/recolha.js"></script>
-  <script src="js/regras/combate.js?v=2.40d"></script>
-  <script src="js/regras/experiencia.js?v=2.40d"></script>
-  <script src="js/regras/cartas-batalha.js?v=2.40d"></script>
+  <script src="js/regras/combate.js?v=2.46v"></script>
+  <script src="js/regras/experiencia.js?v=2.46v"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.46v"></script>
   <script src="js/regras/cartas-fase.js?v=2.31r"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/regras/herois.js?v=2.40d"></script>
-  <script src="js/estado.js?v=2.40d"></script>
+  <script src="js/regras/herois.js?v=2.46v"></script>
+  <script src="js/estado.js?v=2.46v"></script>
   <script data-menu src="js/salvamento.js?v=2.29e"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js?v=2.26h"></script>
   <script src="js/ia.js?v=2.26i"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.40d"></script>
-  <script data-configurar src="js/render.js?v=2.35a"></script>
+  <script data-configurar src="js/icones.js?v=2.46v"></script>
+  <script data-configurar src="js/render.js?v=2.46v"></script>
   <script src="js/som-da-partida.js?v=2.31c"></script>
-  <script src="js/ui.js?v=2.40d"></script>
-  <script data-menu src="js/main.js?v=2.40d"></script>
+  <script src="js/ui.js?v=2.46v"></script>
+  <script data-menu src="js/main.js?v=2.46v"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

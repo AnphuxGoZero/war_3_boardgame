@@ -309,6 +309,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     for (const tipo of ["operario", ...TD.Combate.ordemDosAtaques, "grupo"]) {
       estado.eventos.on(`${tipo}:moveu`, () => this._desenharFichas());
     }
+    estado.eventos.on("fenix:invocada", () => this._desenharFichas());
     estado.eventos.on("besouro:invocado", () => this._desenharFichas());
     estado.eventos.on("combate:mudou", () => {
       this._desenharFichas();
@@ -826,7 +827,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const faccao = this.config.faccoes[jogador.faccao]?.nome || jogador.nome;
     const rotulo = `${acao} ${this.estado.rotuloDaTropa(unidade, nivel)} · ${faccao}${efeito ? ` · ${efeito}` : ""}`;
     const besouros = unidade.heroi ? unidade.fenix ? 1 : unidade.besouros || 0 : 0;
-    const href = "#" + (unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel));
+    const href = unidade.avatar ? "#ic-avatar" : "#" + (unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel));
     const ficha = this._el(besouros ? "g" : "use", {
       ...(besouros ? { transform: `translate(${x - tamanho / 2} ${y - tamanho / 2}) scale(${tamanho / 40})` } : { href }),
       class: `ficha-combate ficha-${unidade.tipo}${movel ? " ficha-movel" : ""}`,

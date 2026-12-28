@@ -1,5 +1,5 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "2.40d";
+const versao = "2.46v";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
@@ -7,11 +7,11 @@ const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
   ...Array.from({ length: 24 }, (_, i) => `criaturas/${i + 1}.webp`),
-  "herois/retratos.webp", "retratos/tocas.png", "retratos/onda-cura.webp", "retratos/nevasca.png", "retratos/hex.webp", "retratos/totem.png", "retratos/elemental.png",
+  "herois/avatar.jpg", "herois/retratos.webp", "retratos/tocas.png", "retratos/onda-cura.webp", "retratos/nevasca.png", "retratos/hex.webp", "retratos/totem.png", "retratos/elemental.png",
   ...[1, 4, 6, 8].map(n => `herois/foto-${n}.png`),
   "criaturas/foto-1.png", "criaturas/foto-2.png", "criaturas/foto-3.png", "criaturas/foto-4.png", "criaturas/foto-5.png",
   ...faccoes.map(id => "construcoes/" + id + "-campo.webp"), "construcoes/azul-clareira.webp",
-  "trono.jpg", "trono-vertical.jpg", "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
+  "trono.webp", "trono-vertical.webp", "inicio.webp", "inicio-vertical.webp", "chuva-inicio.png", "retratos/unidades.webp",
   ...["soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
   ...["vazio", "montanha", "floresta", "floresta-parcial", "floresta-exaurida",
     "mina", "mina-parcial", "mina-exaurida", "pv-1", "pv-2",

@@ -440,9 +440,45 @@
 
   function navegarNoMenu() {
     const menu = document.getElementById("modos-jogo");
+    const descricaoPartida = menu.querySelector(".modo-normal span");
+    const descricaoReino = descricaoPartida.textContent;
     const modelo = document.getElementById("configurar-partida").cloneNode(true);
     let carregamento;
     let revisao = 0;
+    const tela = document.getElementById("tela-inicial");
+    const abas = menu.querySelectorAll("[data-edicao]");
+    const chave = "war3.edicao";
+    function trocarEdicao(edicao) {
+      if (menu.hidden || tela.classList.contains("trono") === (edicao === "trono")) return;
+      history.replaceState(null, "", "?edicao=" + edicao);
+      exibir();
+    }
+    for (const aba of abas) {
+      aba.onclick = () => trocarEdicao(aba.dataset.edicao);
+      aba.onkeydown = evento => {
+        if (!["ArrowLeft", "ArrowRight"].includes(evento.key)) return;
+        evento.preventDefault();
+        const alvo = abas[evento.key === "ArrowLeft" ? 0 : 1];
+        alvo.focus();
+        alvo.click();
+      };
+    }
+    let inicio;
+    tela.addEventListener("touchstart", evento => {
+      inicio = !menu.hidden && evento.touches.length === 1 && !document.querySelector("dialog[open]")
+        ? evento.touches[0] : null;
+    }, { passive: true });
+    tela.addEventListener("touchcancel", () => { inicio = null; });
+    tela.addEventListener("touchend", evento => {
+      if (!inicio) return;
+      const fim = evento.changedTouches[0];
+      const dx = fim.clientX - inicio.clientX;
+      const dy = fim.clientY - inicio.clientY;
+      inicio = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      if (evento.cancelable) evento.preventDefault();
+      trocarEdicao(dx < 0 ? "trono" : "reino");
+    }, { passive: false });
 
     // A entrada direta na configuração já inclui estes scripts.
     function prepararMapas() {
@@ -461,19 +497,22 @@
       const atual = ++revisao;
       const destino = new URLSearchParams(location.search);
       const tipo = destino.get("modo");
+      try {
+        if (!tipo && !destino.has("edicao") && localStorage.getItem(chave) === "trono") destino.set("edicao", "trono");
+        if (destino.has("edicao")) localStorage.setItem(chave, destino.get("edicao"));
+      } catch { /* O menu também funciona sem armazenamento local. */ }
       const trono = destino.get("edicao") === "trono";
-      const tela = document.getElementById("tela-inicial");
       const mudou = tela.classList.contains("trono") !== trono;
       tela.classList.toggle("trono", trono);
-      tela.querySelector(".titulo-inicial-subtitulo").textContent = trono ? "Trono Gelado" : "Boardgame";
+      tela.querySelector(".titulo-inicial-subtitulo").textContent = trono ? "Expansão" : "Boardgame";
       const normal = menu.querySelector(".modo-normal");
+      descricaoPartida.textContent = trono ? "Jogue com heróis" : descricaoReino;
       normal.href = "?modo=normal&configurar=1&edicao=" + (trono ? "trono" : "reino");
-      normal.querySelector("strong").textContent = trono ? "Nova partida" : "Reino do Caos";
-      normal.querySelector("span").textContent = trono ? "Escolha o mapa e as raças." : "Jogo básico";
       menu.querySelector(".modo-batalha").href = "?modo=batalha&configurar=1" + (trono ? "&edicao=trono" : "");
-      menu.querySelector(".modo-trono").hidden = trono;
-      menu.querySelector(".retorno-trono").hidden = !trono;
-      if (mudou && !menu.hidden) (trono ? normal : menu.querySelector(".modo-trono")).focus({ preventScroll: true });
+      for (const aba of abas) aba.setAttribute("aria-pressed", String(aba.dataset.edicao === (trono ? "trono" : "reino")));
+      if (mudou && !menu.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        tela.querySelector(".clima-inicial").animate([{ opacity: .55 }, { opacity: 1 }], 320);
+      }
       if (destino.get("configurar") === "1" && ["normal", "batalha"].includes(tipo)) {
         if (!TD.miniaturaDoMapa || carregamento) {
           try {
@@ -548,14 +587,11 @@
         opcoesMapa.append(cartao);
       }
       opcoesMapa.append(escolha.querySelector(".opcoes-expansao"), formulario.elements.estrategico.parentElement);
-      const { herois, criaturas } = formulario.elements;
-      if (reino) {
-        formulario.elements.reservas.value = "0";
-        for (const campo of opcoesMapa.querySelectorAll(".opcoes-expansao input")) campo.checked = false;
-      }
-      herois.onchange = () => { if (herois.checked) criaturas.checked = true; };
-      criaturas.onchange = () => { if (!criaturas.checked) herois.checked = false; };
-      const filtros = escolha.querySelectorAll(".filtro-jogadores button");
+      if (reino) formulario.elements.reservas.value = "0";
+      for (const campo of opcoesMapa.querySelectorAll(".opcoes-expansao input[type=hidden]")) campo.disabled = !trono;
+      const jogadores = formulario.querySelector("#jogadores-partida");
+      jogadores.hidden = jogadores.disabled = false;
+      const filtros = jogadores.querySelectorAll(".filtro-jogadores button");
       const ultimos = new Map();
       function filtrarMapas(quantidade) {
         const atual = opcoesMapa.querySelector("input[name=mapa]:checked");
@@ -636,6 +672,7 @@
       cartao.append(rotulo);
       return cartao;
     }
+    const pessoasPorLugar = new Set();
     function atualizarCartoes(lista, faccoes, locais) {
       faccoes.forEach((faccao, indice) => {
         const { nome, cor } = config.faccoes[faccao];
@@ -644,10 +681,32 @@
         cartao.querySelector(".brasao")?.remove();
         cartao.querySelector("span").before(TD.brasao(faccao));
         const numero = locais.indexOf(faccao) + 1;
-        cartao.querySelector("span").textContent = locais.length > 1
-          ? (numero ? "J" + numero : "IA") + " · " + nome : nome;
-        const abrir = cartao.querySelector("button");
+        cartao.querySelector("span").textContent = nome;
+        const abrir = cartao.querySelector("button[aria-haspopup]");
         if (abrir) abrir.setAttribute("aria-label", `${abrir.dataset.rotulo} · ${nome}`);
+        if (batalha) return;
+        const lugar = lista === cartoesSeuLado ? "aliado" : indice;
+        let controle = cartao.querySelector(".controle-local");
+        if (!controle) {
+          controle = document.createElement("button");
+          controle.type = "button";
+          controle.className = "controle-local";
+          controle.disabled = faccao === jogador.value;
+          controle.onclick = () => {
+            if (!pessoasPorLugar.delete(lugar)) pessoasPorLugar.add(lugar);
+            atualizarLados();
+          };
+          cartao.append(controle);
+        }
+        const desenho = numero
+          ? '<circle cx="10" cy="6" r="3.3"/><path d="M3.5 17a6.5 5.5 0 0 1 13 0Z"/>'
+          : '<path d="M10 3v3"/><rect x="3" y="6" width="14" height="11" rx="3"/><path d="M7.5 11v1m5-1v1"/>';
+        controle.innerHTML = `<svg aria-hidden="true" viewBox="0 0 20 20">${desenho}</svg>`;
+        if (numero) controle.append(String(numero));
+        controle.title = nome + " · " + (numero ? "Jogador " + numero : "IA") +
+          (controle.disabled ? "" : numero ? " · Trocar para IA" : " · Trocar para pessoa");
+        controle.setAttribute("aria-label", controle.title);
+        controle.setAttribute("aria-pressed", String(numero > 0));
       });
       while (lista.children.length > faccoes.length) lista.lastElementChild.remove();
     }
@@ -682,17 +741,9 @@
       const rivais = faccoes.filter(id => id !== jogador.value && !equipe?.includes(id));
       tituloSeuLado.textContent = equipe ? "Sua equipe" : "Você";
       tituloOutroLado.textContent = equipe ? "Equipe rival" : rivais.length > 1 ? "Adversários" : "Adversário";
-      const pessoas = formulario.elements.pessoas;
-      if (!batalha) {
-        pessoas.value = Math.min(Number(pessoas.value) || 1, faccoes.length);
-        const opcoes = {};
-        faccoes.forEach((_, i) => {
-          const ia = faccoes.length - i - 1;
-          opcoes[i + 1] = (i + 1) + (i ? " pessoas" : " pessoa") + (ia ? " + " + ia + " IA" : "");
-        });
-        configurarLista(formulario.querySelector(".pessoas-locais button"), pessoas, "Pessoas neste aparelho", opcoes);
-      }
-      const locais = [jogador.value, ...rivais, ...aliados].slice(0, Number(pessoas.value));
+      const locais = [jogador.value, ...rivais.filter((_, i) => pessoasPorLugar.has(i))];
+      if (pessoasPorLugar.has("aliado")) locais.push(...aliados);
+      formulario.elements.pessoas.value = locais.length;
       formulario.elements.locais.value = locais.join(",");
       atualizarCartoes(cartoesSeuLado, [jogador.value, ...aliados], locais);
       atualizarCartoes(cartoesOutroLado, rivais, locais);
@@ -729,6 +780,14 @@
     }
     estado.criaturas = TD.Combate.sortearCriaturas(objetivos, pilhas);
     TD.Herois.prepararTeste(estado, centro, escolhido, nivelHerois);
+    if (escolhido === "vidente" && nivelHerois === 3) {
+      const rival = estado.jogadores.find(j => !j.ehHumano);
+      const local = estado.tabuleiro.obter(centro);
+      const alvo = estado.tabuleiro.todos().find(t => TD.Hex.distancia(local, t) === 2 &&
+        t.tipo !== "montanha" && !estado.criaturas.has(t.id));
+      if (rival && alvo) estado.fortes.push({ id: `F${estado.proximoForteId++}`, jogadorId: rival.id,
+        territorioId: alvo.id, operario: null, turnoDisponivel: estado.turno });
+    }
     // Permite testar o Pacto da Morte antes do primeiro movimento do duelo.
     if (escolhido === "cavaleiro" && nivelHerois >= 2) {
       const humano = estado.jogadores.find(j => j.ehHumano);
@@ -808,12 +867,17 @@
         estado.distancia.push(TD.Distancia.criar(jogadorId, 2, distancia), TD.Distancia.criar(jogadorId, 3, voadora));
       }
       if (teste?.cartasExclusivas) estado.experiencia.set(jogadorId, TD.Experiencia.preparar(faccao, { maoExclusiva: true }));
-      if (jogador.ehHumano && faccao === "azul" && nivelHerois === 3) {
+      if (jogador.ehHumano && (faccao === "azul" || (["rubra", "mortos-vivos", "elfos"].includes(faccao) && escolhido)) && nivelHerois === 3) {
         const { mao, compra } = estado.experiencia.get(jogadorId);
         while (mao.reduce((s, c) => s + TD.Experiencia.mana(c), 0) < 4) {
           const i = compra.findIndex(c => TD.Experiencia.mana(c) === 2);
           if (i < 0) break;
           mao.push(...compra.splice(i, 1));
+        }
+        // Reserve uma carta separada para o Martelo após pagar Avatar no duelo.
+        if (escolhido === "rei") {
+          const i = compra.findIndex(c => TD.Experiencia.mana(c) === 1);
+          if (i >= 0) mao.push(...compra.splice(i, 1));
         }
       }
       // A mão exclusiva só fornece 1 de mana. Reserve 2 para Sono ou Besouro.
