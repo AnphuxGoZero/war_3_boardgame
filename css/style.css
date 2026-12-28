@@ -273,6 +273,16 @@ html, body {
 #menu-inicial-opcoes button[data-chave] { display: flex; padding: 8px 10px; text-align: left; align-items: center; justify-content: space-between; gap: 10px; font-size: .9rem; }
 #menu-inicial-opcoes [data-valor] { color: #ffebbb; flex: none; }
 #menu-inicial-opcoes small:empty { display: none; }
+#menu-inicial-opcoes .estilo-magias {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  margin: 4px 0; padding: 0; border: 0; min-width: 0;
+}
+.estilo-magias legend { margin: 0 auto 6px; font-size: .9rem; }
+#menu-inicial-opcoes [data-estilo] {
+  display: grid; justify-items: center; gap: 4px; padding: 7px; font-size: .9rem;
+}
+.estilo-magias :is(svg, img) { width: 40px; height: 40px; }
+.estilo-magias [aria-pressed="true"]::after { top: 6px; }
 #menu-inicial-opcoes p { max-width: 30ch; margin-bottom: 0; font-size: .9rem; }
 #versao-jogo {
   position: absolute;
@@ -311,6 +321,13 @@ html, body {
   list-style: none;
 }
 .configurar-partida.modo-batalha .lados-partida ul { min-height: 34px; }
+/* Distribui os cartões sem mudar a ordem dos jogadores nem criar equipes. */
+@media (max-width: 559px), (min-height: 451px) {
+  .lados-partida.quatro-livres { grid-template-rows: auto repeat(2, var(--linha-raca)); row-gap: 4px; }
+  .quatro-livres section, .quatro-livres ul { display: contents; }
+  .quatro-livres #titulo-seu-lado { grid-column: 1 / -1; margin-bottom: 1px; }
+  .quatro-livres #titulo-outro-lado { display: none; }
+}
 .cartao-faccao-partida {
   position: relative;
   display: flex;
@@ -475,7 +492,7 @@ html, body {
 .configurar-partida:has(#cartoes-outro-lado > :only-child) {
   --folga-mapas: calc(2 * (var(--linha-raca) + 4px));
 }
-.configurar-partida:has(#cartoes-outro-lado > :nth-child(2):last-child) {
+.configurar-partida:has(#cartoes-outro-lado > :nth-child(2)) {
   --folga-mapas: calc(var(--linha-raca) + 4px);
 }
 .opcoes-mapa {
@@ -2815,6 +2832,15 @@ body:has(#cartao-adversario[open]) .miniatura-cidade[aria-controls="cartao-adver
   color: #ffe5a6;
   font-weight: bold;
 }
+.coleta-central.coleta-dados {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 32vh;
+  gap: 12px;
+}
+.coleta-dados small { position: static; }
+.coleta-dados .lote-coleta > svg { width: clamp(24px, min(10vw, 9vh), 38px); }
 @keyframes revelar-recurso {
   from { opacity: 0; transform: translateY(5px) scale(.65); }
   70% { transform: scale(1.08); }
@@ -5373,6 +5399,45 @@ button.cidade-vaga:disabled { opacity: .5; cursor: default; }
   .escolha-aura footer { margin-top: 4px; }
 }
 
+.versos-magia { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .versos-magia {
+    display: grid; place-items: center; position: absolute; inset: 0 0 25%;
+    color: #76ffda; pointer-events: none;
+  }
+  .versos-magia i {
+    grid-area: 1 / 1; width: 23%; aspect-ratio: 3 / 4;
+    border: 2px solid #ffda8a; border-radius: 12%;
+    background: radial-gradient(circle, #fff5ce 6%, currentColor 8%, #153150 30%, #0b1428);
+    box-shadow: inset 0 0 0 2px #815e34, 0 0 12px currentColor;
+    animation: absorver-mana 800ms 400ms ease-in-out both;
+  }
+  .versos-magia[data-magia="Queima de Mana"] i {
+    color: #ff702b; animation-name: queimar-mana;
+  }
+  .versos-magia[data-magia="Exploração"] i {
+    transform-origin: center 130%; animation-name: espiar-mao;
+  }
+  .versos-magia i:first-child { --angulo: -38deg; }
+  .versos-magia i:last-child { --angulo: 38deg; }
+  @keyframes espiar-mao {
+    from { opacity: 0; transform: scale(.5); }
+    35%, 72% { opacity: 1; transform: rotate(var(--angulo, 0deg)); }
+    to { opacity: 0; transform: scale(.7); }
+  }
+  @keyframes absorver-mana {
+    from { opacity: 0; transform: translate(-135%, 54%) rotate(-30deg); }
+    40% { opacity: 1; transform: translate(-60%, -18%) rotate(-12deg); }
+    to { opacity: 0; transform: scale(.08); filter: brightness(3); }
+  }
+  @keyframes queimar-mana {
+    from { opacity: 0; transform: translateY(40%); }
+    35% { opacity: 1; clip-path: inset(-30%); }
+    65% { background: #ff9029; filter: brightness(1.6); }
+    to { opacity: 0; clip-path: inset(-30% -30% 130%); transform: translateY(-24%); }
+  }
+}
+
 .mao-de-batalha .cartinhas-mana label {
   cursor: default; margin: 0; gap: 4px; padding: 6px 3px;
   background: linear-gradient(#254444, #1a2132); border-color: #52877c;
@@ -5440,6 +5505,7 @@ button.cidade-vaga:disabled { opacity: .5; cursor: default; }
 }
 .defesa-selo > div { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
 .defesa-selo .defendeu { background: #176347; border: 2px solid #8cffc0; }
+.arena-batalha[inert] :is(.confirmar-baixa, .aviso-baixa-batalha) { visibility: hidden; }
 #combate-conteudo .erguer-caidos { align-items: center; gap: 4px; }
 .erguer-caidos p { flex-basis: 100%; margin: 0; }
 #combate-conteudo .erguer-caidos button[data-id] {
@@ -5585,7 +5651,13 @@ dialog.visao-criatura { width:min(280px,94vw); padding:12px; background:#101f30;
 }
 @media (prefers-reduced-motion:no-preference) {
   .revelando-criatura { animation:revelar-criatura 560ms ease-out; }
+  .revelando-criatura .criatura-espiada { animation: abrir-visao 690ms ease-out; }
   .destaque-visao { animation:chamar-visao 1.6s ease-in-out infinite alternate; }
+}
+@keyframes abrir-visao {
+  0%, 22% { clip-path: ellipse(49% 2%); filter: brightness(2); }
+  62% { clip-path: ellipse(50% 39%); filter: brightness(1.4); box-shadow: 0 0 18px #74eeff; }
+  100% { clip-path: ellipse(70% 70%); filter: none; box-shadow: none; }
 }
 @keyframes revelar-criatura {
   from { transform:perspective(620px) rotateY(-88deg) scale(.86); opacity:.2; }
@@ -5601,6 +5673,29 @@ dialog.visao-criatura { width:min(280px,94vw); padding:12px; background:#101f30;
 .voo-combate::backdrop { pointer-events: none; }
 .voo-combate > svg { display: block; width: 100%; height: 100%; }
 .voo-flecha { --luz: #ff6811; }
+.voo-sono, .voo-banimento, .voo-sombra { --luz: #d58cff; }
+.voo-escudo { --luz: #ffe677; }
+.voo-avatar { --luz: #ffe795; }
+.voo-metamorfose { --luz: #bc92ff; }
+.voo-visao { --luz: #8bf7ff; }
+.voo-luz-sagrada { --luz: #fff399; }
+.voo-onda-cura, .voo-tranquilidade { --luz: #65ffcf; }
+.voo-espiral-morte, .voo-grande-vodu { --luz: #baff54; }
+.mapa-batalha .impacto-no-alvo {
+  pointer-events: none; fill: none; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1;
+  filter: drop-shadow(0 0 1px #160a28);
+}
+.voo-ressurreicao { --luz: #ffe675; }
+.luz-ressurreicao { pointer-events: none; filter: drop-shadow(0 0 1.6px #ffbf37); }
+.voo-ritual { --luz: #bc72ff; }
+.voo-vento { --luz: #77ffe4; }
+.voo-vento::before, .voo-vento::after {
+  content: ""; position: absolute; right: 50%; top: 50%; width: 26px; height: 2px;
+  transform-origin: right center; transform: rotate(var(--direcao)) translate(-13px, -5px);
+  background: linear-gradient(90deg, transparent, var(--luz));
+}
+.voo-vento::after { transform: rotate(var(--direcao)) translate(-13px, 5px); width: 17px; }
 .voo-sede { --luz: red; background: #a81122; border: 2px solid #ffac98; border-radius: 7px; }
 .voo-cristal { --luz: #36bdff; }
 .voo-precisao { --luz: #c597ff; }
@@ -5887,4 +5982,33 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
   45% { opacity:1; transform:translateY(-5px) scale(1.45); filter:brightness(3) drop-shadow(0 0 6px gold); }
   72% { transform:translateY(-2px) scale(1.12); filter:drop-shadow(0 0 4px #77ff9b); }
   100% { transform:none; }
+}
+
+.mapa-retorno h2 { display:flex; align-items:center; justify-content:center; gap:12px; }
+.mapa-retorno h2 .retrato-heroi { width:40px; height:40px; flex:none; }
+.mapa-retorno .local-teleporte { min-height:1.3em; }
+.mapa-retorno .mapa-teleporte { height:clamp(125px, 44dvh, 410px); }
+.mapa-retorno .destino-teleporte:not([aria-pressed=true]) .borda-portal {
+  stroke-width:3.5; filter:drop-shadow(0 0 3px #27baff);
+}
+.retorno-heroi.revivendo .retrato-heroi { animation: luz-retorno .95s ease-out both; }
+.retorno-heroi.revivendo .retrato-heroi::after {
+  content:""; position:absolute; inset:-3px; border:2px solid #ffe692; border-radius:50%;
+  box-shadow:0 0 16px #ffe083, inset 0 0 12px #fff2ad; pointer-events:none;
+  animation: onda-retorno .85s .1s ease-out both;
+}
+@keyframes luz-retorno {
+  0% { filter:grayscale(1) brightness(.45); transform:translateY(8px) scale(.9); }
+  45% { filter:brightness(1.8) drop-shadow(0 0 12px #ffda66); transform:scale(1.12); }
+  100% { filter:brightness(1) drop-shadow(0 0 4px #ffd772); transform:scale(1); }
+}
+@keyframes onda-retorno {
+  from { transform:scale(.65); opacity:0; }
+  35% { opacity:1; }
+  to { transform:scale(1.75); opacity:0; }
+}
+@media (orientation:landscape) and (max-height:460px) {
+  .mapa-retorno h2 { font-size:16px; margin:0; }
+  .mapa-retorno h2 .retrato-heroi { width:28px; height:28px; }
+  .mapa-retorno footer { margin-top:4px; }
 }

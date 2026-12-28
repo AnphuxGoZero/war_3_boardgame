@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.46v">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.48o">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -37,6 +37,19 @@
         <button type="button" data-chave="tabuleiro-digital.seguir-ia">Seguir movimentos da IA<strong data-valor="true">Sim</strong><strong data-valor="false" hidden>Não</strong></button>
         <button type="button" data-chave="tabuleiro-digital.velocidade-ia">Velocidade da IA<strong data-valor="normal">Normal</strong><strong data-valor="lenta" hidden>Lenta</strong></button>
         <button type="button" data-chave="tabuleiro-digital.coleta-local">Coleta com vários jogadores locais<strong data-valor="automatica">Automática</strong><strong data-valor="manual" hidden>Manual</strong></button>
+        <fieldset class="estilo-magias">
+          <legend>Ícones dos heróis</legend>
+          <button type="button" data-estilo="atuais" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="1" y="1" width="30" height="30" rx="7" fill="#64442d" stroke="#ffe3a4"/>
+              <path d="M2 16V8Q2 2 8 2H24Q30 2 30 8V12Z" fill="white" opacity=".13"/>
+              <path d="M5 26L17 14 20 17 8 29Z M12 8L18 2 30 14 24 20Z" fill="#ffe3a4" stroke="#ffe3a4" stroke-width="1.7" stroke-linejoin="round"/>
+            </svg>Atuais
+          </button>
+          <button type="button" data-estilo="classicos" aria-pressed="true">
+            <img src="assets/magias/BTNStormBolt.png" alt="">Clássicos
+          </button>
+        </fieldset>
         <small role="alert"></small>
         <button type="button" id="baixar-offline">Baixar para jogar offline</button></div>
       <p role="status">Salva o jogo neste navegador. Mantenha a página aberta até concluir.</p>
@@ -49,6 +62,18 @@
         const versao = document.getElementById("numero-versao").textContent.slice(1);
         const campos = menu.querySelectorAll("button[data-chave]");
         const erro = menu.querySelector("small");
+        const estilos = menu.querySelectorAll("[data-estilo]");
+        function marcarEstilo(valor) {
+          const escolhido = valor === "atuais" ? valor : "classicos";
+          for (const b of estilos) b.setAttribute("aria-pressed", b.dataset.estilo === escolhido);
+        }
+        for (const b of estilos) b.onclick = () => {
+          try {
+            localStorage.setItem("td.icones-herois", b.dataset.estilo);
+            marcarEstilo(b.dataset.estilo);
+            erro.textContent = "";
+          } catch { erro.textContent = "Não foi possível salvar o ajuste."; }
+        };
         function exibir(campo, valor) {
           const [padrao, alternativa] = campo.querySelectorAll("[data-valor]");
           padrao.hidden = valor === alternativa.dataset.valor;
@@ -64,6 +89,7 @@
                 campo.disabled = false;
               } catch { campo.disabled = true; erro.textContent = "Armazenamento indisponível."; }
             }
+            try { marcarEstilo(localStorage.getItem("td.icones-herois")); } catch { marcarEstilo(); }
             menu.showModal();
           };
         });
@@ -622,23 +648,23 @@
   <script src="js/regras/construcoes.js"></script>
   <script src="js/regras/movimento.js"></script>
   <script src="js/regras/recolha.js"></script>
-  <script src="js/regras/combate.js?v=2.46v"></script>
-  <script src="js/regras/experiencia.js?v=2.46v"></script>
-  <script src="js/regras/cartas-batalha.js?v=2.46v"></script>
+  <script src="js/regras/combate.js?v=2.48o"></script>
+  <script src="js/regras/experiencia.js?v=2.48o"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.48o"></script>
   <script src="js/regras/cartas-fase.js?v=2.31r"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/regras/herois.js?v=2.46v"></script>
-  <script src="js/estado.js?v=2.46v"></script>
+  <script src="js/regras/herois.js?v=2.48o"></script>
+  <script src="js/estado.js?v=2.48o"></script>
   <script data-menu src="js/salvamento.js?v=2.29e"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js?v=2.26h"></script>
   <script src="js/ia.js?v=2.26i"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.46v"></script>
-  <script data-configurar src="js/render.js?v=2.46v"></script>
+  <script data-configurar src="js/icones.js?v=2.48o"></script>
+  <script data-configurar src="js/render.js?v=2.48o"></script>
   <script src="js/som-da-partida.js?v=2.31c"></script>
-  <script src="js/ui.js?v=2.46v"></script>
-  <script data-menu src="js/main.js?v=2.46v"></script>
+  <script src="js/ui.js?v=2.48o"></script>
+  <script data-menu src="js/main.js?v=2.48o"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

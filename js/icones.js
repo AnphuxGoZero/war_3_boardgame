@@ -196,8 +196,8 @@ TD.ICONES_SVG = `
   <path stroke="#edff76" stroke-width="3" d="M15 19L19 21 M25 19L21 21"/>
 </symbol>
 <symbol id="ic-inv-infernal" viewBox="0 0 40 40">
- <path fill="#292037" stroke="#ceff43" stroke-width="2" d="M16 11L12 3L20 7L28 3L24 11L35 9L39 24L32 28L27 19L26 26L33 36H23L20 29L17 36H7L14 26L13 19L8 28L1 24L5 9Z"/>
- <path fill="#cfff35" d="M12 14L20 18L28 14L20 26Z M16 10H24L20 14Z M3 18L11 13L9 19Z M37 18L29 13L31 19Z"/>
+ <path fill="#64209a" stroke="#e2acff" stroke-width="2" d="M16 11L12 3L20 7L28 3L24 11L35 9L39 24L32 28L27 19L26 26L33 36H23L20 29L17 36H7L14 26L13 19L8 28L1 24L5 9Z"/>
+ <path fill="#edcdff" d="M12 14L20 18L28 14L20 26Z M16 10H24L20 14Z M3 18L11 13L9 19Z M37 18L29 13L31 19Z"/>
 </symbol>
 <symbol id="ic-inv-zumbi" viewBox="0 0 40 40">
  <path stroke="#241629" stroke-width="3" fill="#a1bf74" d="M13 5L23 3L27 9L24 16L33 19L37 12L39 21L31 26L25 23L26 30L31 37H22L18 29L13 37H6L12 25L6 23L2 13L9 17L15 15Z"/>
@@ -213,6 +213,12 @@ TD.ICONES_SVG = `
   <path fill="#89151d" stroke="#ff7666" stroke-width="2" d="M20 2L36 11V29L20 38L4 29V11Z"/>
   <path fill="#ffcfab" d="M18 8L9 14 11 25 18 31Z M22 8L31 14 29 25 22 31Z"/>
   <path fill="#a02022" d="M10 16L17 19V22L11 20ZM30 16L23 19V22L29 20Z"/>
+</symbol>
+<symbol id="ic-metamorfose" viewBox="0 0 40 40">
+ <path fill="#472969" stroke="#e8cdff" stroke-width="1.6" d="M16 12L10 2L9 13L2 10L8 25L12 23L15 34L20 38L25 34L28 23L32 25L38 10L31 13L30 2L24 12Z"/>
+ <path fill="#ff5317" d="M18 24L10 19L5 5L15 16L13 8L19 18Z M22 24L30 19L35 5L25 16L27 8L21 18Z"/>
+ <path fill="#fff785" d="M11 17L19 20L18 23L14 22Z M29 17L21 20L22 23L26 22Z"/>
+ <path fill="#c5a0e8" d="M15 29L20 26L25 29L20 28Z M17 31H23L20 35Z"/>
 </symbol>
 <symbol id="ic-avatar" viewBox="0 0 40 40">
   <path d="M20 1L38 7V21Q35 33 20 39Q5 33 2 21V7Z" fill="#103049" stroke="#99fcff" stroke-width="2"/>

@@ -369,7 +369,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
 
   get vertical() { return this.consulta.matches; }
 
-  enquadrarCidadeInicial(humano = this.estado.jogadorLocal, zoom = 180) {
+  enquadrarCidadeInicial(humano = this.estado.jogadorLocal, zoom = 260) {
     const { tabuleiro } = this.estado;
     const cidade = [...tabuleiro.cidades.values()].find(cidade => cidade.faccao === humano?.faccao);
     if (!cidade) return;
@@ -506,7 +506,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   _ajustarZoom(nivel, posicao, ponto) {
-    const zoom = Math.max(80, Math.min(300, nivel));
+    const zoom = Math.max(80, Math.min(600, nivel));
     if (zoom === this.zoom && !ponto) return;
     if (zoom !== this.zoom) this._encerrarArraste();
     const area = this.svg.parentElement;
@@ -827,7 +827,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const faccao = this.config.faccoes[jogador.faccao]?.nome || jogador.nome;
     const rotulo = `${acao} ${this.estado.rotuloDaTropa(unidade, nivel)} · ${faccao}${efeito ? ` · ${efeito}` : ""}`;
     const besouros = unidade.heroi ? unidade.fenix ? 1 : unidade.besouros || 0 : 0;
-    const href = unidade.avatar ? "#ic-avatar" : "#" + (unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel));
+    const href = unidade.metamorfose ? "#ic-metamorfose" : unidade.avatar ? "#ic-avatar" : "#" + (unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel));
     const ficha = this._el(besouros ? "g" : "use", {
       ...(besouros ? { transform: `translate(${x - tamanho / 2} ${y - tamanho / 2}) scale(${tamanho / 40})` } : { href }),
       class: `ficha-combate ficha-${unidade.tipo}${movel ? " ficha-movel" : ""}`,

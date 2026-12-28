@@ -1038,7 +1038,7 @@ TD.Estado = class Estado {
         batalha.cartas.rerrolagens.has(jogadorId), reducao);
       if (dadoExtra) ataque.indiceExtra = ataque.dados.length - 1;
       ataque.tipoOrigem = perfilAtaque;
-      if (heroi) Object.assign(ataque, { nivelHeroi: heroi.nivel, nomeHeroi: heroi.nome, avatar: heroi.avatar });
+      if (heroi) Object.assign(ataque, { nivelHeroi: heroi.nivel, nomeHeroi: heroi.nome, avatar: heroi.avatar, metamorfose: heroi.metamorfose });
       ataque.indicesArmados = unidades.filter(u => u.tipo === perfilAtaque)
         .flatMap((u, i) => u.armado ? [i] : []);
       // Nova Congelante reúne classes diferentes sem alterar a força de cada ficha.
@@ -1238,7 +1238,8 @@ TD.Estado = class Estado {
           if (alvos) batalha.criatura.dados = Math.max(0, batalha.criatura.dados - baixasSofridas);
           continue;
         }
-        batalha.baixas.set(jogadorId, Math.min(Math.max(0, baixasSofridas - baixasEvitadas - invisibilidade), alvos));
+        const atribuidas = Math.min(Math.max(0, baixasSofridas - baixasEvitadas - invisibilidade), alvos);
+        batalha.baixas.set(jogadorId, this._protegerBaixas(jogadorId, atribuidas, ataques));
       }
       batalha.vezDaBaixa = ataques.find(a => batalha.baixas.get(a.jogadorId) > 0)?.jogadorId ?? null;
       this._baixarUnidadesDoComputador();
@@ -1343,7 +1344,7 @@ TD.Estado = class Estado {
           (dado === 1 ? " · Uma baixa no atacante" : " · Sem efeito"), null, { jogadorId: id, dados: [dado] });
         if (dado !== 1) continue;
         if (rival === 0) batalha.criatura.dados = Math.max(0, batalha.criatura.dados - 1);
-        else batalha.baixas.set(rival, Math.min(this.capacidadeDeBaixas(rival), (batalha.baixas.get(rival) || 0) + 1));
+        else this._adicionarBaixaRefletida(rival);
       }
       batalha.vezDaBaixa = batalha.ids.find(id => batalha.baixas.get(id) > 0) ?? null;
       if (batalha.vezDaBaixa !== null) {
@@ -1484,7 +1485,7 @@ TD.Estado = class Estado {
       this._reagirComCarapaca(unidade, TD.Combate.rolarDado)).length;
     if (refletidas && (batalha.cartas.janela || poder.sombra || poder.gafanhotos)) {
       batalha.reacaoMagia = { janela: batalha.cartas.janela, filaDeBaixas: [], nome: poder.nome };
-      const total = Math.min(refletidas, this.capacidadeDeBaixas(autor));
+      const total = this._protegerBaixas(autor, Math.min(refletidas, this.capacidadeDeBaixas(autor)));
       if (total) {
         batalha.cartas.janela = null;
         batalha.baixas.set(autor, total);
@@ -1497,20 +1498,39 @@ TD.Estado = class Estado {
     this._encerrarBatalhaSemConfronto(poder.nome);
   }
 
+  _adicionarBaixaRefletida(id) {
+    const { baixas } = this.batalhaAtual;
+    const atuais = baixas.get(id) || 0;
+    if (atuais < this.capacidadeDeBaixas(id)) baixas.set(id, atuais + this._protegerBaixas(id, 1));
+  }
+
+  _protegerBaixas(jogadorId, total, ataques = null, rolar = null) {
+    const b = this.batalhaAtual, cartas = b.cartas;
+    const restantes = cartas.tranquilidade?.get(jogadorId) || 0;
+    const evitadas = Math.min(restantes, total);
+    if (evitadas) {
+      cartas.tranquilidade.set(jogadorId, restantes - evitadas);
+      cartas.avisarMagia(jogadorId, "Tranquilidade", "Restam " + (restantes - evitadas), null,
+        { jogadorId, evitadas, ataques });
+      total -= evitadas;
+    }
+    if (total && cartas.vodu?.has(jogadorId)) {
+      const lancar = rolar || (b.reacaoMagia ? TD.Combate.rolarDado : b.rolarDadoDaEtapa || TD.Combate.rolarDado);
+      const dados = Array.from({ length: total }, () => lancar());
+      cartas.avisarMagia(jogadorId, "Grande Vodu", "Dados " + dados.join(", "), null,
+        { jogadorId, dados, ataques });
+      total -= dados.filter(d => d <= 4).length;
+    }
+    return total;
+  }
+
+  // Magias de área já têm um alvo definido. As baixas de ataque chegam protegidas à seleção.
   _evadir(unidade, rolar) {
+    return !this._protegerBaixas(unidade.jogadorId, 1, null, rolar) || this._evadirHeroi(unidade, rolar);
+  }
+
+  _evadirHeroi(unidade, rolar) {
     const cartas = this.batalhaAtual.cartas;
-    const restantes = cartas.tranquilidade?.get(unidade.jogadorId);
-    if (restantes) {
-      cartas.tranquilidade.set(unidade.jogadorId, restantes - 1);
-      cartas.avisarMagia(unidade.jogadorId, "Tranquilidade", "Baixa evitada · Restam " + (restantes - 1));
-      return true;
-    }
-    if (cartas.vodu?.has(unidade.jogadorId)) {
-      const dado = rolar();
-      cartas.avisarMagia(unidade.jogadorId, "Grande Vodu", "Dado " + dado +
-        (dado <= 4 ? " · Baixa evitada" : " · Sem efeito"), null, { jogadorId: unidade.jogadorId, dados: [dado] });
-      return dado <= 4;
-    }
     if (!unidade.heroi || unidade.nivel < 2 || this.herois.get(unidade.jogadorId) !== "demonios" ||
         cartas.silenciadas.has(unidade.id)) return false;
     const dado = rolar();
@@ -1536,7 +1556,7 @@ TD.Estado = class Estado {
     if (ataque) ataque.baixasConfirmadas = (ataque.baixasConfirmadas || 0) + 1;
     batalha.baixaJaOferecida = false;
     batalha.baixaEscolhidaPorCarta = null;
-    const evitada = this._evadir(unidade, batalha.reacaoMagia ? TD.Combate.rolarDado : batalha.rolarDadoDaEtapa || TD.Combate.rolarDado);
+    const evitada = this._evadirHeroi(unidade, batalha.reacaoMagia ? TD.Combate.rolarDado : batalha.rolarDadoDaEtapa || TD.Combate.rolarDado);
     if (!evitada && !batalha.reacaoMagia && !batalha.martelo && !batalha.resolvendoEspinhos &&
         batalha.tipoAtaque === "infantaria" && this.herois.get(unidade.jogadorId) === "bosque" &&
         this.participantesDaBatalha().some(h => h.heroi && h.jogadorId === unidade.jogadorId &&
@@ -1568,7 +1588,7 @@ TD.Estado = class Estado {
       if (rival) {
         const id = rival.jogadorId;
         if (id === 0) batalha.criatura.dados = Math.max(0, batalha.criatura.dados - 1);
-        else batalha.baixas.set(id, Math.min(this.capacidadeDeBaixas(id), (batalha.baixas.get(id) || 0) + 1));
+        else this._adicionarBaixaRefletida(id);
       }
     }
     // A morte do herói também pode remover um alvo das baixas restantes.

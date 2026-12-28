@@ -1,13 +1,30 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "2.46v";
+const versao = "2.48o";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
 const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
+  ...[
+    "BTNMetamorphosis", "BTNTranquility", "BTNStarFall", "BTNSpiritOfVengeance",
+    "BTNInfernal", "BTNAnimateDead", "BTNDeathAndDecay", "BTNLocustSwarm",
+    "BTNBigBadVoodooSpell", "BTNEarthquake", "PASBTNReincarnation", "BTNSleep",
+    "PASBTNVampiricAura", "BTNMassTeleport", "BTNMarkOfFire", "BTNResurrection",
+    "BTNDeathPact", "PASBTNUnholyAura", "PASBTNEvasion", "PASBTNThorns",
+    "BTNBlink", "BTNShadowStrike", "BTNEnt", "PASBTNThornShield",
+    "BTNCarrionScarabs", "PASBTNBash", "PASBTNCriticalStrike", "BTNWarStomp",
+    "BTNWallOfFire", "BTNCarrionSwarm", "BTNFanOfKnives", "BTNImpale",
+    "BTNStormBolt", "BTNThunderClap", "BTNImmolationOn", "BTNFarSight",
+    "BTNWindWalkOn", "BTNWhirlwind", "BTNShockWave", "BTNHolyBolt",
+    "BTNDeathCoil", "BTNEntanglingRoots", "BTNChainLightning", "BTNSpiritWolf",
+    "BTNMirrorImage", "PASBTNCommand", "BTNBanish", "BTNManaDrain",
+    "BTNDivineIntervention", "PASBTNDevotion", "BTNDarkRitual", "PASBTNBrilliance",
+    "BTNSummonWaterElemental", "BTNScout", "BTNSearingArrowsOff", "PASBTNTrueShot",
+    "BTNGlacier", "BTNFrostArmorOff", "BTNAvatar", "BTNManaBurn"
+  ].map(id => "magias/" + id + ".png"),
   ...Array.from({ length: 24 }, (_, i) => `criaturas/${i + 1}.webp`),
-  "herois/avatar.jpg", "herois/retratos.webp", "retratos/tocas.png", "retratos/onda-cura.webp", "retratos/nevasca.png", "retratos/hex.webp", "retratos/totem.png", "retratos/elemental.png",
+  "herois/avatar.jpg", "herois/metamorfose.webp", "herois/retratos.webp", "retratos/tocas.png", "retratos/onda-cura.webp", "retratos/nevasca.png", "retratos/hex.webp", "retratos/totem.png", "retratos/elemental.png",
   ...[1, 4, 6, 8].map(n => `herois/foto-${n}.png`),
   "criaturas/foto-1.png", "criaturas/foto-2.png", "criaturas/foto-3.png", "criaturas/foto-4.png", "criaturas/foto-5.png",
   ...faccoes.map(id => "construcoes/" + id + "-campo.webp"), "construcoes/azul-clareira.webp",

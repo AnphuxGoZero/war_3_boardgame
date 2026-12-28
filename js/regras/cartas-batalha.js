@@ -108,7 +108,7 @@ TD.CartasBatalha = class CartasBatalha {
   }
 
   _trazerVidente({ heroi, campo }) {
-    this.avisarMagia(heroi.jogadorId, "Visão Distante", "O Vidente entrou na batalha");
+    this.avisarMagia(heroi.jogadorId, "Visão Distante", "O Vidente entrou na batalha", heroi.id);
     heroi.territorioId = campo;
     this.estado.batalhaAtual.temDistancia = true;
   }
@@ -424,7 +424,7 @@ TD.CartasBatalha = class CartasBatalha {
         alvo.fichas = alvo.fichas.filter(u => u !== unidade);
         if (!alvo.fichas.length && !alvo.operarios?.length) return false;
       }
-      this.avisarMagia(id, poder.ritual.nome, "Uma tropa foi sacrificada");
+      this.avisarMagia(id, poder.ritual.nome, "Uma tropa foi sacrificada", unidade.id);
       this.poderesUsados.add(poder.heroi.id + poder.ritual.nome);
       this.estado._registrarBaixaDaBatalha(unidade);
     } else if (poder.movimento || poder.custo === 0) {

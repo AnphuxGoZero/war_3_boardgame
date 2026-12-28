@@ -233,13 +233,28 @@ TD.Herois = (() => {
       botao.innerHTML = `${emblema(nivel)}<span>Nível ${nivel}</span>
         ${icone("ic-recurso-ouro")}${nivel}${icone("ic-recurso-madeira")}${nivel}`;
       botao.disabled = !estado.podeReviverHeroi(nivel);
-      botao.onclick = () => janela.close(String(nivel));
+      botao.onclick = async () => {
+        const { jogadorAtual, turno } = estado;
+        if (!estado.reviverHeroi(nivel)) return;
+        janela.oncancel = evento => evento.preventDefault();
+        janela.querySelectorAll("button").forEach(b => b.disabled = true);
+        const retrato = janela.querySelector(".retrato-heroi");
+        retrato.innerHTML = emblema(nivel);
+        janela.querySelector("small").textContent = "Herói revivido";
+        janela.querySelector("header div:last-child span").textContent = "Nível " + nivel + " · Retorna no próximo turno";
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          janela.classList.add("revivendo");
+          await Promise.allSettled(retrato.getAnimations({subtree:true}).map(a => a.finished));
+        }
+        janela.close();
+        if (estado.fase === "compra" && estado.jogadorAtual === jogadorAtual &&
+            estado.turno === turno && !estado.podeFazerCompra()) {
+          estado.encerrarCompra(jogadorAtual.id);
+        }
+      };
       cancelar.before(botao);
     }
-    janela.onclose = () => {
-      janela.remove();
-      if (janela.returnValue) estado.reviverHeroi(Number(janela.returnValue));
-    };
+    janela.onclose = () => janela.remove();
     document.body.append(janela);
     janela.showModal();
   }

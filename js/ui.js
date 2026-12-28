@@ -102,7 +102,7 @@ function perfilCartaCombate(carta) {
     `Corpo a corpo · Força ${invocacao.forca} · ${invocacao.dados} ${invocacao.dados === 1 ? "dado" : "dados"}. Surge junto ao herói. Desaparece ao sofrer uma baixa, se o herói morrer ou no fim da batalha.` };
   if (carta.movimento) return { tipo: "vento", texto: "Toque no destino ou arraste o Mestre das Lâminas." };
   if (carta.banimento) return { tipo: "unidade", texto: "O inimigo não ataca nesta rodada. Ainda usa habilidades e pode sofrer baixas." };
-  if (carta.vodu) return { tipo: "direto", texto: "Nesta rodada, role um dado por baixa atribuída ao seu exército. Com 1 a 4, ignore a baixa." };
+  if (carta.vodu) return { tipo: "direto", texto: "Nesta rodada, o jogo rola um dado por baixa antes da seleção. Cada 1 a 4 evita uma baixa." };
   if (carta.escudo) return { tipo: "direto", texto: "O Paladino não sofre baixas até o fim desta rodada." };
   if (carta.gelo) return { tipo: "direto", texto: "Some 1 a cada dado de ataque inimigo até o fim desta rodada." };
   if (carta.flechas) return { tipo: "direto", texto: "A Sacerdotisa lança três dados por ataque até o fim da batalha. Cada 1 causa duas baixas." };
@@ -170,11 +170,77 @@ function dadoDeFlechas(indice, indiceHeroi, dadosHeroi) {
   return dadosHeroi === 3 && indice > indiceHeroi && indice < indiceHeroi + dadosHeroi;
 }
 
-function arteMagiaBatalha(nome) {
-  const foto = {
+const magiasClassicas = {
+  "Metamorfose": "BTNMetamorphosis",
+  "Tranquilidade": "BTNTranquility",
+  "Chuva de Estrelas": "BTNStarFall",
+  "Vingança": "BTNSpiritOfVengeance",
+  "Inferno": "BTNInfernal",
+  "Animar Mortos": "BTNAnimateDead",
+  "Morte e Decomposição": "BTNDeathAndDecay",
+  "Enxame de Gafanhotos": "BTNLocustSwarm",
+  "Grande Vodu": "BTNBigBadVoodooSpell",
+  "Terremoto": "BTNEarthquake",
+  "Reencarnação": "PASBTNReincarnation",
+  "Sono": "BTNSleep",
+  "Aura Vampírica": "PASBTNVampiricAura",
+  "Teleporte em Massa": "BTNMassTeleport",
+  "Fênix": "BTNMarkOfFire",
+  "Ressurreição": "BTNResurrection",
+  "Pacto da Morte": "BTNDeathPact",
+  "Aura Profana": "PASBTNUnholyAura",
+  "Evasão": "PASBTNEvasion",
+  "Aura de Espinhos": "PASBTNThorns",
+  "Translocação": "BTNBlink",
+  "Golpe Sombrio": "BTNShadowStrike",
+  "Força da Natureza": "BTNEnt",
+  "Carapaça Espinhosa": "PASBTNThornShield",
+  "Besouro Carniceiro": "BTNCarrionScarabs",
+  "Pancada": "PASBTNBash",
+  "Golpe Crítico": "PASBTNCriticalStrike",
+  "Pisada de Guerra": "BTNWarStomp",
+  "Golpe Flamejante": "BTNWallOfFire",
+  "Enxame de Carniça": "BTNCarrionSwarm",
+  "Leque de Facas": "BTNFanOfKnives",
+  "Empalar": "BTNImpale",
+  "Martelo da Tempestade": "BTNStormBolt",
+  "Trovoada": "BTNThunderClap",
+  "Imolação": "BTNImmolationOn",
+  "Visão Distante": "BTNFarSight",
+  "Caminhar no Vento": "BTNWindWalkOn",
+  "Tempestade de Lâminas": "BTNWhirlwind",
+  "Onda de Choque": "BTNShockWave",
+  "Luz Sagrada": "BTNHolyBolt",
+  "Espiral da Morte": "BTNDeathCoil",
+  "Raízes Enredantes": "BTNEntanglingRoots",
+  "Corrente de Raios": "BTNChainLightning",
+  "Espírito Feral": "BTNSpiritWolf",
+  "Imagem Espelhada": "BTNMirrorImage",
+  "Aura de Resistência": "PASBTNCommand",
+  "Banimento": "BTNBanish",
+  "Sifão de Mana": "BTNManaDrain",
+  "Escudo Divino": "BTNDivineIntervention",
+  "Aura de Devoção": "PASBTNDevotion",
+  "Ritual Sombrio": "BTNDarkRitual",
+  "Aura de Brilhantismo": "PASBTNBrilliance",
+  "Elemental de Água": "BTNSummonWaterElemental",
+  "Exploração": "BTNScout",
+  "Flechas Ardentes": "BTNSearingArrowsOff",
+  "Aura de Precisão": "PASBTNTrueShot",
+  "Nova Congelante": "BTNGlacier",
+  "Armadura de Gelo": "BTNFrostArmorOff",
+  "Avatar": "BTNAvatar",
+  "Queima de Mana": "BTNManaBurn"
+};
+const retratosDeMagia = {
     Hex: "hex.webp", "Totem da Serpente": "totem.png",
     "Onda de Cura": "onda-cura.webp", Nevasca: "nevasca.png"
-  }[nome];
+};
+let usarClassicos = true;
+try { usarClassicos = localStorage.getItem("td.icones-herois") !== "atuais"; } catch { /* Mantém o padrão. */ }
+
+function arteMagiaBatalha(nome) {
+  const foto = usarClassicos ? null : retratosDeMagia[nome];
   return foto ? `<img class="icone-magia" src="assets/retratos/${foto}" alt="">` : iconeDeMagia(nome) || "★";
 }
 
@@ -188,6 +254,16 @@ function fecharMagiaPorFora(dialogo) {
 }
 
 function iconeDeMagia(nome) {
+  if (usarClassicos) {
+    const arquivo = magiasClassicas[nome];
+    const caminho = arquivo ? `magias/${arquivo}.png` : retratosDeMagia[nome] && `retratos/${retratosDeMagia[nome]}`;
+    if (caminho) return `<svg class="icone-magia" viewBox="0 0 32 32" aria-hidden="true"><image href="assets/${caminho}" width="32" height="32"/></svg>`;
+  }
+  return iconeVetorialDeMagia(nome);
+}
+
+// A faixa de habilidades e os resultados nos dados sempre usam os desenhos vetoriais.
+function iconeVetorialDeMagia(nome) {
   if (nome === "Avatar") return '<svg class="icone-magia" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-avatar"/></svg>';
   const simbolo = simbolosDeMagia[nome];
   if (!simbolo) return "";
@@ -200,6 +276,7 @@ function iconeDeMagia(nome) {
 }
 
 // Cada status registrado gera o ícone no retrato e a consulta da própria magia.
+const estiloMetamorfose = "background: url('assets/herois/metamorfose.webp') center / cover no-repeat";
 const estiloAvatar = "background: url('assets/herois/avatar.jpg') center / cover no-repeat";
 const descricoesHumanos3 = {
   "Teleporte em Massa": "Antes de mover, leve o Arquimago e as tropas escolhidas da sua casa para uma casa com unidade, operário, cidade ou forte aliado. Respeite o limite de 3 tropas. Quem for teleportado não pode mover de novo nesta fase.",
@@ -214,6 +291,21 @@ function porNivelDeMagia(a, b) {
 }
 
 const niveisDeMagia = new Map(Object.values(TD.Herois.poderes).flat().map(p => [p.nome, p.nivel || 1]));
+const impactosDeMagia = {
+  "Avatar": { tipo: "avatar", forma: true, cor: "#ffe795", desenho: "M-11 6L-14 -2 -9 -10 -4 -6 0 -14 4 -6 9 -10 14 -2 11 6 0 13Z" },
+  "Metamorfose": { tipo: "metamorfose", forma: true, cor: "#bc92ff", desenho: "M0 9Q-4 -9 -17 -10L-11 -3 -15 1 -8 2 -9 7Z M0 9Q4 -9 17 -10L11 -3 15 1 8 2 9 7Z" },
+  "Visão Distante": { tipo: "visao", cor: "#8bf7ff", desenho: "M-14 0Q0 -16 14 0Q0 16 -14 0Z M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0" },
+  "Luz Sagrada": { tipo: "luz-sagrada", cor: "#fff399", desenho: "M0 -8V8 M-8 0H8 M-7 -7L-5 -5 M5 5L7 7 M7 -7L5 -5 M-5 5L-7 7" },
+  "Onda de Cura": { tipo: "onda-cura", cor: "#65ffcf", desenho: "M-10 2Q-5 -3 0 2T10 2 M-10 6Q-5 1 0 6T10 6 M0 -9V-2 M-3.5 -5.5H3.5" },
+  "Espiral da Morte": { tipo: "espiral-morte", cor: "#baff54", desenho: "M0 0Q4 -3 4 1C4 8 -7 7 -7 0C-7 -10 9 -10 9 1Q9 7 3 10" },
+  "Grande Vodu": { tipo: "grande-vodu", cor: "#c3ff78", aura: true, desenho: "M-9 -8L0 -4 9 -8 6 5 0 10 -6 5Z M-5 -1L-2 1 M5 -1L2 1 M-2 5H2" },
+  "Tranquilidade": { tipo: "tranquilidade", cor: "#8dffdc", aura: true, desenho: "M0 9V-7 M0 5Q-9 4 -9 -5Q0 -4 0 5 M0 1Q9 0 9 -8Q0 -7 0 1" },
+  "Sono": { tipo: "sono", cor: "#d6b4ff", desenho: "M-5 -1h4l-4 4h4 M1 -6h6L1 0h6" },
+  "Banimento": { tipo: "banimento", cor: "#e494ff", desenho: "M0 -11L10 0 0 11 -10 0Z M-7 7L7 -7" },
+  "Escudo Divino": { tipo: "escudo", cor: "#ffe677", desenho: "M0 -10L9 -7Q9 6 0 11Q-9 6 -9 -7Z M0 -6V5 M-5 -1H5" },
+  "Golpe Sombrio": { tipo: "sombra", cor: "#ed89ff", desenho: "M9 -10L-8 8 M10 -5L-3 9" }
+};
+
 const statusDeCombate = [
   { nome: "Escudo Divino", classe: "escudo", ativo: (c, h) => c.escudos?.has(h.id),
     efeito: "O Paladino não sofre baixas nesta rodada.", duracao: "Até o fim da rodada" },
@@ -631,6 +723,7 @@ TD.Interface = class Interface {
     this.operariosEmTransitoNaCidade = new Set();
     this.filaDePontos = Promise.resolve();
     this.selados = new WeakMap();
+    this.protecoesNosDados = new WeakMap();
     this.invisiveis = new WeakMap();
     this.el = {
       tabuleiro: document.getElementById("tabuleiro"),
@@ -752,21 +845,7 @@ TD.Interface = class Interface {
     });
     this.altar.onclick = () => {
       if (estado.fase === "compra") return TD.Herois.escolherRetorno(estado);
-      const locais = estado.locaisDoHeroi();
-      const dialogo = document.createElement("dialog");
-      dialogo.className = "painel-herois";
-      dialogo.innerHTML = "<h2>Retorno do herói</h2><footer></footer>";
-      const cidade = estado._cidadeDoJogador(estado.jogadorAtual);
-      for (const id of [...locais, null]) {
-        const b = document.createElement("button");
-        b.textContent = !id ? "Voltar" : id === cidade.territorio ? "Cidade" : "Forte " + id;
-        b.onclick = () => { dialogo.close(); if (id) estado.colocarHeroi(id); };
-        dialogo.querySelector("footer").append(b);
-      }
-      dialogo.querySelector("footer").style.flexWrap = "wrap";
-      dialogo.onclose = () => dialogo.remove();
-      document.body.append(dialogo);
-      dialogo.showModal();
+      this.escolherCasaDoHeroi(estado.locaisDoHeroi());
     };
     this.ancientes.onclick = () => this.movendoEstrutura ? this.cancelarEstrutura() : this.escolherEstrutura();
     estado.eventos.on("vidente:espiar", c => {
@@ -1289,12 +1368,29 @@ TD.Interface = class Interface {
       else if (alvo.dataset.combate === "alvo-carta") this.usarCartaDeBatalhaNoAlvo(alvo.dataset.id);
       else this.consultarUnidadeNaBatalha(alvo);
     });
+    let loteVodu;
     const apresentarJogada = jogada => {
+      if (jogada.nome === "Grande Vodu" && jogada.defesa) {
+        const ataques = jogada.defesa.ataques;
+        if (loteVodu && loteVodu.jogadorId === jogada.jogadorId && loteVodu.ataques === ataques) {
+          loteVodu.dados.push(...jogada.defesa.dados);
+          return;
+        }
+        loteVodu = jogada.defesa = { ...jogada.defesa, ataques, dados: [...jogada.defesa.dados] };
+        queueMicrotask(() => { loteVodu = null; });
+      } else loteVodu = null;
       // Na reação ao movimento local, a própria carta abre a câmera das raízes.
       if (jogada.nome === "Raiz da Ruína" && estado.fase === "movimento" &&
           estado.jogadorAtual === estado.jogadorLocal && estado.cartasFase.enraizadas.size) return;
       this.filaDePontos = this.filaDePontos
         .then(() => this.animarCartaJogada(jogada)).catch(erro => console.error(erro));
+      if (jogada.defesa?.ataques) {
+        const espera = this.filaDePontos;
+        this.defesaEmCurso = espera;
+        espera.then(() => {
+          if (this.defesaEmCurso === espera) this.defesaEmCurso = null;
+        });
+      }
     };
     estado.eventos.on("carta:jogada", jogada => {
       // Quando há reação, mostre a carta antes de aguardar Dispersar Magia.
@@ -1312,6 +1408,34 @@ TD.Interface = class Interface {
     });
     estado.eventos.on("combate:selo", defesa => apresentarJogada({ nome: "Selo Funesto", defesa }));
     estado.eventos.on("combate:acao", acao => {
+      const impacto = acao.magia && impactosDeMagia[acao.nome];
+      // A IA pode conjurar antes de o diálogo abrir. Buscar a ficha durante o anúncio.
+      if (impacto && acao.alvoId != null && estado.combateEmResolucao && !estado.combateAutomatico &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const jogada = { ...acao, impacto, batalha: estado.batalhaAtual };
+        if (impacto.forma) {
+          this.formasPendentes ??= new Map();
+          this.formasPendentes.set(acao.alvoId, jogada);
+        }
+        return apresentarJogada(jogada);
+      }
+      if (acao.magia && ["Ritual Sombrio", "Ressurreição", "Caminhar no Vento"].includes(acao.nome)
+          && this.combate.dialogo.open && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        // Capturar antes da baixa ou da troca de flanco, ignorando a prévia do arraste.
+        const mapa = this.combate.conteudo.querySelector(".mapa-batalha");
+        const heroi = estado.fichasHerois.find(h => h.jogadorId === acao.jogadorId);
+        const vento = acao.nome === "Caminhar no Vento";
+        const origem = acao.nome !== "Ressurreição" && mapa?.querySelector(`[data-unidade="${CSS.escape(String(vento ? heroi?.id : acao.alvoId))}"] > circle`);
+        const efeito = { ...acao, heroiId: heroi?.id, batalha: estado.batalhaAtual };
+        const matriz = origem && mapa.getScreenCTM();
+        if (matriz) {
+          const ponto = new DOMPoint(origem.cx.baseVal.value, origem.cy.baseVal.value)
+            .matrixTransform(matriz);
+          efeito.origem = new DOMRect(ponto.x, ponto.y, 0, 0);
+        }
+        if (vento) efeito.saida = mapa?.querySelector(`[data-territorio="${acao.alvoId}"] > polygon`)?.getBoundingClientRect();
+        return apresentarJogada(efeito);
+      }
       if (acao.nome === "Hex" && acao.magia && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         acao.batalha = estado.batalhaAtual;
         this.hexPendentes ??= new Map();
@@ -1359,6 +1483,7 @@ TD.Interface = class Interface {
         apresentarJogada({ nome: "Gume Lunar", defesa: extra });
     });
     estado.eventos.on("turno:mudou", () => {
+      this.avisoPesquisa?.close();
       this.avisoPesquisa?.remove();
       this.avisoPesquisa = null;
       this.cancelarEstrutura();
@@ -1371,7 +1496,7 @@ TD.Interface = class Interface {
     });
     estado.eventos.on("recolha:mudou", () => {
       if (estado.recolhaEmAndamento) {
-        this.avisoCentralAtivo = false;
+        this.dispensarAvisoDeFase();
         this.ocultarResultadoColeta();
         ocultarReserva();
       } else if (!this.el.resultado.hidden) {
@@ -1424,7 +1549,7 @@ TD.Interface = class Interface {
       this.unidadeConsultada = peca && !estado.grupoSelecionado.length ? peca.id : null;
       this.operarioParaForte = null;
       if (territorio && estado.fase === "movimento") {
-        this.avisoCentralAtivo = false;
+        this.dispensarAvisoDeFase();
         this.atualizarCentro();
       }
       this.atualizarInfo();
@@ -1488,7 +1613,13 @@ TD.Interface = class Interface {
       case "colocar-em-jogo":
         if (this.recolherPesquisa) {
           if (this.cartao.dialogo.open) this.cartao.dialogo.close();
-          if (!this.avisoPesquisa) this.animarPesquisa();
+          if (!this.avisoPesquisa) {
+            this.dispensarAvisoDeFase();
+            const cartas = this.estado.cartasPesquisaPendentes;
+            this.filaDePontos = this.filaDePontos.then(() => {
+              if (this.recolherPesquisa && this.estado.cartasPesquisaPendentes === cartas) return this.animarPesquisa();
+            }).catch(erro => console.error(erro));
+          }
           return false;
         }
         return this.estado.encerrarColocacao(jogadorAtual.id);
@@ -1747,7 +1878,9 @@ TD.Interface = class Interface {
     const cor = ({
       "Chuva de Estrelas": "#c8faff", "Nevasca": "#83ceff", "Nova Congelante": "#69ece9", "Golpe Flamejante": "#ff934d",
       "Imolação": "#ff764d", "Enxame de Carniça": "#a6de68", "Onda de Choque": "#ffd177",
-      "Trovoada": "#bca2ff", "Empalar": "#c791ff"
+      "Trovoada": "#bca2ff", "Empalar": "#c791ff", "Corrente de Raios": "#76caff",
+      "Tempestade de Lâminas": "#bbeaff", "Leque de Facas": "#c5cdff", "Inferno": "#baff62",
+      "Morte e Decomposição": "#a4e458", "Enxame de Gafanhotos": "#ceff75"
     })[efeito.nome] || "#efc57d";
     const regra = efeito.nome === "Golpe Sombrio" ? "Um dado por rodada contra o inimigo marcado." :
       efeito.area === "estrelas" ? "Um dado por inimigo no campo e nos flancos." :
@@ -1799,7 +1932,8 @@ TD.Interface = class Interface {
     if (!dialogo.open) dialogo.showModal();
     painel.scrollIntoView({block:"nearest"});
     const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (neve && casa && !reduzir && !this.nevascasExibidas?.has(efeito.formacaoAnterior)) await this.animarNevasca(casa);
+    if (neve && casa && !reduzir && !this.nevascasExibidas?.has(efeito.formacaoAnterior)) void this.animarNevasca(casa);
+    if (!reduzir && !neve && !martelo) this.animarAtaqueDeArea(efeito, arena, casa, fichas, cor);
     this.somDaPartida.rolar();
     const giros = dados.map((d, i) => girarDado(d, i, 510, Math.min(i, 6) * 55));
     Promise.all(giros).then(async () => {
@@ -1809,13 +1943,13 @@ TD.Interface = class Interface {
       }
       let impactos = 0;
       dados.forEach((d,i) => {
-        const protegido = !martelo && ["Escudo", "Evasão", "Grande Vodu"].includes(alvos[i].dano) && efeito.dados[i] <= efeito.limite;
+        const protegido = !martelo && ["Escudo", "Evasão", "Grande Vodu", "Tranquilidade"].includes(alvos[i].dano) && efeito.dados[i] <= efeito.limite;
         const acertou = !protegido && efeito.dados[i] <= efeito.limite;
         d.classList.toggle("acerto", acertou);
         fichas[i]?.classList.toggle("atingida-magia", acertou);
         const resultado = protegido ? (alvos[i].dano === "Escudo" ? "Escudo Divino" : alvos[i].dano) : acertou ? alvos[i].dano : "Errou";
         d.replaceChildren();
-        if (protegido) d.innerHTML = iconeDeMagia(resultado);
+        if (protegido) d.innerHTML = iconeVetorialDeMagia(resultado);
         const ficha = fichas[i];
         if (acertou && ficha && !reduzir) {
           const baixa = resultado === "Baixa";
@@ -1836,7 +1970,12 @@ TD.Interface = class Interface {
         if (acertou) d.innerHTML = neve ? `<svg viewBox="-16 -16 32 32" aria-hidden="true" fill="none"
             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             ${[0,60,120].map(a => `<path transform="rotate(${a})" d="M0 -14V14M-4 -11L0 -7L4 -11M-4 11L0 7L4 11"/>`).join("")}
-          </svg>` : iconeDeMagia(efeito.nome);
+          </svg>` : iconeVetorialDeMagia(efeito.nome);
+        if (martelo && acertou && !reduzir) d.querySelector("svg")?.animate([
+          { transform: "translateY(-32px) rotate(-65deg)", opacity: 0 },
+          { transform: "scale(1.3) rotate(12deg)", filter: "drop-shadow(0 0 5px white)", opacity: 1, offset: .6 },
+          { transform: "none", filter: "none" }
+        ], { duration: 360, delay: i * 60, fill: "backwards", easing: "ease-in" });
         d.disabled = false;
       });
       painel.querySelector('[role="status"]').textContent = martelo ? (efeito.acertos ? "Acertos: " + efeito.acertos : "Errou") : efeito.acertos
@@ -1862,12 +2001,24 @@ TD.Interface = class Interface {
       : rotuloDaCarta(nome, 1);
     const dono = document.createElement("strong");
     const brasao = TD.brasao(jogador.faccao);
-    if (nome === "Avatar" || this.estado.fichasHerois?.some(h => h.jogadorId === jogadorId && h.avatar)) {
+    if (nome === "Metamorfose" || this.estado.fichasHerois?.some(h => h.jogadorId === jogadorId && h.metamorfose)) {
+      brasao.setAttribute("viewBox", "0 0 40 40");
+      brasao.innerHTML = '<use href="#ic-metamorfose"/>';
+    } else if (nome === "Avatar" || this.estado.fichasHerois?.some(h => h.jogadorId === jogadorId && h.avatar)) {
       brasao.setAttribute("viewBox", "0 0 40 40");
       brasao.innerHTML = '<use href="#ic-avatar"/>';
     }
     dono.append(brasao, autor);
     painel.replaceChildren(face, dono);
+    // O anúncio também aparece para a IA. Nunca copiar a carta privada aqui.
+    if (magia && ["Exploração", "Sifão de Mana", "Queima de Mana"].includes(nome)) {
+      const versos = document.createElement("span");
+      versos.className = "versos-magia";
+      versos.setAttribute("aria-hidden", "true");
+      versos.dataset.magia = nome;
+      versos.innerHTML = nome === "Exploração" ? "<i></i><i></i><i></i>" : "<i></i>";
+      face.append(versos);
+    }
     if (magia && detalhe && (!jogador.ehHumano || nome === "Sono")) {
       const efeito = document.createElement("small");
       efeito.textContent = detalhe;
@@ -1886,6 +2037,20 @@ TD.Interface = class Interface {
     destino.append(painel);
     try {
       painel.showPopover?.();
+      if (jogada.impacto) {
+        const duracao = jogada.nome === "Sono" ? 850 : 1500;
+        painel.style.animationDuration = duracao + "ms";
+        try {
+          await Promise.all([this.animarMagiaNoAlvo(painel, jogada), new Promise(resolve => setTimeout(resolve, duracao))]);
+        } finally {
+          if (jogada.impacto.forma) this.revelarForma(jogada);
+        }
+        return;
+      }
+      if (jogada.heroiId && jogada.batalha) {
+        await Promise.all([this.animarMagiaDeTropa(painel, jogada), new Promise(resolve => setTimeout(resolve, 1500))]);
+        return;
+      }
       if (jogada.nome === "Invisibilidade" && jogada.ataques) {
         return await this.animarInvisibilidade(painel, jogada);
       }
@@ -1929,14 +2094,137 @@ TD.Interface = class Interface {
     }
   }
 
+  revelarForma(jogada) {
+    const { alvoId, batalha, impacto } = jogada;
+    if (this.formasPendentes?.get(alvoId) !== jogada) return;
+    this.formasPendentes.delete(alvoId);
+    if (batalha !== this.estado.batalhaAtual) return;
+    const ficha = this.combate.conteudo.querySelector(`.mapa-batalha [data-unidade="${CSS.escape(String(alvoId))}"]`);
+    const figura = ficha?.querySelector(":scope > use[data-nova-forma]");
+    if (!figura) return;
+    figura.setAttribute("href", figura.dataset.novaForma);
+    delete figura.dataset.novaForma;
+    ficha.style.transformBox = "fill-box";
+    ficha.style.transformOrigin = "center";
+    ficha.animate([
+      { transform: impacto.tipo === "avatar" ? "scale(.7)" : "scaleX(.15)", filter: "brightness(3)" },
+      { transform: "scale(1.45)", filter: `drop-shadow(0 0 4px ${impacto.cor})`, offset: .48 },
+      { transform: "none", filter: "none" }
+    ], { duration: 470, easing: "ease-out" });
+  }
+
+  async animarMagiaNoAlvo(painel, jogada) {
+    const { nome, batalha, alvoId, impacto } = jogada;
+    const sono = impacto.tipo === "sono";
+    await new Promise(resolve => setTimeout(resolve, sono ? 285 : 490));
+    // A marca já indica o dado resolvido, inclusive quando a escolha foi pelo brasão.
+    const curaNoDado = String(alvoId).startsWith("baixa-");
+    const buscar = () => {
+      if (batalha !== this.estado.batalhaAtual) return null;
+      const { conteudo } = this.combate;
+      if (curaNoDado) return conteudo.querySelector(`.marca-dado-cura[title="${nome}"]`)?.closest(".dado-batalha");
+      return conteudo.querySelector(`.mapa-batalha [data-unidade="${CSS.escape(String(alvoId))}"] > circle`);
+    };
+    const alvo = buscar();
+    if (!alvo) return;
+    const origem = painel.querySelector(".icone-magia");
+    painel.style.visibility = "hidden";
+    await this.voarEfeito(origem, alvo, iconeDeMagia(nome), impacto.tipo, sono ? 300 : 500);
+    if (impacto.forma) this.revelarForma(jogada);
+    const circulo = buscar();
+    if (!circulo) return;
+    if (curaNoDado || impacto.aura) {
+      const destino = curaNoDado ? circulo : this.combate.conteudo.querySelector(
+        `.faixa-habilidades-batalha [data-status-magia="${nome}"]`);
+      destino?.animate([
+        { boxShadow: `0 0 0 0 ${impacto.cor}`, filter: "brightness(1.9)" },
+        { boxShadow: "0 0 8px 10px transparent", filter: "brightness(1)" }
+      ], { duration: 460, easing: "ease-out" });
+      if (curaNoDado) return;
+    }
+    const marca = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    marca.setAttribute("d", impacto.desenho);
+    marca.setAttribute("pathLength", "1");
+    marca.setAttribute("stroke", impacto.cor);
+    marca.setAttribute("aria-hidden", "true");
+    marca.classList.add("impacto-no-alvo", "impacto-" + impacto.tipo);
+    const x = circulo.cx.baseVal.value, y = circulo.cy.baseVal.value;
+    const posicao = (escala, dy = 0) => `translate(${x}px, ${y + dy}px) scale(${escala})`;
+    circulo.parentElement.append(marca);
+    try {
+      await marca.animate([
+        { transform: posicao(impacto.tipo === "banimento" ? 1.7 : .65), strokeDashoffset: 1 },
+        { transform: posicao(1), strokeDashoffset: 0, opacity: 1, offset: .48 },
+        { transform: posicao(sono ? 1 : 1.15, sono ? -8 : 0), strokeDashoffset: 0, opacity: 0 }
+      ], { duration: sono ? 250 : 460, easing: "ease-out" }).finished.catch(() => {});
+    } finally {
+      marca.remove();
+    }
+  }
+
+  async luzDaRessurreicao(alvo, indice) {
+    const luz = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const gradiente = "ouro-ressurreicao-" + indice;
+    luz.setAttribute("transform", `translate(${alvo.cx.baseVal.value} ${alvo.cy.baseVal.value})`);
+    luz.setAttribute("aria-hidden", "true");
+    luz.classList.add("luz-ressurreicao");
+    luz.innerHTML = `<defs><linearGradient id="${gradiente}" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffadc" stop-opacity="0"/>
+      <stop offset=".65" stop-color="#ffe68c" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fffbd5" stop-opacity=".12"/>
+    </linearGradient></defs>
+    <g fill="url(#${gradiente})">
+      <path d="M-5 -50H5L11 6H-11Z"/>
+      <path d="M-1 -50H1L4 5H-4Z M-6 -44L-9 3H-7Z M6 -44L9 3H7Z"/>
+    </g>
+    <ellipse cy="6" rx="10" ry="3" fill="#ffcf4633" stroke="#fff8bc" stroke-width=".8"/>
+    <path fill="#fffde2" d="M0 -25L1 -20 5 -19 1 -18 0 -13 -1 -18 -5 -19 -1 -20Z
+      M-7 -14l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6Z M7 -18l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6Z"/>`;
+    alvo.ownerSVGElement.append(luz);
+    // O feixe alcança a ficha aos 510 ms, junto com o ícone.
+    try {
+      await luz.animate([
+        { opacity: 0, translate: "0 -24px" },
+        { opacity: 1, translate: "0 0", offset: .375 },
+        { opacity: .9, translate: "0 0", offset: .62 },
+        { opacity: 0, translate: "0 -5px" }
+      ], { delay: 270 + indice * 90, duration: 640, fill: "both" }).finished.catch(() => {});
+    } finally {
+      luz.remove();
+    }
+  }
+
+  async animarMagiaDeTropa(painel, { nome, batalha, heroiId, alvoId, origem, saida }) {
+    await new Promise(resolve => setTimeout(resolve, 490));
+    const mapa = batalha === this.estado.batalhaAtual && this.combate.conteudo.querySelector(".mapa-batalha");
+    const ficha = id => mapa ? mapa.querySelector(`[data-unidade="${CSS.escape(String(id))}"] > circle`) : null;
+    const reviver = nome === "Ressurreição";
+    const tipo = reviver ? "ressurreicao" : nome === "Caminhar no Vento" ? "vento" : "ritual";
+    const alvos = reviver ? alvoId.split("+").map(ficha).filter(Boolean) : [ficha(heroiId) || saida];
+    if (!alvos[0] || (!reviver && !origem)) return;
+    const inicio = reviver ? painel.querySelector(".icone-magia") : origem;
+    painel.style.visibility = "hidden";
+    await Promise.all(alvos.map(async (alvo, i) => {
+      if (reviver) void this.luzDaRessurreicao(alvo, i);
+      await this.voarEfeito(inicio, alvo, iconeDeMagia(nome), tipo, 510, i * 90);
+      if (!alvo.isConnected) return;
+      const cor = reviver ? "#ffe675" : tipo === "vento" ? "#77ffe4" : "#bc72ff";
+      alvo.parentElement.animate([
+        { filter: `brightness(2) drop-shadow(0 0 4px ${cor})`, translate: reviver ? "0 4px" : "0" },
+        { filter: "none", translate: "0" }
+      ], { duration: 390, easing: "ease-out" });
+    }));
+  }
+
   async voarEfeito(origem, destino, arte, tipo, duracao, atraso = 0) {
-    if (!destino?.isConnected) return;
-    const fim = destino.getBoundingClientRect();
-    const inicio = origem?.getBoundingClientRect() ?? fim;
+    if (!(destino instanceof DOMRect) && !destino?.isConnected) return;
+    const fim = destino instanceof DOMRect ? destino : destino.getBoundingClientRect();
+    const inicio = origem instanceof DOMRect ? origem : origem?.getBoundingClientRect() ?? fim;
     const x = inicio.left + inicio.width / 2, y = inicio.top + inicio.height / 2;
     const dx = fim.left + fim.width / 2 - x, dy = fim.top + fim.height / 2 - y;
     const voo = document.createElement("div");
     voo.className = "voo-combate voo-" + tipo;
+    if (tipo === "vento") voo.style.setProperty("--direcao", Math.atan2(dy, dx) + "rad");
     voo.setAttribute("aria-hidden", "true");
     voo.innerHTML = arte;
     voo.style.left = x - 16 + "px";
@@ -1984,6 +2272,118 @@ TD.Interface = class Interface {
     } finally {
       conteudo.inert = bloqueado;
     }
+  }
+
+  animarAtaqueDeArea(efeito, arena, casa, fichas, cor) {
+    const mapa = arena.querySelector(".mapa-batalha");
+    const { nome } = efeito;
+    if (!mapa || nome === "Golpe Sombrio") return;
+    const ponto = ficha => {
+      const c = ficha?.querySelector(":scope > circle");
+      return c && [c.cx.baseVal.value, c.cy.baseVal.value];
+    };
+    const alvos = fichas.map(ponto).filter(Boolean);
+    const autor = efeito.formacaoAnterior?.find(u => u.heroi && u.jogadorId === efeito.jogadorId);
+    const origem = autor && ponto(mapa.querySelector(`[data-unidade="${autor.id}"]`));
+    const borda = casa?.querySelector(":scope > polygon");
+    const caixa = borda?.getBBox();
+    const centro = caixa ? [caixa.x + caixa.width / 2, caixa.y + caixa.height / 2] : origem || alvos[0];
+    if (!centro || (!borda && efeito.area === "territorio")) return;
+    const camada = document.createElementNS(mapa.namespaceURI, "g");
+    camada.classList.add("efeito-ataque-area");
+    camada.setAttribute("aria-hidden", "true");
+    camada.setAttribute("pointer-events", "none");
+    camada.style.color = cor;
+    mapa.append(camada);
+    const animacoes = [];
+    const desenhar = (arte, quadros, atraso = 0, duracao = 550) => {
+      const g = document.createElementNS(mapa.namespaceURI, "g");
+      g.innerHTML = arte;
+      camada.append(g);
+      animacoes.push(g.animate(quadros, { duration: duracao, delay: atraso, fill: "both", easing: "ease-out" }).finished);
+    };
+    const pos = ([x,y], escala = 1, giro = 0) => `translate(${x}px,${y}px) rotate(${giro}deg) scale(${escala})`;
+    const anel = '<circle r="1" fill="none" stroke="currentColor" stroke-width=".07"/>';
+    const onda = (p, r, atraso = 0) => desenhar(anel, [
+      { transform: pos(p, 2), opacity: 1 }, { transform: pos(p, r), opacity: 0 }
+    ], atraso, 440);
+    const [x,y] = centro;
+    const raio = Math.min(caixa?.width || 70, caixa?.height || 70) * .46;
+    const chama = '<path fill="#ff601c" d="M0 5Q-7 4 -4 -5L-2 -2Q1 -6 0 -12Q8 -1 3 4Z"/><path fill="#ffed77" d="M0 4Q-4 2 1 -5Q5 3 0 4"/>';
+    const estrela = '<path fill="#fff" d="M0 -8L1 -1 6 0 1 1 0 8 -1 1 -6 0 -1 -1Z"/>';
+    if (nome === "Golpe Flamejante" || nome === "Morte e Decomposição") {
+      const fogo = nome === "Golpe Flamejante";
+      if (!borda) { camada.remove(); return; }
+      camada.innerHTML = `<clipPath id="recorte-ataque"><polygon points="${borda.getAttribute("points")}"/></clipPath>`;
+      camada.setAttribute("clip-path", "url(#recorte-ataque)");
+      const bolha = '<circle r="4" fill="#3b5524" stroke="#baff5d"/><circle cx="-1" cy="-1" r="1" fill="#fff"/>';
+      for (let i=0; i<24; i++) {
+        const a = i * 2.4, r = raio * Math.sqrt(i / 24);
+        const px = x + Math.cos(a)*r, py = y + Math.sin(a)*r;
+        desenhar(fogo ? chama : bolha, [
+          { transform: pos([px,py+6], .15), opacity: 0 },
+          { transform: pos([px,py], fogo ? 1.25 : 1), opacity: .94, offset: .38 },
+          { transform: pos([px+3,py-18], fogo ? .45 : 1.6), opacity: 0 }
+        ], i*12, 530);
+      }
+    } else if (nome === "Corrente de Raios" || nome === "Trovoada") {
+      let anterior = origem || centro;
+      alvos.forEach(([tx,ty], i) => {
+        const [sx,sy] = nome === "Trovoada" ? [tx-6,ty-42] : anterior;
+        let d = `M${sx} ${sy}`;
+        for (let k=1;k<8;k++) d += `L${sx+(tx-sx)*k/8+Math.sin(k*5)*4} ${sy+(ty-sy)*k/8+Math.cos(k*4)*3}`;
+        d += `L${tx} ${ty}`;
+        const t = i * 310 / alvos.length;
+        desenhar(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="4"/><path d="${d}" fill="none" stroke="white" stroke-width="1.5"/>`,
+          [{opacity:0},{opacity:1,offset:.18},{opacity:.5},{opacity:1},{opacity:0}],t,390);
+        onda([tx,ty],12,t+100);
+        anterior = [tx,ty];
+      });
+    } else if (nome === "Chuva de Estrelas" || nome === "Inferno" || nome === "Empalar") {
+      const espinho = nome === "Empalar", meteoro = nome === "Inferno";
+      const arte = espinho ? '<path fill="#64416c" stroke="#e7bcff" d="M-6 7L-2 -10 0 2 5 -14 6 7Z"/>'
+        : meteoro ? '<path fill="#afff61" d="M-6 0L0 -28 6 0Z"/><circle r="7" stroke="#ffff87" fill="#42642a"/>'
+        : '<path fill="#87ceff" d="M-2 0L0 -24 2 0Z"/>'+estrela;
+      (meteoro ? [centro] : alvos).forEach(([tx,ty], i) => {
+        const t = i * 230 / alvos.length;
+        desenhar(arte, [
+          { transform: pos(espinho ? [tx,ty+9] : [tx+19,ty-50], .25, espinho ? 0 : 20), opacity: 0 },
+          { transform: pos([tx,ty], meteoro ? 1.6 : 1, espinho ? 0 : 20), opacity: 1, offset: .65 },
+          { transform: pos([tx,ty], 1.25), opacity: 0 }
+        ], t);
+        onda([tx,ty],meteoro ? raio : 12,t+310);
+      });
+    } else if (nome === "Leque de Facas" || nome.startsWith("Enxame de ")) {
+      const faca = nome === "Leque de Facas", inseto = nome === "Enxame de Gafanhotos";
+      const arte = faca ? '<path fill="#fff" stroke="#789" d="M-6 -1H4L10 0 4 2H-6Z"/><path stroke="#ffc038" stroke-width="2" d="M-6 -3V3M-6 0H-10"/>'
+        : inseto ? '<path fill="#beff59" stroke="#325112" d="M4 0L-4 -4 -2 0 -4 4Z"/><circle cx="3" r="1.5" fill="#fff"/>'
+        : '<path fill="#31203c" stroke="#d4ff84" stroke-width=".6" d="M0 -1Q-4 -6 -7 -3L-4 2 -2 1 0 4 2 1 4 2 7 -3Q4 -6 0 -1"/>';
+      const [sx,sy] = origem || centro;
+      const n = faca ? 1 : 4;
+      alvos.forEach(([tx,ty],i) => {
+        const angulo = Math.atan2(ty-sy,tx-sx)*180/Math.PI;
+        for(let j=0;j<n;j++) desenhar(arte, [
+          { transform: pos([sx,sy],.3,angulo), opacity:0 },
+          { transform: pos([(sx+tx)/2 + (faca?0:j*6-9),(sy+ty)/2-9+j*5],1,angulo), opacity:1 },
+          { transform: pos([tx,ty],.7,angulo), opacity:0 }
+        ], j*65 + i*90/alvos.length,510);
+      });
+    } else if (["Onda de Choque","Nova Congelante","Tempestade de Lâminas","Imolação"].includes(nome)) {
+      onda(centro,raio);
+      onda(centro,raio,175);
+      const gelo = nome === "Nova Congelante", laminas = nome === "Tempestade de Lâminas";
+      const arte = gelo ? '<path stroke="white" fill="#79eaff" d="M0 -8L3 1 0 6 -3 1Z"/>'
+        : laminas ? '<path fill="#efffff" d="M-15 5Q0 -7 15 4Q0 -2 -15 5"/>'
+        : nome === "Imolação" ? chama : '<path d="M-8 3L0 -3 8 3" fill="none" stroke="#ffde93" stroke-width="2"/>';
+      for(let i=0;i<12;i++){
+        const a=i*30, giro=laminas?230:0;
+        const radial = (r,g) => pos(centro,1,g)+` translateY(-${r}px)`;
+        desenhar(arte,[{transform:radial(4,a),opacity:0},
+          {transform:radial(raio*.7,a+giro/2),opacity:1},
+          {transform:radial(raio,a+giro),opacity:0}],i*9,640);
+      }
+    }
+    Promise.allSettled(animacoes).then(() => camada.remove());
   }
 
   async animarNevasca(casa) {
@@ -2123,13 +2523,16 @@ TD.Interface = class Interface {
       "invisibilidade", TD.Experiencia.efeitos.Invisibilidade));
   }
 
-  async animarDadosDefesa(painel, nome, { jogadorId, dados, evitadas, forca, reducao = 0, baixas }) {
+  async animarDadosDefesa(painel, nome, { jogadorId, dados = [], evitadas, forca, reducao = 0, baixas, ataques: origemAtaques }) {
+    const vodu = nome === "Grande Vodu";
+    const tranquilidade = nome === "Tranquilidade";
+    const protecao = vodu || tranquilidade;
     const lunar = nome === "Gume Lunar";
     const limite = nome === "Grande Vodu" ? 4 : lunar ? forca + reducao : ["Aura Vampírica", "Evasão", "Aura de Espinhos"].includes(nome) ? 1 : 3;
     if (lunar) painel.classList.add("rolagem-lunar");
     const aura = nome === "Aura Vampírica" || nome === "Evasão";
     const espinhos = nome === "Aura de Espinhos";
-    if (nome === "Evasão" || nome === "Grande Vodu") evitadas = Number(dados[0] <= limite);
+    if (nome === "Evasão" || vodu) evitadas = dados.filter(d => d <= limite).length;
     const carapaca = nome === "Carapaça Espinhosa";
     const ataques = this.estado.batalhaAtual?.ataques;
     const resultado = lunar ? (baixas === 1 ? "1 baixa adicional" : baixas + " baixas adicionais")
@@ -2138,38 +2541,46 @@ TD.Interface = class Interface {
     painel.innerHTML = `<strong>${lunar ? iconeDaCarta(nome) : iconeDeMagia(nome)}${nome} · ${this.nomeDoJogador(jogadorId)}</strong>
       <div>${dados.map(valor => `<span class="dado-batalha" role="img" aria-label="Rolando dado"></span>`).join("")}</div>
       <span>${lunar ? "Dados adicionais · Força " + forca : espinhos ? "1 causa uma baixa no atacante" : carapaca ? "1 a 3 causa uma baixa no atacante" : nome === "Grande Vodu" ? "1 a 4 evita uma baixa" : aura ? "Cada 1 evita uma baixa" : "1 a 3 evita uma baixa"}</span>`;
-    const faces = [...painel.querySelectorAll(".dado-batalha")];
-    this.somDaPartida.rolar(true);
-    await Promise.all(faces.map((face, i) => girarDado(face, i, 520, Math.min(i, 6) * 60)));
-    faces.forEach((face, i) => {
-      face.innerHTML = faceDoDado(dados[i]);
-      face.setAttribute("aria-label", "Dado " + dados[i]);
-      face.classList.toggle("defendeu", dados[i] <= limite);
-    });
+    if (tranquilidade) {
+      painel.querySelector("div").innerHTML = `<span class="dado-batalha defendeu" aria-hidden="true">${this.iconeDefesa(nome, "icone-selo")}</span>`.repeat(evitadas);
+      painel.lastElementChild.textContent = resultado;
+      await new Promise(resolve => setTimeout(resolve, 460));
+    } else {
+      const faces = [...painel.querySelectorAll(".dado-batalha")];
+      this.somDaPartida.rolar(true);
+      await Promise.all(faces.map((face, i) => girarDado(face, i, 520, Math.min(i, 6) * 60)));
+      faces.forEach((face, i) => {
+        face.innerHTML = faceDoDado(dados[i]);
+        face.setAttribute("aria-label", "Dado " + dados[i]);
+        face.classList.toggle("defendeu", dados[i] <= limite);
+      });
+    }
     painel.lastElementChild.textContent = resultado;
-    this.el.avisoCartaJogada.textContent = nome + " · " + dados.join(", ") + " · " + resultado;
-    await new Promise(resolve => setTimeout(resolve, aura || nome === "Grande Vodu" || !evitadas ? 1050 : 140));
-    if (lunar || aura || carapaca || espinhos || nome === "Grande Vodu") return;
+    this.el.avisoCartaJogada.textContent = [nome, dados.join(", "), resultado].filter(Boolean).join(" · ");
+    await new Promise(resolve => setTimeout(resolve, aura || (vodu && !origemAtaques?.some(a => a.acertos)) || !evitadas ? 1050 : 140));
+    if (lunar || aura || carapaca || espinhos || (protecao && ataques !== origemAtaques)) return;
     if (!evitadas || !ataques || ataques !== this.estado.batalhaAtual?.ataques) return;
-    const origens = faces.filter(face => face.classList.contains("defendeu"));
+    const origens = [...painel.querySelectorAll(".dado-batalha.defendeu")];
     const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     const voos = [];
     for (const ataque of ataques) {
       if (!origens.length || this.estado.saoAliados(ataque.jogadorId, jogadorId)) continue;
       const grupo = this.combate.conteudo.querySelector(`[data-dados-batalha="${ataque.jogadorId}"]`);
       if (!grupo) continue;
-      const bloqueios = new Map();
-      this.selados.set(ataque, bloqueios);
+      const registro = protecao ? this.protecoesNosDados : this.selados;
+      const bloqueios = registro.get(ataque) || new Map();
+      registro.set(ataque, bloqueios);
       for (const [i, dado] of grupo.querySelectorAll(".dado-batalha").entries()) {
         const quantidade = dado.classList.contains("acerto") ? Number(dado.dataset.baixas || 1) : 0;
         for (let n = 0; n < quantidade && origens.length; n++) {
           const origem = origens.shift();
           voos.push(async () => {
-            if (animar) await this.voarSelo(painel, origem, dado);
+            if (animar) await this.voarSelo(painel, origem, dado, nome);
             if (ataques !== this.estado.batalhaAtual?.ataques || !dado.isConnected) return;
             origem.style.opacity = ".4";
-            bloqueios.set(i, (bloqueios.get(i) || 0) + 1);
-            this.marcarSelo(dado, 1);
+            if (protecao) bloqueios.set(i, { nome, quantidade: (bloqueios.get(i)?.quantidade || 0) + 1 });
+            else bloqueios.set(i, (bloqueios.get(i) || 0) + 1);
+            this.marcarSelo(dado, 1, nome);
             if (!animar) return;
             if (!dado.classList.contains("acerto")) {
               dado.querySelector(".face-acerto-batalha")?.animate([
@@ -2185,12 +2596,17 @@ TD.Interface = class Interface {
       }
     }
     await Promise.all(voos.map(async (voar, i) => {
-      if (animar && i) await new Promise(resolve => setTimeout(resolve, i * 125));
+      if (animar && i) await new Promise(resolve => setTimeout(resolve, i * (vodu ? 40 : 125)));
       if (ataques === this.estado.batalhaAtual?.ataques) await voar();
     }));
   }
 
-  async voarSelo(painel, origem, dado) {
+  iconeDefesa(nome, classe) {
+    return nome === "Grande Vodu" || nome === "Tranquilidade" ? iconeVetorialDeMagia(nome).replace("icone-magia", classe) :
+      `<svg class="${classe}" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-carta-funesto"/></svg>`;
+  }
+
+  async voarSelo(painel, origem, dado, nome) {
     const alvo = dado.getBoundingClientRect();
     // Deixa os acertos visíveis mesmo quando o cartão central os encobriria.
     const caixa = painel.getBoundingClientRect();
@@ -2205,7 +2621,7 @@ TD.Interface = class Interface {
     const inicio = origem.getBoundingClientRect();
     const x = alvo.left - inicio.left + (alvo.width - inicio.width) / 2;
     const y = alvo.top - inicio.top + (alvo.height - inicio.height) / 2;
-    origem.insertAdjacentHTML("beforeend", '<svg class="selo-em-voo" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-carta-funesto"/></svg>');
+    origem.insertAdjacentHTML("beforeend", this.iconeDefesa(nome, "selo-em-voo"));
     const selo = origem.lastElementChild;
     await selo.animate([
       { transform: "scale(.4)", opacity: 0 },
@@ -2215,15 +2631,15 @@ TD.Interface = class Interface {
     selo.remove();
   }
 
-  marcarSelo(dado, quantidade) {
+  marcarSelo(dado, quantidade, nome = "Selo Funesto") {
     dado.querySelector(".icone-selo")?.remove();
     const parcial = Number(dado.dataset.baixas || 1) > quantidade;
     delete dado.dataset.baixas;
     dado.classList.toggle("acerto", parcial);
     dado.classList.add("dado-selado");
-    dado.setAttribute("aria-label", dado.getAttribute("aria-label") + ", Selo Funesto, " +
+    dado.setAttribute("aria-label", dado.getAttribute("aria-label") + ", " + nome + ", " +
       (parcial ? "resta uma baixa" : "acerto anulado"));
-    dado.insertAdjacentHTML("beforeend", '<svg class="icone-selo" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-carta-funesto"/></svg>');
+    dado.insertAdjacentHTML("beforeend", this.iconeDefesa(nome, "icone-selo"));
   }
 
   mostrarAcaoAdversaria() {
@@ -2332,6 +2748,13 @@ TD.Interface = class Interface {
       const alturaAnterior = mapaAnterior?.querySelector(".vista-combate")?.offsetHeight;
       const expirados = this.efeitosEncerrados(batalha);
       conteudo.innerHTML = this.painelBatalha(batalha);
+      if (this.defesaEmCurso) {
+        const arena = conteudo.querySelector(".arena-batalha");
+        if (arena) {
+          arena.inert = true;
+          this.defesaEmCurso.then(() => { arena.inert = false; });
+        }
+      }
       const mesmoCampo = dialogo.open && mapaAnterior?.dataset.campo === String(batalha.campoId);
       this.configurarMapaDeCombate(alturaAnterior, mesmoCampo && mapaAnterior.querySelector(".mapa-batalha"));
       this.dissiparEfeitos(expirados);
@@ -2679,9 +3102,11 @@ TD.Interface = class Interface {
           : batalha.cartas.banidas?.has(unidade.id) ? "Banimento" : "");
         const dadosFicha = (protecao ? `data-magia-ativa="${protecao}" ` : "") + `data-unidade="${unidade.id}"` + (pendente ? ` data-hex-pendente="${unidade.id}"` : "");
         const icone = sapo ? "ic-sapo" : unidade.invocador && !transformada ? `ic-inv-${arteInvocacao[unidade.nome]}`
-          : unidade.avatar ? "ic-avatar" : unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : id === 0 ? "ic-ovelha" : matchMedia("(max-width: 760px)").matches && !transformada
+          : unidade.metamorfose ? "ic-metamorfose" : unidade.avatar ? "ic-avatar" : unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : id === 0 ? "ic-ovelha" : matchMedia("(max-width: 760px)").matches && !transformada
           ? TD.iconeDaMiniatura(unidade.armado ? "operario" : unidade.tipo, nivel)
           : this.iconeDaTropa(unidade, jogador, nivel, transformada);
+        const aguardaForma = (unidade.avatar || unidade.metamorfose) && !sapo &&
+          this.formasPendentes?.get(unidade.id)?.batalha === batalha;
         const efeito = (!pendente && !batalha.encerrada && batalha.cartas.silenciadas?.get(unidade.id)) || (transformada ? "Polimorfo" : unidade.armado ? "Apelo às Armas" : "");
         const descricao = protecao ? " · " + protecao : transformada ? " · Polimorfo, em forma de ovelha" : efeito ? ` · ${efeito}` : "";
         const nome = `${this.estado.rotuloDaTropa(unidade, nivel)} · ${this.nomeDoJogador(id)}${descricao}`;
@@ -2702,7 +3127,8 @@ TD.Interface = class Interface {
         }
         return `<g ${atributos} ${dadosFicha}><title>${nome}</title>
           <circle cx="${x}" cy="${y}" r="${baixa || alvoDeCarta ? 8.5 : 7.5}"/>
-          <use href="#${icone}" x="${x - 7.5}" y="${y - 7.5}" width="15" height="15" color="${jogador?.cor || "#b5ca75"}"
+          <use href="#${aguardaForma ? TD.iconeDaMiniatura("heroi", unidade.nivel) : icone}" ${aguardaForma ? `data-nova-forma="#${icone}"` : ""}
+            x="${x - 7.5}" y="${y - 7.5}" width="15" height="15" color="${jogador?.cor || "#b5ca75"}"
             ${efeito ? `data-efeito-carta="${efeito}"` : ""}/>
           ${sono}${raizes}${realce}
           ${baixa ? `<text class="marca-baixa" x="${x}" y="${y + 4}" text-anchor="middle" aria-hidden="true"></text>` : ""}</g>`;
@@ -2807,7 +3233,8 @@ TD.Interface = class Interface {
       this.opcaoParaConsulta(batalha.cartas, this.jogadorHumano.id, this.cartaDeBatalhaAberta);
     const nomeAlvo = cartaSelecionada?.nome;
     const perfilCarta = perfilCartaCombate(cartaSelecionada);
-    const explicacao = perfilCarta?.texto;
+    const explicacao = cartaSelecionada?.natureza ? "2 entes por floresta não esgotada. Corpo a corpo · Força 2." :
+      cartaSelecionada?.sombra ? "Marque um inimigo. A cada rodada, 1 ou 2 causa uma baixa." : perfilCarta?.texto;
     const alvosDaCarta = ["unidade", "cura", "faccao"].includes(perfilCarta?.tipo)
       ? cartaSelecionada.alvos.map(a => a.unidade ?? a.fichas?.[0] ?? (perfilCarta.tipo === "cura" ? a.jogadorId : a)) : [];
     const instrucao = cartaSelecionada?.antecipada ? "Avançar encerra a escolha atual." : ({
@@ -2836,7 +3263,7 @@ TD.Interface = class Interface {
         (ataque ? ataque.indiceHeroi != null : this.estado.faseDaUnidade(u, batalha.peconha?.rodada ?? batalha.rodada) === etapa));
       const ativos = heroi && !batalha.encerrada ? statusDeCombate.filter(s => !s.soFaixa && s.ativo(batalha.cartas, heroi, this.estado)) : [];
       const retrato = heroi && `<span class="retrato-heroi" role="img" aria-label="${heroi.nome}" title="${heroi.nome}"
-          style="${heroi.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(this.estado.herois.get(id))}`}"></span>
+          style="${heroi.metamorfose ? estiloMetamorfose : heroi.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(this.estado.herois.get(id))}`}"></span>
         <span class="perfil-unidade-forca">Força<strong>${ataque?.forcaHeroi ?? heroi.forca}</strong></span>`;
       const perfilHeroi = heroi ? `<span class="perfil-heroi-batalha">
         ${ativos.length ? consultaStatus(ativos[0], "consulta-retrato", retrato) : retrato}
@@ -2861,7 +3288,8 @@ TD.Interface = class Interface {
       const bloqueios = this.selados.get(ataque);
       const alvoCura = perfilCarta?.tipo === "cura" && alvosDaCarta.includes(adversario?.jogadorId);
       const invisiveis = this.invisiveis.get(ataque);
-      if (bloqueios?.size || invisiveis || alvoCura || ataque?.curasNosDados) {
+      const protecoes = this.protecoesNosDados.get(ataque);
+      if (protecoes?.size || bloqueios?.size || invisiveis || alvoCura || ataque?.curasNosDados) {
         const grupo = document.createElement("div");
         grupo.innerHTML = dados;
         bloqueios?.forEach((quantidade, i) => this.marcarSelo(grupo.children[i], quantidade));
@@ -2877,8 +3305,11 @@ TD.Interface = class Interface {
           if (!parcial) alvo.classList.add("dado-anulado");
           alvo.setAttribute("aria-label", alvo.getAttribute("aria-label") + ", " + cura.nome +
             (parcial ? ", resta uma baixa" : ", acerto anulado"));
-          alvo.insertAdjacentHTML("beforeend", this.marcaNoDado(cura.nome, "ic-habilidade-cura", "cura", textoCuraDefensiva, iconeDeMagia(cura.nome)));
+          alvo.insertAdjacentHTML("beforeend", this.marcaNoDado(cura.nome, "ic-habilidade-cura", "cura", textoCuraDefensiva, iconeVetorialDeMagia(cura.nome)));
         }
+        protecoes?.forEach(({ quantidade, nome }, i) => {
+          if (grupo.children[i]?.matches(".acerto")) this.marcarSelo(grupo.children[i], quantidade, nome);
+        });
         if (alvoCura) Array.from(grupo.children).forEach((dado, i) => {
           if (!dado.matches(".acerto")) return;
           dado.insertAdjacentHTML("beforeend", `<button type="button" class="alvo-dado-cura" data-combate="alvo-carta"
@@ -2905,7 +3336,7 @@ TD.Interface = class Interface {
         if (s.classe === "vodu") return batalha.cartas.vodu?.has(id);
         if (s.classe === "gelo") return this.estado.fichasHerois.some(h => h.jogadorId === id && s.ativo(batalha.cartas, h));
         return heroiDoLado && s.ativo(batalha.cartas, heroiDoLado, this.estado);
-      }).map(s => consultaStatus(s, "perfil-selo selo-magia-resolvida", iconeDeMagia(s.nome)));
+      }).map(s => consultaStatus(s, "perfil-selo selo-magia-resolvida", iconeVetorialDeMagia(s.nome)));
       const apoioVisual = [
         cura && this.seloDeHabilidade(`batalha-${id}-cura`, HABILIDADES_UNIDADE.cura, {
           descricao: (apoio.devocao ? "Aura de Devoção · " : "") + HABILIDADES_UNIDADE.cura.descricao + (ataque?.indiceCura != null ? " Nesta etapa, evitou uma baixa." : ""),
@@ -3146,7 +3577,7 @@ TD.Interface = class Interface {
       const poderes = (TD.Herois.poderes[id] || []).filter(p => (p.nivel || 1) <= ataque.nivelHeroi).sort(porNivelDeMagia);
       return this.marcaNoDado(ataque.nomeHeroi || "Herói", null, "origem",
         [`Força ${ataque.forcaHeroi}`, ...poderes.map(p => p.nome)].join(" · "),
-        `<span class="retrato-heroi" style="${ataque.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(id)}`}"></span>`);
+        `<span class="retrato-heroi" style="${ataque.metamorfose ? estiloMetamorfose : ataque.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(id)}`}"></span>`);
     }
     if (jogadorId === 0) {
       const criatura = estado.batalhaAtual.criatura;
@@ -3194,20 +3625,20 @@ TD.Interface = class Interface {
       const marcas = [toca && this.marcaNoDado("Tocas · " + origem, "ic-" + toca, "toca", "Ataque à distância de força 2."),
         !toca && i !== ataque.indiceExtra && this.marcaDaOrigem(ataque, i, forca, lunar),
         flechas && this.marcaNoDado("Flechas Ardentes", null, "flechas",
-          "A Sacerdotisa lança dois dados extras por ataque até o fim da batalha.", iconeDeMagia("Flechas Ardentes")),
+          "A Sacerdotisa lança dois dados extras por ataque até o fim da batalha.", iconeVetorialDeMagia("Flechas Ardentes")),
         i === ataque.indiceExtra && this.marcaNoDado("Sede de Sangue", "ic-habilidade-sede", "sede", HABILIDADES_UNIDADE.sedeDeSangue.descricao),
         cura && this.marcaNoDado("Cura", "ic-habilidade-cura", "cura", HABILIDADES_UNIDADE.cura.descricao),
-        aura && this.marcaNoDado("Aura Vampírica", null, "cura", "Evitou uma baixa.", iconeDeMagia("Aura Vampírica")),
+        aura && this.marcaNoDado("Aura Vampírica", null, "cura", "Evitou uma baixa.", iconeVetorialDeMagia("Aura Vampírica")),
         rerrolado && this.marcaNoDado("Lanças Envenenadas", "ic-carta-lancas", "lancas", TD.Experiencia.efeitos["Lanças Envenenadas"])].filter(Boolean).join("");
       const acerto = baixas ? '<svg class="face-dado-batalha face-acerto-batalha" viewBox="0 0 36 36" aria-hidden="true"><use href="#ic-dado-acerto"/></svg>' : "";
       const passivas = valor === 1 ? [
         ataque.erguerCaidos && HABILIDADES_UNIDADE.erguerCaidos,
-        ataque.cura && ataque.dados.indexOf(1) === i && (ataque.devocao ? { nome: "Aura de Devoção" } : HABILIDADES_UNIDADE.cura),
+        ataque.indiceCura === i && (ataque.devocao ? { nome: "Aura de Devoção" } : HABILIDADES_UNIDADE.cura),
         baixas === 2 && (ataque.areaHeroi && i >= ataque.indiceHeroi && i < ataque.indiceHeroi + (ataque.dadosHeroi || 1)
           ? { nome: ataque.areaHeroi, icone: "area" } : HABILIDADES_UNIDADE.ataqueDeArea)
       ].filter(Boolean) : [];
       const face = passivas.length ? `<span class="resultado-passivo">${acerto}${passivas.map(h =>
-        iconeDeMagia(h.nome) || `<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-habilidade-${h.icone}"/></svg>`).join("")}</span>` : acerto;
+        iconeVetorialDeMagia(h.nome) || `<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-habilidade-${h.icone}"/></svg>`).join("")}</span>` : acerto;
       return `<span class="dado-batalha${toca ? " dado-toca" : ""}${restantes ? " acerto" : ""}${extra ? " dado-extra" : ""}${rerrolado ? " dado-rerrolado" : ""}${evitadas ? " dado-com-cura" : ""}${evitadas && !restantes ? " dado-anulado" : ""}"${restantes === 2 ? ' data-baixas="2"' : ""}
         ${marcas ? 'role="group"' : 'role="img"'} aria-label="${[descricao, ...passivas.map(h => h.nome)].join(", ")}">${face}${marcas}</span>`;
     }).join("");
@@ -3600,6 +4031,7 @@ TD.Interface = class Interface {
       confirmar.textContent = j.descarte ? "Descartar" : "Continuar";
       confirmar.disabled = j.descarte;
       if (!j.descarte) lista.className = "cartinhas-mana";
+      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       let indice;
       estado.experiencia.get(j.alvo).mao.forEach((nome, i) => {
         const linha = document.createElement("label");
@@ -3613,8 +4045,27 @@ TD.Interface = class Interface {
         if (j.descarte) linha.append(nome + " · " + TD.Experiencia.mana(nome) + " mana");
         else linha.innerHTML = `${iconeDaCarta(nome)}<strong>${nome}</strong><b aria-label="${TD.Experiencia.mana(nome)} mana">${gotaMana()}${TD.Experiencia.mana(nome)}</b>`;
         lista.append(linha);
+        if (animar && !j.descarte) linha.animate([
+          { transform: "perspective(400px) rotateY(-85deg)", opacity: 0 },
+          { transform: "perspective(400px) rotateY(0)", opacity: 1 }
+        ], { duration: 320, delay: Math.min(i, 5) * 55, easing: "ease-out", fill: "backwards" });
       });
-      confirmar.onclick = () => {
+      confirmar.onclick = async () => {
+        if (animar && j.descarte) {
+          painel.inert = true;
+          painel.oncancel = e => e.preventDefault();
+          const escolhida = lista.children[indice];
+          const origem = escolhida.getBoundingClientRect();
+          const destino = painel.querySelector("h2").getBoundingClientRect();
+          const dy = destino.top + destino.height / 2 - origem.top - origem.height / 2;
+          await escolhida.animate(j.sifao ? [
+            { boxShadow: "0 0 16px #44ffcb", background: "#15675e" },
+            { transform: `translateY(${dy}px) scale(.08)`, opacity: 0, filter: "brightness(3)" }
+          ] : [
+            { boxShadow: "inset 0 -4px 8px #ffad32", background: "#83280d" },
+            { clipPath: "inset(0 0 100%)", filter: "brightness(3)", opacity: 0 }
+          ], { duration: 430, easing: "ease-in", fill: "forwards" }).finished.catch(() => {});
+        }
         painel.remove();
         if (estado.batalhaAtual?.cartas.janela === j)
           estado.agirComCartaDeBatalha(j.vez, "mao-inicial", null, indice);
@@ -4009,7 +4460,7 @@ TD.Interface = class Interface {
             if (!flecha) fonte?.animate([
               { filter: "none" }, { filter: "drop-shadow(0 0 8px red) brightness(1.8)" }, { filter: "none" }
             ], { duration: 500 });
-            await this.voarEfeito(fonte, dado, flecha ? iconeDeMagia("Flechas Ardentes") : faceDoDado(6),
+            await this.voarEfeito(fonte, dado, flecha ? iconeVetorialDeMagia("Flechas Ardentes") : faceDoDado(6),
               flecha ? "flecha" : "sede", 470, flecha && indice === indiceHeroi + 2 ? 160 : 0);
             dado.style.visibility = "";
           });
@@ -4024,7 +4475,7 @@ TD.Interface = class Interface {
           dado.classList.toggle("acerto", baixas > 0 || Boolean(congelar));
           if (congelar || aura) impactos.push(async () => {
             const fonte = aura ? selo("area") : this.combate.conteudo.querySelector(".bonus-gelo");
-            const arte = aura ? iconeDeMagia(areaHeroi) : '<svg viewBox="0 0 32 32" stroke="#cbfaff" stroke-width="2.6" fill="none"><path d="M16 1V31M3 8L29 24M3 24L29 8M10 5L16 10L22 5M10 27L16 22L22 27"/></svg>';
+            const arte = aura ? iconeVetorialDeMagia(areaHeroi) : '<svg viewBox="0 0 32 32" stroke="#cbfaff" stroke-width="2.6" fill="none"><path d="M16 1V31M3 8L29 24M3 24L29 8M10 5L16 10L22 5M10 27L16 22L22 27"/></svg>';
             await this.voarEfeito(fonte, dado, arte, aura ? "precisao" : "cristal", 490);
             if (aura) dado.dataset.baixas = "2";
             else dado.classList.remove("acerto");
@@ -4529,8 +4980,6 @@ TD.Interface = class Interface {
 
   animarPesquisa() {
     const { jogadorAtual, cartasPesquisaPendentes: nomes } = this.estado;
-    this.avisoCentralAtivo = false;
-    this.el.vezNoCentro.hidden = true;
     const aviso = document.createElement("dialog");
     aviso.className = "pesquisa-confirmada";
     aviso.setAttribute("aria-label", "Pesquisa de Feitiços");
@@ -4581,6 +5030,7 @@ TD.Interface = class Interface {
     this.avisoPesquisa = aviso;
     document.body.append(aviso);
     aviso.showModal();
+    return new Promise(resolve => aviso.addEventListener("close", resolve, { once: true }));
   }
 
   atualizarConfirmacaoDaCompra() {
@@ -5513,12 +5963,51 @@ TD.Interface = class Interface {
     painel.showModal();
   }
 
+  escolherCasaDoHeroi(locais) {
+    if (!locais.length) return;
+    const e = this.estado, h = e.altarDoJogador();
+    const cidade = e._cidadeDoJogador(e.jogadorAtual)?.territorio;
+    const destinos = locais.map(id => ({ id, nome: id === cidade ? "Cidade" : "Forte " + id }));
+    const painel = document.createElement("dialog");
+    painel.className = "painel-herois painel-teleporte mapa-retorno";
+    painel.setAttribute("aria-label", "Retorno de " + h.nome);
+    painel.innerHTML = `<h2><span class="retrato-heroi" style="background-position:${TD.Herois.posicaoRetrato(e.herois.get(h.jogadorId))}"></span>Retorno do herói</h2>
+      ${this.mapaTeleporte(null, destinos)}
+      <footer><button>Voltar</button><button disabled>Confirmar</button></footer>`;
+    const [voltar, confirmar] = painel.querySelectorAll("footer button");
+    const casas = painel.querySelectorAll(".destino-teleporte");
+    let escolha;
+    casas.forEach((casa, i) => {
+      casa.onclick = () => {
+        escolha = destinos[i];
+        casas.forEach(c => c.setAttribute("aria-pressed", String(c === casa)));
+        painel.querySelector("output").textContent = escolha.id === cidade ? "Cidade · " + this.nomeDoCampo(cidade) : escolha.nome;
+        confirmar.disabled = false;
+      };
+      casa.onkeydown = evento => {
+        if (evento.key === "Enter" || evento.key === " ") {
+          evento.preventDefault();
+          casa.onclick();
+        }
+      };
+    });
+    voltar.onclick = () => painel.close();
+    confirmar.onclick = () => {
+      if (escolha && e.colocarHeroi(escolha.id)) painel.close();
+    };
+    painel.onclose = () => painel.remove();
+    document.body.append(painel);
+    painel.showModal();
+  }
+
   mapaTeleporte(h, destinos, tropas, terremoto) {
     const r = this.renderTabuleiro;
-    const locais = [h.territorioId, ...destinos.map(d => d.id)];
+    const retorno = !h;
+    const locais = destinos.map(d => d.id);
+    if (!retorno) locais.unshift(h.territorioId);
     const centros = locais.map(id => r._centro(this.estado.tabuleiro.obter(id)));
     const xs = centros.map(c => c.x), ys = centros.map(c => c.y);
-    const margem = r.raio * 1.18;
+    const margem = r.raio * (retorno ? 1.7 : 1.18);
     const x = Math.min(...xs) - margem, y = Math.min(...ys) - margem;
     const w = Math.max(...xs) + margem - x, altura = Math.max(...ys) + margem - y;
     const terreno = [...this.estado.tabuleiro.todos()].map(t => {
@@ -5536,17 +6025,19 @@ TD.Interface = class Interface {
         return copia.outerHTML;
       }).join("");
       const nome = this.nomeDoCampo(id);
-      const acao = i ? `role="button" tabindex="0" aria-pressed="false" aria-label="${nome}${terremoto ? "" : " · " + destinos[i-1].vagas + " vagas"}"` : "";
-      return `<g class="${i ? "destino-teleporte" : "origem-teleporte"}" ${acao} data-casa="${id}" data-x="${x}" data-y="${y}">
+      const destino = retorno || i > 0;
+      const acao = destino ? `role="button" tabindex="0" aria-pressed="false" aria-label="${retorno ? destinos[i].nome + " · " : ""}${nome}${terremoto || retorno ? "" : " · " + destinos[i-1].vagas + " vagas"}"` : "";
+      return `<g class="${destino ? "destino-teleporte" : "origem-teleporte"}" ${acao} data-casa="${id}" data-x="${x}" data-y="${y}">
         <title>${nome}</title>${r.ilustrarTerritorio(t, centros[i], r.raio, r.vertical).outerHTML}
         ${fichas}<polygon class="borda-portal" points="${r._pontos(r._vertices(t))}"/>
-        ${i ? `<polygon class="aura-destino" points="${r._pontos(r._vertices(t))}"/>` : ""}
+        ${destino ? `<polygon class="aura-destino" points="${r._pontos(r._vertices(t))}"/>` : ""}
         </g>`;
     }).join("");
     const mapa = `<p>${terremoto ? "Toque na casa que deseja atingir" : "Toque no hexágono de destino"}</p>
-      <div class="janela-teleporte"><svg class="mapa-teleporte" viewBox="${x} ${y} ${w} ${altura}" role="group" aria-label="${terremoto ? "Alvos do Terremoto" : "Destinos do teleporte"}">
+      <div class="janela-teleporte"><svg class="mapa-teleporte" viewBox="${x} ${y} ${w} ${altura}" role="group" aria-label="${retorno ? "Locais de retorno" : terremoto ? "Alvos do Terremoto" : "Destinos do teleporte"}">
         <g opacity=".32">${terreno}</g>${casas}</svg></div>
       <output class="local-teleporte"></output>`;
+    if (retorno) return mapa;
     if (terremoto) return mapa + '<div class="alvos-terremoto"></div>';
     return mapa + `<div class="grupo-teleporte">${[h, ...tropas].map(u => {
         const nivel = u.heroi ? u.nivel : this.estado.perfilUnidade(u.tipo, u.jogadorId).nivel;
@@ -5873,8 +6364,19 @@ TD.Interface = class Interface {
     painel.showModal();
   }
 
-  async anunciarVez() {
+  dispensarAvisoDeFase() {
     clearTimeout(this.temporizadorAviso);
+    this.liberarAviso?.();
+    this.liberarAviso = null;
+    this.avisoCentralAtivo = false;
+    this.el.vezNoCentro.hidden = true;
+    this.anuncioAtual = null;
+    this.avancoAutomaticoPendente = false;
+  }
+
+  async anunciarVez() {
+    this.dispensarAvisoDeFase();
+    const anuncio = this.anuncioAtual = {};
     const { jogadorAtual, fase, turno } = this.estado;
     const [tituloFase] = FASES_DA_PARTIDA[fase];
     const estado = this.estado;
@@ -5892,18 +6394,19 @@ TD.Interface = class Interface {
     const revelar = fase === "movimento" && turno === 1 && this.maosPendentes?.has(jogadorAtual.faccao);
     const passagem = fase !== "fim" && (!avisoDeAvanco || revelar) && jogadorAtual.ehHumano && this.maosPendentes;
     if (passagem) {
-      this.avisoCentralAtivo = false;
-      this.el.vezNoCentro.hidden = true;
+      await this.filaDePontos;
+      if (this.anuncioAtual !== anuncio) return;
       await TD.Interface.passarCelular(jogadorAtual, revelar ? "Cartas iniciais e movimento" : nomeDaFase, estado.resumosColeta.get(jogadorAtual.id));
       estado.resumosColeta.delete(jogadorAtual.id);
       this.atualizarTurno();
       this.renderTabuleiro.enquadrarCidadeInicial(jogadorAtual, this.renderTabuleiro.zoom);
       if (revelar) await this.apresentarMao(jogadorAtual);
     }
+    if (this.anuncioAtual !== anuncio) return;
     if (estado.altarDeChamas && fase === "movimento" && jogadorAtual.ehHumano) this.oferecerAltarDeChamas();
     if (estado.auraPesquisa) this.escolherBrilhantismo(estado.auraPesquisa);
     this.avancoAutomaticoPendente = Boolean(avisoDeAvanco);
-    this.avisoCentralAtivo = !passagem || Boolean(avisoDeAvanco);
+    const mostrarAviso = !passagem || Boolean(avisoDeAvanco);
     const vencedor = this.estado.vencedor;
     const vencedores = vencedor && this.estado.jogadores.filter(j => this.estado.saoAliados(j.id, vencedor.id))
       .map(j => this.nomeDoJogador(j.id)).join(" e ");
@@ -5928,9 +6431,17 @@ TD.Interface = class Interface {
       }
       return;
     }
+    if (!mostrarAviso) return;
+    // Reserve a posição do aviso antes de aguardar cartas, pontos e resultados.
+    const anterior = this.filaDePontos;
+    const fim = new Promise(resolve => { this.liberarAviso = resolve; });
+    this.filaDePontos = anterior.then(() => fim);
+    await anterior;
+    if (this.anuncioAtual !== anuncio) return;
+    this.avisoCentralAtivo = true;
+    this.atualizarCentro();
     this.temporizadorAviso = setTimeout(() => {
-      this.avisoCentralAtivo = false;
-      this.avancoAutomaticoPendente = false;
+      this.dispensarAvisoDeFase();
       if (avisoDeAvanco && this.estado.fase === fase && this.estado.turno === turno &&
           this.estado.jogadorAtual === jogadorAtual && this.avisoDeFasePulada() && this.encerrarParticipacao()) return;
       this.atualizarCentro();
@@ -5951,9 +6462,14 @@ TD.Interface = class Interface {
     if (this.ultimaRuina === chave || this.agendouRuina) return;
     mapa.classList.add("aguardando-raizes");
     this.agendouRuina = true;
-    requestAnimationFrame(() => {
+    requestAnimationFrame(async () => {
+      let fila;
+      do {
+        fila = this.filaDePontos;
+        await fila;
+      } while (fila !== this.filaDePontos);
       this.agendouRuina = false;
-      if (this.estado.jogadorAtual !== jogadorAtual || this.estado.fase !== fase ||
+      if (this.estado.turno !== turno || this.estado.jogadorAtual !== jogadorAtual || this.estado.fase !== fase ||
           !cartasFase.enraizadas.size || this.estado.combateEmResolucao ||
           !this.el.vezNoCentro.hidden) return;
       const dialogo = document.querySelector("dialog[open]");
@@ -5969,6 +6485,7 @@ TD.Interface = class Interface {
       aviso.append(ajuda);
       aviso.querySelector("button").onclick = () => aviso.close();
       aviso.showModal();
+      this.filaDePontos = new Promise(resolve => aviso.addEventListener("close", resolve, { once: true }));
       aviso.addEventListener("close", async () => {
         if (!mapa.classList.contains("aguardando-raizes")) return;
         await this.renderTabuleiro.enquadrarRaizes();
@@ -6034,13 +6551,13 @@ TD.Interface = class Interface {
     const { jogadorAtual, turno } = estado;
     const produtores = estado.territoriosParaRecolher();
     this.recolhendoTudo = true;
-    if (estado.reservasNaturais) {
+    {
       const painel = document.createElement("div");
-      painel.className = "coleta-central";
+      painel.className = estado.reservasNaturais ? "coleta-central" : "coleta-central coleta-dados";
       painel.innerHTML = '<div class="lote-coleta" role="status"></div><small>Toque para acelerar</small>';
       // Reservar as posições evita deslocar os ganhos anteriores a cada terreno.
-      const vagas = produtores.reduce((soma, p) =>
-        soma + estado.coletaFixa(p.territorio.id, p.quantidade).total, 0);
+      const vagas = estado.reservasNaturais ? produtores.reduce((soma, p) =>
+        soma + estado.coletaFixa(p.territorio.id, p.quantidade).total, 0) : 0;
       painel.firstElementChild.innerHTML = '<div class="fundo-lote-coleta" aria-hidden="true"></div>' +
         '<span aria-hidden="true"></span>'.repeat(vagas);
       painel.addEventListener("click", () => {
@@ -6056,12 +6573,17 @@ TD.Interface = class Interface {
       for (const [indice, { territorio }] of produtores.entries()) {
         if (estado.fase !== "recolha" || estado.jogadorAtual !== jogadorAtual || estado.turno !== turno) break;
         if (!await this.recolherTerritorio(territorio.id, indice === 0)) break;
-        if (!this.painelColeta && indice < produtores.length - 1) await new Promise(concluir => setTimeout(concluir, 300));
       }
       if (this.painelColeta && estado.fase === "recolha" && estado.jogadorAtual === jogadorAtual && estado.turno === turno) {
         // Dar tempo para ver o conjunto apenas depois do último terreno.
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
           await this.efeitoColeta(this.painelColeta.firstElementChild, [], 300);
+        }
+        const estoque = this.el.jogadores.querySelector(".recursos");
+        const faixa = estoque.getBoundingClientRect();
+        if (faixa.top < 0 || faixa.bottom > innerHeight) {
+          this.el.estoqueDestinoColeta.append(estoque.cloneNode(true));
+          this.el.estoqueDestinoColeta.hidden = false;
         }
         const voos = ["ouro", "madeira"].map(recurso => this.enviarLoteColeta(recurso));
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -6076,12 +6598,15 @@ TD.Interface = class Interface {
           ], duracao));
         }
         await Promise.all(voos);
+        this.ganhosExibidos = estado.ganhosDaColetaAutomatica;
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
           await this.efeitoColeta(this.painelColeta, [{ opacity: 1 }, { opacity: 0 }], 180);
         }
       }
     } finally {
       if (this.painelColeta) {
+        this.el.estoqueDestinoColeta.hidden = true;
+        this.el.estoqueDestinoColeta.querySelector(".recursos")?.remove();
         this.painelColeta.remove();
         this.painelColeta = null;
         this.atualizarJogadores();
@@ -6094,6 +6619,7 @@ TD.Interface = class Interface {
         recolherTudo.focus({ preventScroll: true });
       }
     }
+    if (estado.jogadorAtual === jogadorAtual && estado.turno === turno) await this.concluirColetaAutomatica();
   }
 
   atualizarColetaAutomatica(ganhos, temTerritoriosParaColetar) {
@@ -6105,7 +6631,7 @@ TD.Interface = class Interface {
     recolherTudo.hidden = !temTerritoriosParaColetar && !ganhos;
     recolherTudo.disabled = (!temTerritoriosParaColetar && !podeConcluir) || this.recolhendoTudo ||
       this.transferindoColeta || this.estado.recolhaEmAndamento;
-    cartaoColeta.hidden = !ganhos || Boolean(this.estado.reservasNaturais);
+    cartaoColeta.hidden = !ganhos || ganhos === this.ganhosExibidos || Boolean(this.painelColeta) || Boolean(this.estado.reservasNaturais);
     if (cartaoColeta.hidden) return;
     for (const [recurso, ganho] of Object.entries(ganhos)) {
       if (this.painelColeta?.querySelector(`[data-recurso="${recurso}"]`)) continue;
@@ -6123,7 +6649,7 @@ TD.Interface = class Interface {
     this.ocultarResultadoColeta();
     this.atualizarTurno();
     try {
-      if (!estado.reservasNaturais && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (ganhos !== this.ganhosExibidos && !estado.reservasNaturais && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         await this.animarRecursosAoEstoque(ganhos);
       }
     } finally {
@@ -6203,7 +6729,9 @@ TD.Interface = class Interface {
     const margem = this.el.resultado.offsetWidth / 2 + 17;
     const centro = Math.min(Math.max(left + width / 2, margem), window.innerWidth - margem);
     this.el.resultado.style.left = `${centro}px`;
-    this.el.resultado.style.top = `${Math.max(top - 5, this.el.resultado.offsetHeight + 6)}px`;
+    const limite = this.painelColeta?.classList.contains("coleta-dados")
+      ? this.painelColeta.firstElementChild.getBoundingClientRect().top - 24 : Infinity;
+    this.el.resultado.style.top = `${Math.max(Math.min(top - 5, limite), this.el.resultado.offsetHeight + 12)}px`;
   }
 
   mostrarGanho(valor, recurso) {
@@ -6219,9 +6747,13 @@ TD.Interface = class Interface {
     return efeito.finished;
   }
 
-  async reunirColeta(territorio, recurso, total, animar) {
+  async reunirColeta(territorio, recurso, total, animar, dado) {
     const lote = this.painelColeta.firstElementChild;
-    const origem = this.el.tabuleiro.querySelector(`.territorio[data-id="${territorio.id}"] polygon`)?.getBoundingClientRect();
+    const origem = dado ?? this.el.tabuleiro.querySelector(`.territorio[data-id="${territorio.id}"] polygon`)?.getBoundingClientRect();
+    // Nos dados o tamanho do lote só é conhecido após cada rolagem.
+    const anteriores = animar && !this.estado.reservasNaturais
+      ? [...lote.querySelectorAll("svg")].map(el => [el, el.getBoundingClientRect()]) : [];
+    const caixaAntes = anteriores.length && lote.getBoundingClientRect();
     const primeiro = !lote.querySelector("svg");
     for (const vaga of [...lote.querySelectorAll("span")].slice(0, total)) vaga.remove();
     const icones = `<svg data-recurso="${recurso}" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-${recurso}"/></svg>`.repeat(total);
@@ -6232,18 +6764,32 @@ TD.Interface = class Interface {
     const reunidos = [...lote.querySelectorAll("svg")];
     lote.setAttribute("aria-label", `${ouro} de ouro e ${reunidos.length - ouro} de madeira`);
     this.somDaPartida.coletar(recurso);
+    if (caixaAntes) {
+      const caixa = lote.getBoundingClientRect();
+      this.efeitoColeta(lote.querySelector(".fundo-lote-coleta"), [
+        { transform: `scale(${caixaAntes.width / caixa.width}, ${caixaAntes.height / caixa.height})` },
+        { transform: "none" }
+      ], 240);
+    }
+    for (const [el, antes] of anteriores) {
+      const depois = el.getBoundingClientRect();
+      this.efeitoColeta(el, [
+        { transform: `translate(${antes.left - depois.left}px, ${antes.top - depois.top}px)` },
+        { transform: "none" }
+      ], 240);
+    }
     const novos = reunidos.slice(-total);
     if (primeiro && animar) this.efeitoColeta(lote, [{ opacity: 0 }, { opacity: 1 }], 180);
     if (animar && origem) {
       // Manter o ritmo de chegada na fila mesmo quando a câmera muda de terreno.
-      const passo = 155;
+      const passo = dado ? 85 : 155;
       const anterior = reunidos.at(-total - 1)?.getAnimations()[0];
       const restante = anterior ? anterior.effect.getComputedTiming().endTime - anterior.currentTime : 0;
-      const ateChegar = anterior ? Math.max(320, restante + passo) : 650;
+      const ateChegar = dado ? 460 : anterior ? Math.max(320, restante + passo) : 650;
       const duracao = Math.min(650, ateChegar);
       const atraso = ateChegar - duracao;
       // O fundo acompanha a fila sem mover os destinos dos ícones.
-      if (primeiro) {
+      if (primeiro && this.estado.reservasNaturais) {
         const fundo = lote.querySelector(".fundo-lote-coleta");
         const caixa = lote.getBoundingClientRect();
         const vagas = [...lote.children].slice(1);
@@ -6269,7 +6815,9 @@ TD.Interface = class Interface {
         const y = origem.top + origem.height / 2 - alvo.top - alvo.height / 2;
         return this.efeitoColeta(icone, [
           { transform: `translate(${x}px, ${y}px) scale(.55)`, opacity: 0 },
-          { transform: `translate(${x}px, ${y - 20}px)`, opacity: 1, offset: .22 },
+          dado
+            ? { transform: `translate(${x * .56 + (i % 2 ? 16 : -16)}px, ${y * .56 - 22}px) scale(1.12)`, opacity: 1, offset: .42 }
+            : { transform: `translate(${x}px, ${y - 20}px)`, opacity: 1, offset: .22 },
           { transform: "scale(1.08)", offset: 1 - 75 / duracao },
           { transform: "none", opacity: 1 }
         ], duracao, atraso + i * passo);
@@ -6286,7 +6834,8 @@ TD.Interface = class Interface {
     const lote = this.painelColeta.firstElementChild;
     const icones = [...lote.querySelectorAll(`[data-recurso="${recurso}"]`)];
     if (!icones.length) return;
-    const estoque = this.el.jogadores.querySelector(`[data-estoque="${recurso}"] strong`);
+    const painel = this.el.estoqueDestinoColeta.hidden ? this.el.jogadores : this.el.estoqueDestinoColeta;
+    const estoque = painel.querySelector(`[data-estoque="${recurso}"] strong`);
     const destino = estoque.getBoundingClientRect();
     const saldo = this.estado.jogadorAtual.recursos[recurso];
     const final = this.estado.ganhosDaColetaAutomatica[recurso];
@@ -6311,7 +6860,7 @@ TD.Interface = class Interface {
     if (this.recolhendoTudo) {
       this.el.resultado.hidden = true;
       if (!this.coletaRapida) await this.renderTabuleiro.acompanharColeta(territorio);
-      if (this.painelColeta && total > 0) return this.reunirColeta(territorio, recurso, total, animar);
+      if (this.painelColeta && !rolagens.length && total > 0) return this.reunirColeta(territorio, recurso, total, animar);
     }
     this.territorioDoDado = territorio.id;
     const porIcones = !rolagens.length && total > 0;
@@ -6346,12 +6895,19 @@ TD.Interface = class Interface {
           { transform: "rotate(165deg) scale(1.2)", offset: 0.55 },
           { transform: "rotate(360deg) scale(1)" }
         ], { duration: duracao, easing: "ease-out" });
+        if (this.coletaRapida) giro.playbackRate = 4;
         await giro.finished;
       }
       this.mostrarGanho(valor, recurso);
       if (rolagens.length > 1) await espera(tempoResultado);
     }
     if (rolagens.length > 1) this.mostrarGanho(`+${total}`, recurso);
+    if (this.painelColeta && total > 0) {
+      await this.efeitoColeta(this.painelColeta, [], 240);
+      const dado = this.el.resultado.getBoundingClientRect();
+      this.ocultarResultadoColeta();
+      await this.reunirColeta(territorio, recurso, total, animar, dado);
+    }
   }
 
   configurarConsultasMobile() {
@@ -6427,7 +6983,7 @@ TD.Interface = class Interface {
 
     this.el.tituloFaccao.textContent = this.nomeDoJogador(jogador.id);
     // O estoque já mostra a coleta, mas o estado só credita os ganhos em Concluir.
-    const ganhosVisiveis = this.estado.reservasNaturais && this.estado.fase === "recolha" &&
+    const ganhosVisiveis = (this.estado.reservasNaturais || this.ganhosExibidos === this.estado.ganhosDaColetaAutomatica) && this.estado.fase === "recolha" &&
       jogador === this.estado.jogadorAtual && !this.painelColeta && this.estado.ganhosDaColetaAutomatica;
     const recursos = Object.entries(jogador.recursos).map(([chave, valor]) => {
       const nome = this.config.recursos[chave]?.nome || chave;
@@ -7089,6 +7645,8 @@ TD.Interface = class Interface {
   }
 
   brasaoDaUnidade(jogador) {
+    if (this.estado.fichasHerois?.some(h => h.jogadorId === jogador.id && h.metamorfose))
+      return '<span class="brasao-unidade" role="img" aria-label="Metamorfose"><svg class="brasao" viewBox="0 0 40 40"><use href="#ic-metamorfose"/></svg></span>';
     if (this.estado.fichasHerois?.some(h => h.jogadorId === jogador.id && h.avatar))
       return '<span class="brasao-unidade" role="img" aria-label="Avatar"><svg class="brasao" viewBox="0 0 40 40"><use href="#ic-avatar"/></svg></span>';
     const nome = this._faccao(jogador.faccao)?.nome || jogador.nome;
@@ -7097,7 +7655,7 @@ TD.Interface = class Interface {
 
   fichaVisualHeroi(h, jogador, emLista = false) {
     const f = TD.Herois.carta(jogador, this.estado.herois.get(jogador.id));
-    const imagem = `<span class="retrato-heroi" style="${h.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(f.id)}`}"></span>`;
+    const imagem = `<span class="retrato-heroi" style="${h.metamorfose ? estiloMetamorfose : h.avatar ? estiloAvatar : `background-position:${TD.Herois.posicaoRetrato(f.id)}`}"></span>`;
     const situacao = h.turnoDisponivel ? "Em treino no altar" : h.territorioId == null ? "Fora de combate" : f.tipo;
     const evoluir = this.estado.podeEvoluirPelaFicha(h)
       ? `<button type="button" data-evoluir-heroi aria-label="Evoluir ${h.nome} por 2 XP">↑ Evoluir${emLista ? ` · ${h.xp} XP` : ""}</button>`

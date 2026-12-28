@@ -739,7 +739,9 @@
         ? Object.values(config.equipes).find(grupo => grupo.includes(jogador.value)) : null;
       const aliados = faccoes.filter(id => id !== jogador.value && equipe?.includes(id));
       const rivais = faccoes.filter(id => id !== jogador.value && !equipe?.includes(id));
-      tituloSeuLado.textContent = equipe ? "Sua equipe" : "Você";
+      const quatroLivres = rivais.length === 3;
+      formulario.querySelector(".lados-partida").classList.toggle("quatro-livres", quatroLivres);
+      tituloSeuLado.textContent = quatroLivres ? "Cada um por si" : equipe ? "Sua equipe" : "Você";
       tituloOutroLado.textContent = equipe ? "Equipe rival" : rivais.length > 1 ? "Adversários" : "Adversário";
       const locais = [jogador.value, ...rivais.filter((_, i) => pessoasPorLugar.has(i))];
       if (pessoasPorLugar.has("aliado")) locais.push(...aliados);
