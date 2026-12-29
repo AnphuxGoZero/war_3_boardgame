@@ -13,7 +13,7 @@ TD.Estado = class Estado {
     this.nomesDasUnidades = config.nomesDasUnidades || {};
     this.indicePrimeiroJogador = Math.floor(Math.random() * this.jogadores.length);
     this.indiceJogador = this.indicePrimeiroJogador;
-    this.experiencia = new Map(this.jogadores.map(j => [j.id, TD.Experiencia.preparar(j.faccao)]));
+    this.experiencia = new Map(this.jogadores.map(j => [j.id, TD.Experiencia.preparar(j.faccao, { edicao: config.edicao })]));
     this.cartasFase = new TD.CartasFase(this);
     this.turno = 1;
     this.fase = "movimento";
@@ -1084,11 +1084,14 @@ TD.Estado = class Estado {
     const atual = etapas.indexOf(batalha.tipoAtaque);
     const { peconha } = batalha;
     const tocas = batalha.ids.some(id => this.dadosDasTocas(id, participantes));
-    const temUnidades = tipo => (tipo === "distancia" && tocas) || participantes.some(u => this.faseDaUnidade(u, peconha?.rodada ?? batalha.rodada) === tipo);
+    const temUnidades = tipo => {
+      if (tipo === "distancia" && batalha.cartas.nuvem) return false;
+      return (tipo === "distancia" && tocas) || participantes.some(u => this.faseDaUnidade(u, peconha?.rodada ?? batalha.rodada) === tipo);
+    };
     if (peconha?.rodada > batalha.rodada) {
-      return { tipo: etapas.find(temUnidades) || "infantaria", rodada: peconha.rodada };
+      return { tipo: etapas.find(temUnidades) || (batalha.cartas.nuvem ? null : "infantaria"), rodada: peconha.rodada };
     }
-    const proximaNaRodada = batalha.rodada > 0 ? etapas.slice(atual + 1).find(temUnidades) : null;
+    const proximaNaRodada = batalha.rodada > 0 && batalha.tipoAtaque ? etapas.slice(atual + 1).find(temUnidades) : null;
     if (proximaNaRodada) return { tipo: proximaNaRodada, rodada: batalha.rodada };
     return {
       tipo: tocas ? "distancia" : etapas.find(tipo => participantes.some(u =>
@@ -1122,12 +1125,13 @@ TD.Estado = class Estado {
     const habilitadas = tropas.filter(u => !batalha.cartas.bloqueadas.has(u.id));
     if (!habilitadas.length) return true;
     if (!this.jogadores.find(j => j.id === jogadorId).ehHumano) {
-      habilitadas.forEach((u, i) => batalha.peconha.etapas.set(u.id, TD.Combate.ordemDosAtaques[i]));
-      batalha.cartas.avisarAcao(jogadorId, "Peçonha Lenta", habilitadas.length === 1
+      const etapas = TD.Combate.ordemDosAtaques.filter(t => !batalha.cartas.nuvem || t !== "distancia");
+      habilitadas.forEach((u, i) => batalha.peconha.etapas.set(u.id, etapas[i]));
+      batalha.cartas.avisarAcao(jogadorId, "Peçonha Lenta", batalha.cartas.nuvem ? "Ataque antecipado sem a etapa à distância" : habilitadas.length === 1
         ? "Ataque antecipado à distância" : "Ataques antecipados à distância e no ar");
       return true;
     }
-    batalha.peconha.escolhas.push({ tipo: "peconhaLenta", jogadorId, tropas: habilitadas, ocupadas: [] });
+    batalha.peconha.escolhas.push({ tipo: "peconhaLenta", jogadorId, tropas: habilitadas, ocupadas: batalha.cartas.nuvem ? ["distancia"] : [] });
   }
 
   escolherEtapaDaPeconha(jogadorId, tipo) {
@@ -1239,15 +1243,34 @@ TD.Estado = class Estado {
       const dadoExtra = Boolean(sedeDeSangue && unidades.length);
       const gelo = Number(batalha.cartas.gelo?.has(jogadorId) ?? false);
       const reducao = (batalha.cartas.brasas.get(jogadorId) || 0) - gelo;
-      const ataque = TD.Combate.atacar(unidades.filter(mesmoPerfil), forca, rolarDado, ataqueDeArea, dadoExtra,
+      // Ajuste antes da rolagem para que dados retirados não ativem habilidades.
+      // Use primeiro o perfil das tropas, depois herói, invocações e Tocas.
+      const fogo = batalha.cartas.fogoDaEtapa;
+      const indicesFogo = [];
+      const ajustarDados = (quantidade, inicio) => {
+        const saldo = fogo.get(jogadorId) || 0;
+        if (!quantidade || !saldo) return quantidade;
+        const ajuste = Math.max(-quantidade, saldo);
+        fogo.set(jogadorId, saldo - ajuste);
+        for (let i = 0; i < ajuste; i++) indicesFogo.push(inicio + quantidade + i);
+        return quantidade + ajuste;
+      };
+      const principais = unidades.filter(mesmoPerfil);
+      const martelos = tipo === "voadora" && batalha.cartas.martelos.has(jogadorId);
+      const extrasAereos = martelos ? principais.filter(u => u.tipo === "voadora").length : 0;
+      const quantidade = ajustarDados(principais.length + extrasAereos + Number(dadoExtra), 0);
+      const ataque = TD.Combate.atacar(Array(quantidade), forca, rolarDado, ataqueDeArea, false,
         batalha.cartas.rerrolagens.has(jogadorId), reducao);
-      if (dadoExtra) ataque.indiceExtra = ataque.dados.length - 1;
+      if (extrasAereos) ataque.indicesMartelos = Array.from({ length: extrasAereos }, (_, i) => principais.length + i).filter(i => i < quantidade);
+      if (dadoExtra && quantidade > principais.length + extrasAereos) ataque.indiceExtra = principais.length + extrasAereos;
+      if (batalha.cartas.fogoInterior.has(jogadorId)) ataque.indicesFogo = indicesFogo;
       ataque.tipoOrigem = perfilAtaque;
       if (heroi) Object.assign(ataque, { nivelHeroi: heroi.nivel, nomeHeroi: heroi.nome, avatar: heroi.avatar, metamorfose: heroi.metamorfose });
-      ataque.indicesArmados = unidades.filter(u => u.tipo === perfilAtaque)
+      ataque.indicesArmados = principais.slice(0, quantidade)
         .flatMap((u, i) => u.armado ? [i] : []);
       // Nova Congelante reúne classes diferentes sem alterar a força de cada ficha.
       for (const u of unidades.filter(u => !mesmoPerfil(u))) {
+        if (!ajustarDados(1, ataque.dados.length)) continue;
         const perfil = jogadorId === 0 ? {forca:u.forca} : this.perfilUnidade(u.tipo, jogadorId);
         const golpe = TD.Combate.atacar([u], perfil.forca, rolarDado, perfil.ataqueDeArea, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
@@ -1261,11 +1284,14 @@ TD.Estado = class Estado {
       }
       if (heroi) {
         ataque.areaHeroi = TD.Herois.areaDoHeroi(this.herois.get(jogadorId), heroi.nivel);
-        ataque.dadosHeroi = heroi.metamorfose ? 4 : batalha.cartas.flechas?.has(heroi.id) ? 3 : extraTauren || heroi.avatar ? 2 : 1;
-        if (extraTauren) ataque.indiceExtra = ataque.dados.length + 1;
+        const flechas = batalha.cartas.flechas?.has(heroi.id);
+        const baseHeroi = heroi.metamorfose ? 4 : flechas ? 3 : extraTauren || heroi.avatar ? 2 : 1;
+        ataque.dadosHeroi = ajustarDados(baseHeroi, ataque.dados.length);
+        ataque.flechasAtivas = baseHeroi === 3;
+        if (extraTauren && ataque.dadosHeroi >= 2) ataque.indiceExtra = ataque.dados.length + 1;
         const golpe = TD.Combate.atacar(Array(ataque.dadosHeroi), heroi.forca, rolarDado, Boolean(ataque.areaHeroi), false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
-        ataque.indiceHeroi = ataque.dados.length;
+        if (ataque.dadosHeroi) ataque.indiceHeroi = ataque.dados.length;
         ataque.forcaHeroi = heroi.forca;
         ataque.dados.push(...golpe.dados);
         if (golpe.dadosIniciais) ataque.dadosIniciais.push(...golpe.dadosIniciais);
@@ -1273,7 +1299,10 @@ TD.Estado = class Estado {
         ataque.baixas += golpe.baixas;
       }
       for (const ficha of grupo.filter(u => u.invocador)) {
-        const golpe = TD.Combate.atacar(Array(ficha.dados), ficha.forca, rolarDado, false, false,
+        const dupla = martelos && ficha.tipo === "voadora";
+        const totalFicha = ajustarDados(dupla ? 2 : ficha.dados, ataque.dados.length);
+        if (dupla && totalFicha >= 2) (ataque.indicesMartelos ??= []).push(ataque.dados.length + 1);
+        const golpe = TD.Combate.atacar(Array(totalFicha), ficha.forca, rolarDado, false, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
         ataque.dadosInvocados ??= {};
         for (const valor of golpe.dados) {
@@ -1285,9 +1314,9 @@ TD.Estado = class Estado {
         ataque.baixas += golpe.baixas;
       }
       const origensTocas = tipo === "distancia" && !prioridade ? this.origensDasTocas(jogadorId, participantes) : [];
-      const tocas = origensTocas.length;
+      const tocas = ajustarDados(origensTocas.length, ataque.dados.length);
       if (tocas) {
-        ataque.origensTocas = origensTocas;
+        ataque.origensTocas = origensTocas.slice(0, tocas);
         ataque.geloTocas = gelo;
         const defesa = TD.Combate.atacar(Array(tocas), 2, rolarDado, false, false, false, -gelo);
         ataque.dados.push(...defesa.dados);
@@ -1399,6 +1428,7 @@ TD.Estado = class Estado {
     for (const lado of [batalha.defensores, batalha.atacantes]) {
       const adversarios = ataques.filter(a => !this.saoAliados(a.jogadorId, lado[0]));
       const total = adversarios.reduce((soma, a) => soma + a.baixas, 0);
+      const acertos = adversarios.reduce((soma, a) => soma + a.acertos, 0);
       const receptores = ataques.filter(a => lado.includes(a.jogadorId));
       for (const ataque of receptores) ataque.baixasSofridas = 0;
       if (receptores.length === 1) {
@@ -1414,6 +1444,8 @@ TD.Estado = class Estado {
           }
         }
       }
+      // Um acerto de área gera um só dado de Defender, mesmo causando duas baixas.
+      for (const a of receptores) a.acertosRecebidos = Math.min(acertos, a.baixasSofridas);
     }
     for (const ataque of ataques) {
       const podeCurar = ataque.cura && ataque.dados.includes(1) && ataque.baixasSofridas > 0 &&

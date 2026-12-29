@@ -1421,8 +1421,12 @@ html, body {
   background: #172a24a8;
   border-color: transparent;
 }
-.marca-dado-origem, .marca-dado-toca, .marca-dado-sede { top: -4px; left: -4px; bottom: auto; color: #ffda88; padding: 0; }
+.marca-dado-origem, .marca-dado-toca, .marca-dado-fogo-interior, .marca-dado-martelos, .marca-dado-sede { top: -4px; left: -4px; bottom: auto; color: #ffda88; padding: 0; }
 .marca-dado-sede { color: #ca9bf3; }
+.voo-martelos .icone-carta-experiencia { filter:drop-shadow(0 0 5px #79caff); }
+.dado-batalha:has(.marca-dado-martelos) { outline-color:#8bcaff; }
+.voo-fogo-interior .icone-carta-experiencia { width:100%; height:100%; filter:drop-shadow(0 0 5px #ff7024); }
+.dado-batalha:has(.marca-dado-fogo-interior) { outline-color:#ff9037; }
 .marca-dado-flechas { left: -3px; color: #ffbe59; padding: 0; }
 .dado-batalha.dado-flechas, .dado-batalha:has(.marca-dado-flechas) { outline-color: #ff922e; }
 .status-retrato {
@@ -3303,7 +3307,7 @@ button.sorteio-carta:focus-visible { outline: 2px solid #ffd778; outline-offset:
   height: auto;
   filter: drop-shadow(0 3px 5px #10151eaa);
 }
-.preparacao-cartas footer { display: flex; justify-content: center; min-height: 44px; margin-top: clamp(12px, 2.8dvh, 22px); }
+.preparacao-cartas footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; min-height: 44px; margin-top: clamp(12px, 2.8dvh, 22px); }
 .preparacao-cartas .btn-avancar { min-height: 44px; min-width: 115px; }
 .preparacao-cartas.enviando-cartas { overflow: visible; }
 .preparacao-cartas.enviando-cartas::backdrop { background-color: transparent; }
@@ -4875,7 +4879,7 @@ button.link {
 .dados-batalha:has(> :nth-child(5)):not(:has(> :nth-child(7))) {
   --tamanho-dado-batalha: min(52px, calc((100cqw - 17px) / 3));
 }
-.dado-batalha :is(.marca-dado-origem,.marca-dado-sede,.marca-dado-toca) {
+.dado-batalha :is(.marca-dado-origem,.marca-dado-fogo-interior,.marca-dado-martelos,.marca-dado-sede,.marca-dado-toca) {
   width: clamp(13px, 44%, 25px);
 }
 @media (orientation: landscape) and (max-height: 540px) {
@@ -5765,7 +5769,13 @@ dialog.visao-criatura { width:min(280px,94vw); padding:12px; background:#101f30;
 
 .consulta-status .bonus-vampirica { background: #50142a; border-color: #ff9daf; padding: 1px; }
 .bonus-vampirica .icone-magia { width: 15px; height: 15px; }
-.defesa-selo strong .icone-magia { width: 22px; height: 22px; vertical-align: middle; margin-right: 5px; }
+@media (max-width: 760px) and (orientation: portrait) {
+  #combate-conteudo:has(.marca-dado-martelos, .marca-dado-fogo-interior, [data-consulta-batalha$="-defender"])
+    .mapa-ampliado.escolhendo-tropa .janela-combate {
+    height: clamp(112px, calc(90dvh - 385px), 42dvh);
+  }
+}
+.defesa-selo strong :is(.icone-magia,.icone-carta-experiencia) { width: 22px; height: 22px; vertical-align: middle; margin-right: 5px; }
 [data-efeito-carta="Sono"] { --cor-efeito-carta: #ccaaff; opacity: .6; }
 .marca-sono {
   font: bold 7px system-ui; fill: #f2e5ff; stroke: #361759;

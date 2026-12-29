@@ -4,7 +4,17 @@ window.TD = window.TD || {};
 TD.IA = {
   escolherCartaDeBatalha(estado, jogador, opcoes, janela) {
     if (jogador.ehHumano) return null;
-    const carta = opcoes.find(opcao => !janela.jogadas.includes(opcao.nome));
+    const favoreceNuvem = () => {
+      const tropas = estado.participantesDaBatalha();
+      const saldo = estado.batalhaAtual.ids.reduce((total, id) => {
+        const dados = tropas.filter(u => u.jogadorId === id && u.tipo === "distancia")
+          .reduce((n, u) => n + (u.dados || 1), estado.dadosDasTocas(id, tropas));
+        return total + (estado.saoAliados(id, jogador.id) ? -dados : dados);
+      }, 0);
+      return saldo > 0;
+    };
+    const carta = opcoes.find(opcao => !janela.jogadas.includes(opcao.nome) &&
+      (opcao.nome !== "Nuvem" || favoreceNuvem()));
     if (!carta) return null;
     const alvo = carta.nome === "Devorar"
       ? carta.alvos.find(u => u.territorioId === estado.batalhaAtual.campoId) || carta.alvos[0]

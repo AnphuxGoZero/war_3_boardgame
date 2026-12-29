@@ -18,7 +18,7 @@
     try { preferenciaAnimacoes = localStorage.getItem("td.animacoes"); } catch { /* Mantém o padrão. */ }
     TD.aplicarAnimacoes(preferenciaAnimacoes);
   </script>
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.51b">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.52f">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -197,6 +197,7 @@
           <div class="opcoes-raca"></div>
         </dialog>
         <input type="hidden" name="modo" value="normal">
+        <input type="hidden" name="edicao" value="reino">
         <fieldset id="jogadores-partida" aria-label="Jogadores" hidden disabled>
           <input type="hidden" name="locais">
           <input type="hidden" name="pessoas" value="1">
@@ -257,12 +258,12 @@
             Nível dos heróis
             <select name="nivel-herois">
               <option>1</option>
-              <option selected>2</option>
-              <option>3</option>
+              <option>2</option>
+              <option selected>3</option>
             </select>
           </label>
           <label class="modo-batalha-opcao">
-            <input type="checkbox" name="duelo" value="1">
+            <input type="checkbox" name="duelo" value="1" checked>
             Batalha de heróis
           </label>
           <label class="modo-batalha-opcao">
@@ -274,12 +275,8 @@
             Batalha contra criatura
           </label>
           <label class="modo-batalha-opcao">
-            <input type="checkbox" name="evoluir-distancia" value="1">
-            Começar as tropas à distância no nível 1
-          </label>
-          <label class="modo-batalha-opcao">
-            <input type="checkbox" name="voadoras-no-maximo" value="1" checked>
-            Voadoras de Humanos e Orcs no nível máximo
+            <input type="checkbox" name="rerrolar" value="1" checked>
+            Permitir sortear novamente as cartas iniciais
           </label>
           <p>Criaturas laterais, Coleta oculta, Pesquisa e Raciais.</p>
           <p>Elfos e Mortos-Vivos têm voadoras no máximo e 4 cartas exclusivas.</p>
@@ -670,22 +667,22 @@
   <script src="js/regras/movimento.js?v=2.49a"></script>
   <script src="js/regras/recolha.js"></script>
   <script src="js/regras/combate.js?v=2.48bh"></script>
-  <script src="js/regras/experiencia.js?v=2.48bg"></script>
-  <script src="js/regras/cartas-batalha.js?v=2.51a"></script>
+  <script src="js/regras/experiencia.js?v=2.52f"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.52e"></script>
   <script src="js/regras/cartas-fase.js?v=2.50n"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
   <script src="js/regras/herois.js?v=2.48bh"></script>
-  <script src="js/estado.js?v=2.51a"></script>
+  <script src="js/estado.js?v=2.52e"></script>
   <script data-menu src="js/salvamento.js?v=2.51a"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js?v=2.51a"></script>
-  <script src="js/ia.js?v=2.51a"></script>
+  <script src="js/ia.js?v=2.52e"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.48bh"></script>
+  <script data-configurar src="js/icones.js?v=2.52a"></script>
   <script data-configurar src="js/render.js?v=2.51a"></script>
   <script src="js/som-da-partida.js?v=2.50i"></script>
-  <script src="js/ui.js?v=2.51a"></script>
-  <script data-menu src="js/main.js?v=2.51b"></script>
+  <script src="js/ui.js?v=2.52f"></script>
+  <script data-menu src="js/main.js?v=2.52f"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

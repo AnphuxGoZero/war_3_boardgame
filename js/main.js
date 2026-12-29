@@ -96,7 +96,8 @@
     config = { ...config, jogadores: config.jogadores.map(j => locais.includes(j.faccao)
       ? { ...j, tipo: "humano", nome: "Jogador " + (locais.indexOf(j.faccao) + 1) } : j) };
   }
-  const estado = new TD.Estado(config, mapa, testePilhas ? TD.CENARIO_BATALHA.lados.humano.infantaria[0] : null);
+  const edicao = parametros.get("edicao") ?? (parametros.get("herois") === "1" ? "trono" : "reino");
+  const estado = new TD.Estado({ ...config, edicao }, mapa, testePilhas ? TD.CENARIO_BATALHA.lados.humano.infantaria[0] : null);
   estado.estrategico = !batalha && estado.porEquipes && !mapa.dragoes && mapa.jogadores === 4 &&
     parametros.get("estrategico") === "1";
   if (!batalha && !partidaSalva && parametros.get("pesquisa") === "1") estado.pesquisas = new Map();
@@ -121,15 +122,11 @@
     }
   } else if (batalha) {
     const valorNivel = Number(parametros.get("nivel-herois"));
-    const nivelHerois = [1, 2, 3].includes(valorNivel) ? valorNivel : 2;
+    const nivelHerois = [1, 2, 3].includes(valorNivel) ? valorNivel : 3;
     const escolhido = !testeCriatura && (testePilhas || parametros.get("duelo") === "1")
       ? await TD.Herois.escolherParaTeste(estado.jogadores.find(j => j.ehHumano), nivelHerois)
       : null;
-    prepararBatalha(estado, {
-      escolhido, nivelHerois,
-      comEvolucaoDistancia: parametros.get("evoluir-distancia") === "1",
-      voadorasNoMaximo: parametros.get("voadoras-no-maximo") === "1"
-    });
+    prepararBatalha(estado, { escolhido, nivelHerois });
   }
   document.getElementById("tela-inicial").hidden = true;
   TD.instalarIcones();
@@ -271,7 +268,12 @@
     const turno = document.getElementById("indicador-turno");
     botaoSalvar.hidden = true;
     document.getElementById("cartas-iniciais").append(menu, opcoes);
-    await TD.Interface.revelarMaoInicial(estado, interfaceJogo.somDaPartida, jogador);
+    const permitir = batalha && parametros.get("rerrolar") === "1";
+    let repetir = false;
+    do {
+      if (repetir) TD.Experiencia.sortearMaoNovamente(estado.experiencia.get(jogador.id));
+      repetir = await TD.Interface.revelarMaoInicial(estado, interfaceJogo.somDaPartida, jogador, permitir, repetir);
+    } while (repetir);
     maosPendentes.delete(jogador.faccao);
     menu.setAttribute("aria-expanded", "false");
     turno.before(menu, opcoes);
@@ -583,6 +585,7 @@
     formulario.elements.modo.value = modo;
     const reino = destino.get("edicao") === "reino";
     const trono = destino.get("edicao") === "trono";
+    formulario.elements.edicao.value = trono ? "trono" : "reino";
     if (trono) formulario.querySelector(".voltar-menu").href = "?edicao=trono";
     titulo.textContent = batalha ? "Batalha teste" : reino ? "Reino do Caos" : trono ? "Trono Gelado" : "Nova partida";
     formulario.classList.toggle("modo-batalha", batalha);
@@ -812,7 +815,7 @@
     titulo.focus();
   }
 
-  function prepararBatalha(estado, { escolhido, nivelHerois, comEvolucaoDistancia, voadorasNoMaximo }) {
+  function prepararBatalha(estado, { escolhido, nivelHerois }) {
     const { recursos, nivelDistancia, anexos, lados, testesPorFaccao } = TD.CENARIO_BATALHA;
     estado.raciais = true;
     estado.pesquisas = new Map();
@@ -924,7 +927,7 @@
           estado.distancia.push(TD.Distancia.criar(jogadorId, 2, distancia), TD.Distancia.criar(jogadorId, 3, voadora));
         }
       }
-      if (teste?.cartasExclusivas) estado.experiencia.set(jogadorId, TD.Experiencia.preparar(faccao, { maoExclusiva: true }));
+      if (teste?.cartasExclusivas) estado.experiencia.set(jogadorId, TD.Experiencia.preparar(faccao, { edicao, maoExclusiva: true }));
       if (jogador.ehHumano && (faccao === "azul" || (["rubra", "mortos-vivos", "elfos"].includes(faccao) && escolhido)) && nivelHerois === 3) {
         const { mao, compra } = estado.experiencia.get(jogadorId);
         while (mao.reduce((s, c) => s + TD.Experiencia.mana(c), 0) < 4) {
@@ -944,14 +947,10 @@
         const portal = compra.indexOf("Portal de Cidade");
         if (portal >= 0) mao.push(...compra.splice(portal, 1));
       }
-      if (!comEvolucaoDistancia) {
-        const evolucao = estado.evolucaoDistancia.get(jogadorId);
-        evolucao.nivel = teste?.distanciaNoMaximo ? evolucao.perfis.length : nivelDistancia;
-      }
-      if (voadorasNoMaximo || teste?.voadoraNoMaximo) {
-        const evolucao = estado.evolucaoVoadora.get(jogadorId);
-        evolucao.nivel = evolucao.perfis.length;
-      }
+      const ataque = estado.evolucaoDistancia.get(jogadorId);
+      ataque.nivel = teste?.distanciaNoMaximo ? ataque.perfis.length : nivelDistancia;
+      const voo = estado.evolucaoVoadora.get(jogadorId);
+      voo.nivel = voo.perfis.length;
       for (const { tipo, numero } of anexos) {
         if (testeMortos && numero === 2) continue;
         const criarId = { infantaria: TD.Construcoes.idQuartel, distancia: TD.Construcoes.idEdificioDistancia,

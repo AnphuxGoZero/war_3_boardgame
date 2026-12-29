@@ -394,6 +394,28 @@ TD.ICONES_SVG = `
   <path d="M9 31 32 9" stroke="#f3dbff" stroke-width="2.3" stroke-linecap="round"/>
 </symbol>
 
+<symbol id="ic-carta-fogo-interior" viewBox="0 0 40 40">
+  <ellipse cx="20" cy="32" rx="16" ry="5" fill="#aa3922" stroke="#ffd87e" stroke-width="2"/>
+  <path d="M9 31Q3 24 11 11L14 19Q20 12 19 2Q29 10 27 21L32 14Q38 24 31 31Z" fill="#ff842a" stroke="#ffe384" stroke-width="1.6"/>
+  <path d="M15 31Q12 26 21 16Q21 22 26 26L25 31Z" fill="#fff3aa"/>
+</symbol>
+<symbol id="ic-carta-martelos-tempestade" viewBox="0 0 40 40">
+  <path d="M4 2L12 14H5L12 25M37 14L30 26H37L30 37" fill="none" stroke="#84ddff" stroke-width="3"/>
+  <g transform="rotate(38 20 20)" stroke="#282039" stroke-width="1.5">
+    <rect x="17" y="12" width="6" height="26" rx="2" fill="#dd9854"/>
+    <path d="M6 5H34V17H6Z" fill="#babce9"/><path d="M6 5H34V9H6Z" fill="#f4f4ff"/>
+    <path d="M20 5L26 11L20 17L14 11Z" fill="#649fff"/>
+  </g>
+</symbol>
+<symbol id="ic-carta-defender" viewBox="0 0 40 40">
+  <path d="M5 8L20 3L35 8Q35 30 20 37Q5 30 5 8Z" fill="#244e9b" stroke="#f6d37c" stroke-width="3"/>
+  <path d="M20 7L31 11Q31 24 20 32Z" fill="#5086d5"/>
+  <path d="M20 10V28M12 18H28" stroke="#fff0bf" stroke-width="4"/>
+</symbol>
+<symbol id="ic-carta-nuvem" viewBox="0 0 40 40">
+  <path d="M9 29A7 7 0 0 1 9 15A11 11 0 0 1 30 15A7 7 0 0 1 31 29Z" fill="#8698d9" stroke="#d6edff" stroke-width="2"/>
+  <path d="M4 23H25Q32 23 28 18M10 33H30Q36 33 35 28" fill="none" stroke="#e7faff" stroke-width="2.5" stroke-linecap="round"/>
+</symbol>
 <symbol id="ic-carta-polimorfo" viewBox="0 0 40 40">
   <path d="M7 18a13 13 0 0 1 20-9l3 3m-2-6 3 7-7 1" fill="none" stroke="#a6e6db" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M33 22a13 13 0 0 1-20 9l-3-3m2 6-3-7 7-1" fill="none" stroke="#dfb8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>

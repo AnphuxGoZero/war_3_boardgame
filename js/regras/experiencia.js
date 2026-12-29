@@ -12,6 +12,16 @@ const cartasExclusivas = {
   "mortos-vivos": ["Raiz da Ruína", "Selo Funesto", "Obra Espectral", "Teia Funesta"]
 };
 
+// Só as facções com a folha conferida substituem o baralho do Reino.
+const baralhosDoTrono = {
+  azul: [
+    ["Recursos", 3], ["Dispersar Magia", 2], ["Fogo Interior", 2],
+    ["Apelo às Armas", 2], ["Invisibilidade", 3], ["Martelos da Tempestade", 2],
+    ["Defender", 3], ["Portal de Cidade", 2], ["Rapidez", 3],
+    [cartaDeVitoria, 4], ["Polimorfo", 3], ["Nuvem", 1]
+  ]
+};
+
 function embaralharExperiencia(cartas) {
   for (let i = cartas.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -23,11 +33,12 @@ function embaralharExperiencia(cartas) {
 TD.Experiencia = {
   cartaDeVitoria,
 
-  // Apenas cartas do baralho atual identificadas nas folhas da expansão.
+  // Mana impressa nas cartas da expansão.
   mana(nome) {
     return ({
       "Recursos": 1, "Rapidez": 1, "Portal de Cidade": 2, [cartaDeVitoria]: 3,
       "Apelo às Armas": 2, "Dispersar Magia": 2, "Invisibilidade": 1, "Polimorfo": 1,
+      "Fogo Interior": 2, "Martelos da Tempestade": 2, "Defender": 1, "Nuvem": 3,
       "Devorar": 2, "Prender": 1, "Lanças Envenenadas": 2, "Pilhagem": 2,
       "Brasa Arcana": 2, "Mira Certeira": 2, "Gume Lunar": 2, "Revigorar Floresta": 3,
       "Teia Funesta": 1
@@ -45,6 +56,10 @@ TD.Experiencia = {
   },
 
   efeitos: {
+    "Fogo Interior": "No início de uma etapa de ataque, ganhe 1 dado e tire 1 dado de um adversário em cada etapa até o fim da rodada. Só afeta quem ataca.",
+    "Martelos da Tempestade": "No início da etapa aérea, cada uma das suas unidades voadoras ataca com 2 dados nesta rodada.",
+    "Defender": "Após os ataques, role 1 dado por acerto recebido nesta etapa. Cada 1 ou 2 evita uma baixa.",
+    "Nuvem": "No início da rodada, pule a etapa de ataques à distância para todos os participantes desta rodada.",
     "Recursos": "Em qualquer momento da sua vez, ganhe 2 de ouro ou 2 de madeira.",
     "Rapidez": "Durante seu Movimento, aumente para até 3 passos o alcance das peças de um hexágono que ainda não se moveram.",
     "Portal de Cidade": "Leve as tropas de um hexágono para sua cidade ou forte antes dos combates.",
@@ -66,13 +81,20 @@ TD.Experiencia = {
     "Teia Funesta": "No início do corpo a corpo, permita retirar voadoras inimigas como baixas pelo resto da batalha."
   },
 
-  preparar(faccao, { maoExclusiva = false } = {}) {
-    const cartas = cartasComuns.flatMap(([nome, quantidade]) => Array(quantidade).fill(nome));
+  sortearMaoNovamente({ mao, compra }) {
+    const quantidade = mao.length;
+    compra.push(...mao);
+    embaralharExperiencia(compra);
+    mao.splice(0, quantidade, ...compra.splice(-quantidade));
+  },
+
+  preparar(faccao, { edicao = "reino", maoExclusiva = false } = {}) {
     const exclusivas = cartasExclusivas[faccao];
-    for (const nome of exclusivas) {
-      cartas.push(nome);
-      if (!maoExclusiva) cartas.push(nome);
-    }
+    const trono = edicao === "trono" && baralhosDoTrono[faccao];
+    const composicao = trono || [...cartasComuns, ...exclusivas.map(nome => [nome, 2])];
+    // A mão dirigida da batalha teste retira uma cópia de cada exclusiva.
+    const cartas = composicao.flatMap(([nome, quantidade]) =>
+      Array(quantidade - Number(maoExclusiva && exclusivas.includes(nome))).fill(nome));
     const compra = embaralharExperiencia(cartas);
     return { mao: maoExclusiva ? [...exclusivas] : compra.splice(-3), compra, descarte: [], reveladas: [] };
   },

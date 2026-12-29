@@ -21,6 +21,10 @@ TD.CartasBatalha = class CartasBatalha {
     this.presas = new Set();
     this.rerrolagens = new Set();
     this.brasas = new Map();
+    this.martelos = new Set();
+    this.nuvem = false;
+    this.fogoInterior = new Map();
+    this.fogoDaEtapa = new Map();
     this.gelo = new Set();
     this.sombras = new Map();
     this.gafanhotos = new Map();
@@ -141,6 +145,9 @@ TD.CartasBatalha = class CartasBatalha {
     }
     if (this.rodada !== rodada) {
       this.rodada = rodada;
+      this.fogoInterior.clear();
+      this.martelos.clear();
+      this.nuvem = false;
       this.bloqueadas.clear();
       this.transformadasPorCriatura.clear();
       this.fichasTransformadas = 0;
@@ -164,13 +171,13 @@ TD.CartasBatalha = class CartasBatalha {
       return;
     }
     // A etapa à distância vem primeiro, mesmo quando não há arqueiros.
-    for (const [h, marca] of this.gafanhotos) {
+    if (!this.nuvem) for (const [h, marca] of this.gafanhotos) {
       if (marca.rodada === rodada) continue;
       marca.rodada = rodada;
       if (!this.estado.participantesDaBatalha().includes(h) || this.silenciadas.has(h.id)) continue;
       if (this.atacarCasa(marca.poder)) return;
     }
-    for (const [alvo, marca] of this.sombras) {
+    if (!this.nuvem) for (const [alvo, marca] of this.sombras) {
       if (marca.rodada === rodada) continue;
       marca.rodada = rodada;
       if (!this.estado.participantesDaBatalha().includes(alvo)) {
@@ -180,7 +187,7 @@ TD.CartasBatalha = class CartasBatalha {
       this.estado.resolverPoderDeArea(marca.poder, { fichas: [alvo], territorio: alvo.territorioId });
       if (this.estado.batalhaAtual.esperaTauren || this.estado.batalhaAtual.encerrada || this.estado.batalhaAtual.reacaoMagia || this.janela) return;
     }
-    if (this.marteloOferecido !== rodada && this.estado.participantesDaBatalha().some(u =>
+    if (!this.nuvem && this.marteloOferecido !== rodada && this.estado.participantesDaBatalha().some(u =>
         u.heroi && this.estado.herois.get(u.jogadorId) === "rei")) {
       this.marteloOferecido = rodada;
       this.abrir("martelo", null, () => this.preparar());
@@ -189,9 +196,17 @@ TD.CartasBatalha = class CartasBatalha {
     if (!this.estado.prepararPeconha(rodada)) return;
 
     const { tipo } = this.estado.proximoAtaque();
+    if (!tipo) {
+      // Só havia ataques à distância. Encerrar a rodada sem simular um ataque vazio.
+      this.estado.batalhaAtual.rodada = rodada;
+      this.estado.batalhaAtual.tipoAtaque = null;
+      return this.preparar();
+    }
     const etapa = `${rodada}-${tipo}`;
     if (this.etapa === etapa) return;
     this.etapa = etapa;
+    // Peçonha Lenta pode dividir a mesma etapa em duas rolagens.
+    this.fogoDaEtapa = new Map(this.fogoInterior);
     this.rerrolagens.clear();
     this.brasas.clear();
     this.baixasEvitadas.clear();
@@ -242,10 +257,17 @@ TD.CartasBatalha = class CartasBatalha {
     };
 
     if (tipo === "rodada") {
+      if (!this.nuvem && (unidades.some(u => u.tipo === "distancia") ||
+          jogo.batalhaAtual.ids.some(id => jogo.dadosDasTocas(id, unidades)))) incluir("Nuvem", [null]);
       incluir("Polimorfo", inimigas.filter(u => !u.heroi && (u.jogadorId === 0 ? (this.transformadasPorCriatura.get(u.id) || 0) < u.dados : !this.bloqueadas.has(u.id))));
       incluir("Devorar", inimigas.filter(u => !u.heroi && u.tipo !== "voadora"));
     }
     if (tipo === "dados") {
+      if (alvo === "voadora" && !this.martelos.has(jogadorId) &&
+          jogo.unidadesParaAtaque(jogadorId, alvo).some(u => u.tipo === "voadora"))
+        incluir("Martelos da Tempestade", [null]);
+      const rivais = [...new Set(inimigas.map(u => u.jogadorId))];
+      if (rivais.length) incluir("Fogo Interior", rivais.length === 1 ? [null] : rivais);
       if (alvo === "infantaria") {
         const lados = [...new Set(inimigas.filter(u => u.tipo === "voadora" && !this.presas.has(u.jogadorId))
           .map(u => u.jogadorId))];
@@ -265,6 +287,7 @@ TD.CartasBatalha = class CartasBatalha {
       const ataque = jogo.batalhaAtual.ataques.find(a => a.jogadorId === jogadorId);
       const evitadasPorCarta = this.baixasEvitadas.get(jogadorId) || 0;
       if (ataque && ataque.baixasSofridas > ataque.baixasEvitadas + evitadasPorCarta && jogo.alvosDaBaixa(jogadorId).length) {
+        if (ataque.acertosRecebidos) incluir("Defender", [null]);
         incluir("Invisibilidade", [null]);
         incluir("Selo Funesto", [null]);
       }
@@ -671,9 +694,32 @@ TD.CartasBatalha = class CartasBatalha {
       case "Prender":
       case "Teia Funesta": this.presas.add(alvo); break;
       case "Lanças Envenenadas": this.rerrolagens.add(jogadorId); break;
+      case "Nuvem": this.nuvem = true; break;
+      case "Martelos da Tempestade": this.martelos.add(jogadorId); break;
+      case "Fogo Interior": {
+        const rival = alvo ?? this.estado.participantesDaBatalha()
+          .find(u => !this.estado.saoAliados(jogadorId, u.jogadorId))?.jogadorId;
+        for (const mapa of [this.fogoInterior, this.fogoDaEtapa]) {
+          mapa.set(jogadorId, (mapa.get(jogadorId) || 0) + 1);
+          if (rival != null) mapa.set(rival, (mapa.get(rival) || 0) - 1);
+        }
+        break;
+      }
       case "Brasa Arcana": this.brasas.set(jogadorId, (this.brasas.get(jogadorId) || 0) + 1); break;
       case "Gume Lunar": this.estado.rolarGumeLunar(jogadorId); break;
       case "Mira Certeira": this.estado.batalhaAtual.baixaEscolhidaPorCarta = alvo; break;
+      case "Defender": {
+        const { ataques, rolarDadoDaEtapa } = this.estado.batalhaAtual;
+        const ataque = ataques.find(a => a.jogadorId === jogadorId);
+        const anteriores = this.baixasEvitadas.get(jogadorId) || 0;
+        const restantes = ataque.baixasSofridas - ataque.baixasEvitadas - anteriores;
+        const defesa = TD.Combate.atacar(Array(ataque.acertosRecebidos), 2, rolarDadoDaEtapa);
+        const evitadas = Math.min(restantes, defesa.acertos);
+        ataque.defender = (ataque.defender || 0) + evitadas;
+        this.baixasEvitadas.set(jogadorId, anteriores + evitadas);
+        this.estado.eventos.emit("combate:selo", { nome, jogadorId, dados: defesa.dados, evitadas, ataques });
+        return { dados: defesa.dados, baixasEvitadas: evitadas };
+      }
       case "Selo Funesto": {
         const { ataques, rolarDadoDaEtapa } = this.estado.batalhaAtual;
         const acertos = ataques.filter(a => !this.estado.saoAliados(a.jogadorId, jogadorId))
