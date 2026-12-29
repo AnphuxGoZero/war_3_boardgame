@@ -52,3 +52,76 @@ TD.MAPAS = TD.MAPAS || {};
   adicionar(26, [[-4,3,"objetivo"], [-2,1], [-3,2], [-5,4]]);
   TD.MAPAS[mapa.id] = mapa;
 }
+
+// Ascensão dos Dragões, p. 8. O eixo de simetria passa entre as duas casas centrais.
+{
+  const pecas = [];
+  function p(numero, casas, faccao) {
+    const molde = "DRAGAO_" + numero;
+    TD.PECAS[molde] = { nome: "Ascensão · " + numero,
+      territorios: casas.map(([q, r, tipo = "vazio"]) => ({ q, r, tipo })) };
+    const peca = { numero, molde, origem: { q: 0, r: 0 }, rotacao: 0 };
+    if (faccao) {
+      peca.faccao = faccao;
+      peca.cidade = { id: "C" + numero, nome: TD.CONFIG.faccoes[faccao].cidade };
+    }
+    pecas.push(peca);
+  }
+  function par(a, b, casas, ladoA, ladoB) {
+    p(a, casas, ladoA);
+    p(b, casas.map(([q,r,t]) => [-q,1-r,t]), ladoB);
+  }
+  par(10, 2, [[3,1,"cidade"],[2,1,"floresta"],[2,2,"mina"],[1,1,"montanha"],[1,2],[1,3]], "azul", "elfos");
+  par(3, 12, [[2,-3,"cidade"],[3,-3,"mina"],[2,-2,"floresta"],[1,-3],[1,-2],[1,-1,"montanha"]], "rubra", "mortos-vivos");
+  par(5, 9, [[0,-4],[0,-3,"objetivo"]]);
+  par(18,19,[[0,-2]]);
+  p(13,[[0,-1],[0,0],[0,1],[0,2]]);
+  par(6,8,[[-2,2,"objetivo"],[-2,1],[-3,2],[-1,1,"mina"]]);
+  par(4,11,[[-5,2,"objetivo"],[-5,3,"floresta"],[-5,4],[-4,2,"mina"],[-4,3]]);
+  par(20,21,[[-3,1,"objetivo"]]);
+  par(25,24,[[-3,3,"objetivo"]]);
+  TD.MAPAS["ascensao-dos-dragoes"] = {
+    id: "ascensao-dos-dragoes", nome: "Ascensão dos Dragões", jogadores: 4, formato: "equipes",
+    pecas, dragoes: { inicio: "T05-1", ninho: "T09-1" }
+  };
+}
+
+// Batalha dos Elementos · manual da expansão, p. 8.
+// Colunas em meios hexágonos para acompanhar as fileiras do diagrama.
+{
+  const pecas = [];
+  const montar = (numero, casas, faccao) => {
+    const molde = "ELEMENTOS_" + numero;
+    TD.PECAS[molde] = { nome: "Elementos · " + numero,
+      territorios: casas.map(([x,r,tipo = "vazio"]) => ({ q: (x-r)/2, r, tipo })) };
+    const p = { numero, molde, origem: {q:0,r:0}, rotacao:0 };
+    if (faccao) {
+      p.faccao = faccao;
+      p.cidade = { id: "C" + numero, nome: TD.CONFIG.faccoes[faccao].cidade };
+    }
+    pecas.push(p);
+  };
+  const m = "mina", f = "floresta", o = "objetivo", c = "cidade", h = "montanha";
+  montar(10,[[-7,-7,c],[-9,-7],[-5,-7,m],[-8,-6],[-6,-6,f],[-7,-5,h]],"azul");
+  montar(12,[[7,-7,c],[9,-7,f],[5,-7],[8,-6,m],[6,-6],[7,-5,h]],"mortos-vivos");
+  montar(3,[[7,7,c],[9,7],[5,7,m],[8,6],[6,6,f],[7,5,h]],"rubra");
+  montar(2,[[-7,7,c],[-9,7],[-5,7],[-8,6,f],[-6,6,m],[-7,5,h]],"elfos");
+  montar(7,[[0,0,o],[-2,0,f],[2,0,m],[-1,-1,m],[1,-1,f],[-1,1,m],[1,1,f]]);
+  montar(11,[[-7,1],[-5,1],[-6,0,m],[-4,0,f],[-5,-1]]);
+  montar(4,[[7,-1],[5,-1],[6,0,m],[4,0,f],[5,1]]);
+  montar(6,[[1,-3,o],[-1,-3],[0,-4,m],[0,-2]]);
+  montar(8,[[-1,3,o],[1,3],[0,4,m],[0,2]]);
+  montar(5,[[-5,-5],[-4,-4,m]]);
+  montar(9,[[-3,-3],[-2,-2]]);
+  montar(1,[[3,-3],[4,-4,m],[5,-5],[2,-2]]);
+  montar(13,[[-2,2],[-3,3],[-4,4,m],[-5,5]]);
+  montar(26,[[2,2],[3,3],[4,4,m],[5,5]]);
+  montar(16,[[-1,-5]]);
+  montar(17,[[1,-5]]);
+  montar(18,[[1,5]]);
+  montar(19,[[-1,5]]);
+  const id = "batalha-dos-elementos";
+  TD.CONFIG.pontosDosObjetivos[id] = {"T07-1":2,"T06-1":1,"T08-1":1};
+  TD.MAPAS[id] = {id, nome:"Batalha dos Elementos", jogadores:4, formato:"livre", pecas,
+    elementos: {Fogo:"T16-1", Terra:"T04-1", Água:"T18-1", Ar:"T11-1"}};
+}

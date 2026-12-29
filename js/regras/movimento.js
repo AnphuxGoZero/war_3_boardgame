@@ -14,11 +14,11 @@ TD.Movimento = {
       for (const { territorio, caminho } of fronteira) {
         for (const vizinho of tabuleiro.vizinhos(territorio)) {
           const encontro = inimigos.has(vizinho.id);
-          if (visitados.has(vizinho.id) || (peca.tipo !== "voadora" && vizinho.tipo === "montanha") ||
+          if (visitados.has(vizinho.id) || (peca.tipo !== "voadora" && ["montanha", "agua"].includes(vizinho.tipo)) ||
               (!peca.tipo && encontro && !aliados.has(vizinho.id))) continue;
           visitados.add(vizinho.id);
           const destino = { territorio: vizinho, passos, caminho: [...caminho, vizinho] };
-          destinos.push(destino);
+          if (vizinho.tipo !== "agua") destinos.push(destino);
           if (!encontro) proximos.push(destino);
         }
       }
@@ -29,7 +29,7 @@ TD.Movimento = {
 
   destinosDaInfantaria(tabuleiro, unidade) {
     const origem = tabuleiro.obter(unidade.territorioId);
-    return tabuleiro.vizinhos(origem).filter(t => t.tipo !== "montanha")
+    return tabuleiro.vizinhos(origem).filter(t => !["montanha", "agua"].includes(t.tipo))
       .map(territorio => ({ territorio, passos: 1, caminho: [origem, territorio] }));
   },
 
@@ -40,7 +40,7 @@ TD.Movimento = {
     const visitados = new Set([origem.id]);
     const destinos = [];
     const incluir = (territorio, caminho) => {
-      if (visitados.has(territorio.id)) return;
+      if (territorio.tipo === "agua" || visitados.has(territorio.id)) return;
       visitados.add(territorio.id);
       destinos.push({ territorio, passos: caminho.length - 1, caminho });
     };
@@ -69,12 +69,12 @@ TD.Movimento = {
       const proximos = [];
       for (const { territorio, caminho } of fronteira) {
         for (const vizinho of tabuleiro.vizinhos(territorio)) {
-          if (visitados.has(vizinho.id) || vizinho.tipo === "montanha" ||
+          if (visitados.has(vizinho.id) || ["montanha", "agua"].includes(vizinho.tipo) ||
               ocupadosPorInimigos.has(vizinho.id)) continue;
           visitados.add(vizinho.id);
           const destino = { territorio: vizinho, passos: passo, caminho: [...caminho, vizinho] };
           proximos.push(destino);
-          destinos.push(destino);
+          if (vizinho.tipo !== "agua") destinos.push(destino);
         }
       }
       fronteira = proximos;

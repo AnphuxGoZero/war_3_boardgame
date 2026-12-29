@@ -4,6 +4,12 @@
  * aqui, recebendo o mesmo "estado" e ouvindo/emitindo eventos.
  */
 (async function () {
+  function mapasParaNovaPartida() {
+    // Os mapas retirados continuam registrados para restaurar partidas antigas.
+    const retirados = ["coroa-verde", "passo-das-duas-serras", "redutos-gemeos", "tres-horizontes"];
+    return Object.entries(TD.MAPAS).filter(([id]) => !retirados.includes(id));
+  }
+
   const entrada = consulta;
   const salvamento = TD.Salvamento;
   const carregando = entrada.get("modo") === "carregar";
@@ -31,13 +37,13 @@
     "mortos-vivos": { infantaria: 3, distancia: 2, voadora: 4 },
     elfos: { infantaria: 3, distancia: 5, voadora: 1 }
   };
-  const mapasDisponiveis = Object.entries(TD.MAPAS);
   const idMapa = parametros.get("mapa");
   if (parametros.get("configurar") === "1") {
     mostrarEntrada();
     return;
   }
-  if (!batalha && idMapa !== null && !mapasDisponiveis.some(([id]) => id === idMapa)) {
+  const mapasPermitidos = partidaSalva ? Object.entries(TD.MAPAS) : mapasParaNovaPartida();
+  if (!batalha && idMapa !== null && !mapasPermitidos.some(([id]) => id === idMapa)) {
     mostrarEntrada("Escolha um mapa disponível.");
     return;
   }
@@ -91,14 +97,19 @@
       ? { ...j, tipo: "humano", nome: "Jogador " + (locais.indexOf(j.faccao) + 1) } : j) };
   }
   const estado = new TD.Estado(config, mapa, testePilhas ? TD.CENARIO_BATALHA.lados.humano.infantaria[0] : null);
-  estado.estrategico = !batalha && estado.porEquipes && mapa.jogadores === 4 &&
+  estado.estrategico = !batalha && estado.porEquipes && !mapa.dragoes && mapa.jogadores === 4 &&
     parametros.get("estrategico") === "1";
   if (!batalha && !partidaSalva && parametros.get("pesquisa") === "1") estado.pesquisas = new Map();
   const coleta = parametros.get("reservas");
   if (!batalha && !partidaSalva && ["1", "ocultas"].includes(coleta)) estado.iniciarReservasNaturais(coleta === "ocultas");
   estado.raciais = !batalha && parametros.get("raciais") === "1";
   if (!batalha && !partidaSalva && (parametros.get("criaturas") === "1" || parametros.get("herois") === "1")) {
-    estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos);
+    const pilhas = TD.Combate.pilhasDeCriaturas();
+    if (estado.dragoes) {
+      for (const nivel of [1, 2]) pilhas[nivel] = pilhas[nivel].filter(f => f.tipo !== "voadora");
+    }
+    if (estado.elementos) estado.prepararGuardioes(parametros.get("herois") === "1");
+    else estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos, pilhas);
   }
   let artesSalvas;
   if (partidaSalva) {
@@ -266,19 +277,21 @@
     turno.before(menu, opcoes);
     botaoSalvar.hidden = false;
   }
-  if (locais.length > 1) {
+  if (locais.length) {
     const coleta = document.getElementById("coleta-local");
     const chave = "tabuleiro-digital.coleta-local";
     coleta.hidden = false;
     try {
       if (localStorage.getItem(chave) === "manual") coleta.value = "manual";
     } catch { /* Usa a opção padrão. */ }
-    configurarLista(coleta, coleta, "Coleta local", { automatica: "Coleta automática", manual: "Coleta manual" });
+    configurarLista(coleta, coleta, "Coleta", { automatica: "Coleta automática", manual: "Coleta manual" });
     interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
     coleta.addEventListener("change", () => {
       interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
       try { localStorage.setItem(chave, coleta.value); } catch { /* Vale nesta partida. */ }
     });
+  }
+  if (locais.length > 1) {
     interfaceJogo.maosPendentes = maosPendentes;
     interfaceJogo.apresentarMao = apresentarMao;
   } else if (!partidaSalva && locais.length) {
@@ -295,6 +308,7 @@
     return render.animarMovimento(peca, caminho, lenta ? 500 : 300);
   }, {
     retomada: Boolean(partidaSalva),
+    mostrarRaios: () => interfaceJogo.oferecerRaios(),
     mostrarAltar: (alvo, resultado) => interfaceJogo.oferecerAltarDeChamas(alvo, resultado)
   });
   document.getElementById("indicador-turno").focus({ preventScroll: true });
@@ -561,7 +575,7 @@
     const modo = destino.get("modo");
     const batalha = modo === "batalha";
     const idMapa = destino.get("mapa");
-    const mapasDisponiveis = Object.entries(TD.MAPAS);
+    const mapasDisponiveis = mapasParaNovaPartida();
     const config = TD.CONFIG;
     const formulario = document.getElementById("configurar-partida");
     const titulo = document.getElementById("titulo-configurar-partida");
@@ -744,11 +758,17 @@
       const multiplayer = mapa?.jogadores > 2;
       const estrategico = formulario.elements.estrategico;
       estrategico.parentElement.hidden = estrategico.disabled =
-        mapa?.formato !== "equipes" || mapa.jogadores !== 4;
+        mapa?.formato !== "equipes" || mapa.jogadores !== 4 || !!mapa.dragoes;
       if (mapa) {
         const equipe = mapa.formato === "equipes";
         const meta = equipe ? (estrategico.checked ? 20 : 30) : mapa.jogadores === 2 ? 12 : TD.Pontuacao.meta;
-        document.getElementById("regra-mapa").textContent = mapa.altarDeChamas
+        document.getElementById("regra-mapa").textContent = mapa.elementos
+          ? "Controle 3 elementos ao fim do turno ou vença quando o jogador à sua esquerda perder a cidade."
+          : mapa.dragoes
+          ? "Orcs e Mortos-Vivos escoltam o filhote até B. Humanos e Elfos caçam os dragões. Eliminar um rival também vence."
+          : mapa.santuario
+          ? "Vença com 13 pontos ao fim do turno ou elimine o rival. Voe até o crânio para lançar raios na Coleta."
+          : mapa.altarDeChamas
           ? "Vença com 3 unidades no altar ao fim do turno ou elimine o rival. Comece lá e role 1 ou 2 para converter uma tropa."
           : mapa.jogadores === 2 || mapa.vitoriaNaPropriaCompra
           ? "Termine o Fortalecimento com " + meta + " pontos ou mais, ou elimine " + (mapa.jogadores === 2 ? "o rival." : "todos os rivais.")

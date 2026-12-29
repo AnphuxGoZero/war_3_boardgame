@@ -4,6 +4,7 @@
   const familias = new Map();
   for (const [tipo, nomes] of Object.entries({
     conversao: ["Conversão do Altar"],
+    cranio: ["Raio do Crânio"],
     cura: ["Cura", "Luz Sagrada", "Onda de Cura", "Ressurreição", "Reencarnação", "Tranquilidade"],
     fogo: ["Golpe Flamejante", "Imolação", "Flechas Ardentes", "Inferno", "Fênix", "Queima de Mana"],
     gelo: ["Nevasca", "Nova Congelante", "Armadura de Gelo"],
@@ -147,10 +148,15 @@
         fonte.stop(fim);
       };
       switch (tipo) {
+        case "cranio":
+          for (let i = 0; i < 6; i++) pulso("sawtooth", 1180 + i * 151, 85, .12 + i * .037, .09, .032);
+          pulso("triangle", 174, 38, .32, .72, .19);
+          pulso("sine", 96, 44, .39, .78, .14);
+          break;
         case "conversao":
-          pulso("triangle", 135, 360, 0, .85, .075);
-          pulso("sine", 245, 665, .16, .85, .065);
-          pulso("sine", 895, 1110, .5, .65, .042);
+          pulso("triangle", 110, 610, 0, .78, .14);
+          pulso("sine", 310, 930, .11, .82, .105);
+          pulso("sine", 1280, 880, .4, .62, .075);
           break;
         case "cura":
           pulso("sine", 540, 880, 0, .64, .09);

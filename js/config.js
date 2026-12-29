@@ -9,6 +9,11 @@ TD.CONFIG = {
   equipes: { azul: ["azul", "elfos"], rubra: ["rubra", "mortos-vivos"] },
 
   pontosDosObjetivos: {
+    "ascensao-dos-dragoes": {
+      "T05-2": 2, "T09-2": 2, "T06-1": 1, "T08-1": 1, "T04-1": 1, "T11-1": 1,
+      "T20-1": 1, "T21-1": 1, "T24-1": 1, "T25-1": 1
+    },
+    "cranio-das-tempestades": { "T29-1": 3, "T13-1": 2, "T01-1": 2, "T04-1": 1, "T11-1": 1 },
     "altar-de-chamas": { "T13-2": 2, "T11-1": 1, "T04-1": 1 },
     // Valores provisórios até conferir as faces das peças da expansão.
     "expansao-tres": {

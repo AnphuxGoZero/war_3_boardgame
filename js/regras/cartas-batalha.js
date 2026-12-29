@@ -8,6 +8,7 @@ TD.CartasBatalha = class CartasBatalha {
     this.rodada = 0;
     this.etapa = null;
     this.bloqueadas = new Set();
+    this.transformadasPorCriatura = new Map();
     this.fichasTransformadas = 0;
     this.banidas = new Set();
     this.tranquilidade = new Map();
@@ -141,6 +142,7 @@ TD.CartasBatalha = class CartasBatalha {
     if (this.rodada !== rodada) {
       this.rodada = rodada;
       this.bloqueadas.clear();
+      this.transformadasPorCriatura.clear();
       this.fichasTransformadas = 0;
       this.silenciadas.clear();
       for (const h of this.estado.fichasHerois) this.poderesUsados.delete(h.id + "Besouro Carniceiro");
@@ -240,7 +242,7 @@ TD.CartasBatalha = class CartasBatalha {
     };
 
     if (tipo === "rodada") {
-      incluir("Polimorfo", inimigas.filter(u => !u.heroi && (u.jogadorId === 0 ? this.fichasTransformadas < u.dados : !this.bloqueadas.has(u.id))));
+      incluir("Polimorfo", inimigas.filter(u => !u.heroi && (u.jogadorId === 0 ? (this.transformadasPorCriatura.get(u.id) || 0) < u.dados : !this.bloqueadas.has(u.id))));
       incluir("Devorar", inimigas.filter(u => !u.heroi && u.tipo !== "voadora"));
     }
     if (tipo === "dados") {
@@ -655,7 +657,11 @@ TD.CartasBatalha = class CartasBatalha {
     switch (nome) {
       case "Polimorfo":
         // As fichas da criatura compartilham um único id na batalha.
-        if (alvo.jogadorId === 0) this.fichasTransformadas++;
+        if (alvo.jogadorId === 0) {
+          this.fichasTransformadas++;
+          const contagem = this.transformadasPorCriatura;
+          contagem.set(alvo.id, (contagem.get(alvo.id) || 0) + 1);
+        }
         this.bloqueadas.add(alvo.id);
         break;
       case "Devorar":

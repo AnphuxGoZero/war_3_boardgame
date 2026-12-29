@@ -118,3 +118,33 @@ TD.MAPAS["passo-das-duas-serras"] = {
     pecas, altarDeChamas: "T13-1", racasFixas: ["azul", "mortos-vivos"]
   };
 }
+
+// Crânio das Tempestades, p. 7. A segunda metade gira 180° em torno do santuário.
+{
+  const pecas = [];
+  function montar(numero, casas, faccao) {
+    const molde = "TEMPESTADE_" + numero;
+    TD.PECAS[molde] = { nome: "Crânio · " + numero,
+      territorios: casas.map(([q, r, tipo = "vazio"]) => ({ q, r, tipo })) };
+    const peca = { numero, molde, origem: { q: 0, r: 0 }, rotacao: 0 };
+    if (faccao) {
+      peca.faccao = faccao;
+      peca.cidade = { id: "C" + numero, nome: TD.CONFIG.faccoes[faccao].cidade };
+    }
+    pecas.push(peca);
+  }
+  function par(a, b, casas, cidade = false) {
+    montar(a, casas, cidade && "azul");
+    montar(b, casas.map(([q,r,t]) => [-q,-r,t]), cidade && "rubra");
+  }
+  par(10, 3, [[-4,2,"cidade"],[-3,1,"mina"],[-3,2,"floresta"],[-2,0],[-2,1],[-2,2,"montanha"]], true);
+  par(8, 6, [[-4,0],[-4,1],[-3,-1,"mina"],[-3,0,"floresta"]]);
+  par(4, 11, [[-3,3,"objetivo"],[-4,3],[-4,4],[-3,4,"floresta"],[-2,3]]);
+  par(13, 1, [[-1,-2,"objetivo"],[-2,-2],[0,-2],[1,-2]]);
+  par(9, 5, [[-2,-1],[-1,-1]]);
+  montar(29, [[0,0,"objetivo"],[0,-1,"agua"],[1,-1,"agua"],[1,0,"agua"],[0,1,"agua"],[-1,1,"agua"],[-1,0,"agua"]]);
+  TD.MAPAS["cranio-das-tempestades"] = {
+    id: "cranio-das-tempestades", nome: "Crânio das Tempestades", jogadores: 2,
+    pecas, santuario: "T29-1", racasFixas: ["azul", "rubra"]
+  };
+}

@@ -16,6 +16,7 @@ TD.TERRENOS = {
   cidade:   { id: "cidade",   nome: "Território de Cidade",          curto: "Cidade",        cor: "#d9cfc3", icone: "ic-cidade", ehCidade: true },
   floresta: { id: "floresta", nome: "Território de Floresta",        curto: "Floresta",      cor: "#5f9a45", icone: "ic-floresta" },
   mina:     { id: "mina",     nome: "Território de Minas de Ouro",   curto: "Minas de Ouro", cor: "#d8b45a", icone: "ic-mina" },
+  agua: { id: "agua", nome: "Água · Apenas passagem de voadoras", curto: "Água", cor: "#1863ac", icone: null },
   montanha: { id: "montanha", nome: "Território de Montanha",        curto: "Montanha",      cor: "#a9a59b", icone: "ic-montanha" },
   objetivo: { id: "objetivo", nome: "Território de Objetivo",        curto: "Objetivo",      cor: "#c7b5e8", icone: "ic-objetivo" },
   vazio:    { id: "vazio",    nome: "Território Vazio",              curto: "Vazio",         cor: "#93c45a", icone: null }

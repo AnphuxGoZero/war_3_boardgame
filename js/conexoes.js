@@ -58,6 +58,7 @@ TD.Conexoes = {
     // 3. Todos os tipos presentes e cada facção com sua cidade.
     const contagem = tabuleiro.contarPorTipo();
     for (const tipo of Object.keys(TD.TERRENOS)) {
+      if (tipo === "agua" && !tabuleiro.mapa.santuario) continue;
       if (!contagem[tipo]) problemas.push(`Nenhum território do tipo "${tipo}"`);
     }
     const faccoesComCidade = new Set([...tabuleiro.cidades.values()].map(c => c.faccao));

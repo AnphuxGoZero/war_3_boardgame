@@ -90,10 +90,34 @@ TD.MovimentoIA = class MovimentoIA {
     let nota = 0;
     const origem = unidade.territorioId;
     const ganho = alvo => this._distancia(origem, alvo, unidade.tipo) - this._distancia(id, alvo, unidade.tipo);
+    if (this.estado.elementos) {
+      const casas = this.estado.elementos.casas;
+      const controlados = this.estado.elementosControlados(this.jogador.id);
+      for (const [nome, local] of Object.entries(casas)) {
+        if (controlados.includes(nome)) continue;
+        const passos = ganho(local);
+        if (passos > 0) nota = Math.max(nota, 18 * passos + (local === id ? 22 : 0));
+      }
+    }
+    if (this.estado.dragoes) {
+      const { filhote, mae } = this.estado.dragoes;
+      const escolta = this.jogador.equipe === "rubra";
+      const metas = escolta ? [origem === filhote.territorioId ? mae : filhote] : [filhote, mae];
+      for (const d of metas) {
+        const passos = ganho(d.territorioId);
+        if (passos > 0) nota = Math.max(nota, 15 * passos + (id === d.territorioId ? 20 : 0));
+      }
+    }
     if (this.guarnicao < this.guarnicaoAlvo && ganho(this.casa) > 0) {
       nota = (this.guarnicaoAlvo > 1 ? 14 : 7) * ganho(this.casa) + (id === this.casa ? 12 : 0);
     }
     for (const objetivo of this.objetivos) {
+      if (objetivo.id === this.tabuleiro.mapa.santuario) {
+        if (unidade.tipo !== "voadora") continue;
+        const passos = ganho(objetivo.id);
+        if (passos > 0) nota = Math.max(nota, passos * 9 + (id === objetivo.id ? 18 : 0));
+        continue;
+      }
       const aliadosNoObjetivo = this._noLocal(this.aliadas, objetivo.id).some(u => u !== unidade);
       if (objetivo.id === this.estado.altarDeChamas) {
         const passos = ganho(objetivo.id);
@@ -157,7 +181,7 @@ TD.MovimentoIA = class MovimentoIA {
       const fila = [this.tabuleiro.obter(alvo)];
       for (const territorio of fila) {
         for (const vizinho of this.tabuleiro.vizinhos(territorio)) {
-          if (distancias.has(vizinho.id) || (!voa && vizinho.tipo === "montanha")) continue;
+          if (distancias.has(vizinho.id) || (!voa && ["montanha", "agua"].includes(vizinho.tipo))) continue;
           distancias.set(vizinho.id, distancias.get(territorio.id) + 1);
           fila.push(vizinho);
         }

@@ -115,7 +115,7 @@ const arquivoDeArte = nome => `assets/terrenos/${nome}.webp`;
 TD.arquivoDeArteDaCidade = faccao => arquivoDeArte(`cidade-${faccao}`);
 
 /** Adapta o terreno à orientação do hexágono e mantém as construções e bandeiras em pé. */
-function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, exaustao, arteObjetivo, valor }) {
+function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, exaustao, arteObjetivo, valor, santuario }) {
   const { x, y } = centro;
   const altura = Math.sqrt(3) * raio;
   const arte = criar("g", { "aria-hidden": "true", class: "arte-hexagono" });
@@ -127,6 +127,23 @@ function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, e
     preserveAspectRatio: "none",
     ...(vertical ? {} : { transform: `rotate(30 ${x} ${y})` })
   }));
+  if (territorio.tipo === "agua") {
+    const mar = criar("g", { transform: `translate(${x} ${y}) scale(${raio / 50})` });
+    mar.appendChild(criar("polygon", { points: TD.Hex.vertices(0, 0, 50).map(p => p.x + "," + p.y).join(" "),
+      transform: vertical ? "rotate(30)" : "rotate(0)", fill: "#185b99", stroke: "#74cddd" }));
+    for (const dy of [-15, 0, 15]) mar.appendChild(criar("path", {
+      d: "M-26 0q7 -6 13 0t13 0t13 0t13 0", transform: "translate(0 " + dy + ")",
+      stroke: "#77d7f5", opacity: dy ? .45 : .85, "stroke-width": 3, fill: "none"
+    }));
+    arte.appendChild(mar);
+    return arte;
+  }
+  if (territorio.id === santuario) {
+    const selo = criar("g", { class: "santuario-raios", transform: `translate(${x} ${y}) scale(${raio / 50})` });
+    selo.innerHTML = '<circle r="38" fill="#102743" stroke="#6ceaff" stroke-width="3"/><path fill="#ffda61" d="M-27 -29L-39 4H-28L-34 26L-14 -5H-25L-15 -29M27 -29L39 4H28L34 26L14 -5H25L15 -29"/><path fill="#ffefc9" d="M-19 -6A19 19 0 1 1 19 -6Q19 6 11 9V19H-11V9Q-19 6 -19 -6"/><path fill="#12233e" d="M-15 -9L-3 -5Q-8 7 -15 -9M15 -9L3 -5Q8 7 15 -9M0 0L4 7H-4ZM-6 12H-3V20H-6ZM3 12H6V20H3Z"/><text y="33" text-anchor="middle" fill="#ffda61" font-size="15" font-weight="bold">3</text>';
+    arte.appendChild(selo);
+    return arte;
+  }
   const sobreGrama = arteSobreGrama(territorio.tipo, arteObjetivo, exaustao);
   if (sobreGrama) {
     // Compensa a inclinação dos recortes naturais em relação ao eixo da tela.
@@ -187,11 +204,27 @@ TD.miniaturaDoMapa = function (mapa) {
     const faccao = tabuleiro.cidades.get(territorio.cidade)?.faccao;
     const arteObjetivo = territorio.tipo === "objetivo" ? artesDeObjetivo[indiceObjetivo++ % artesDeObjetivo.length] : undefined;
     const valor = mapa.altarDeChamas ? 0 : TD.Pontuacao.valorDoTerritorio(territorio, valores);
-    svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor }));
+    svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor, santuario: mapa.santuario }));
+    if (mapa.elementos) {
+      const nome = Object.keys(mapa.elementos).find(e => mapa.elementos[e] === territorio.id);
+      if (nome) {
+        const cor = { Fogo:"#ff8534", Água:"#4ddcff", Terra:"#e9bc78", Ar:"#daffeb" }[nome];
+        svg.append(criar("circle", {cx:x, cy:y, r:9, fill:"#191722", stroke:cor, "stroke-width":2}));
+        const letra = criar("text", {x,y:y+4,"text-anchor":"middle",fill:cor,"font-size":11,"font-weight":"bold"});
+        letra.textContent = nome[0];
+        svg.append(letra);
+      }
+    }
+    if (mapa.dragoes && [mapa.dragoes.inicio, mapa.dragoes.ninho].includes(territorio.id)) {
+      svg.append(criar("circle", { cx: x, cy: y, r: 8, fill: "#952121", stroke: "#ffe094" }));
+      const letra = criar("text", { x, y: y + 4, "text-anchor": "middle", fill: "white", "font-size": 12 });
+      letra.textContent = territorio.id === mapa.dragoes.inicio ? "A" : "B";
+      svg.append(letra);
+    }
     if (territorio.id === mapa.altarDeChamas) {
       svg.append(criar("polygon", { points, fill: "#f65b16", stroke: "#ffd579", "stroke-width": 2 }));
     }
-    svg.append(criar("polygon", { points, fill: "transparent", stroke: "#222a33", "stroke-width": .7 }));
+    svg.append(criar("polygon", { points, "data-casa": territorio.id, fill: "transparent", stroke: "#222a33", "stroke-width": .7 }));
   }
   svg.setAttribute("viewBox", [minX - margem, minY - margem,
     maxX - minX + 2 * margem, maxY - minY + 2 * margem].join(" "));
@@ -568,6 +601,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     return ilustrarHexagono((nome, atributos) => this._el(nome, atributos), {
       territorio, centro, raio, vertical, faccao: this.estado.tabuleiro.cidades.get(territorio.cidade)?.faccao,
       exaustao: desgasteVisual(this.estado, territorio.id),
+      santuario: this.estado.tabuleiro.mapa.santuario,
       arteObjetivo: this.artesDosObjetivos.get(territorio.id), valor: this.estado.pontosDoTerritorio(territorio)
     });
   }
@@ -617,6 +651,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       this._el("polygon", { points: this._pontos(this._vertices(t)), fill: "transparent" }, g);
       const titulo = this._el("title", {}, g);
       titulo.textContent = cidade?.nome || terreno.curto;
+      if (t.id === tab.mapa.santuario) titulo.textContent = "Crânio das Tempestades";
       if (t.id === this.estado.altarDeChamas) {
         titulo.textContent = "Altar de Chamas · Termine o turno com 3 unidades aqui";
         const { x, y } = this._centro(t);
@@ -689,6 +724,47 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.camFortes.innerHTML = "";
     this.camOperarios.innerHTML = "";
     this.camCombate.innerHTML = "";
+    if (this.estado.dragoes) {
+      const { filhote, mae } = this.estado.dragoes;
+      for (const d of [filhote, mae]) {
+        if (!d.dados) continue;
+        const { x, y } = this._centro(this.estado.tabuleiro.obter(d.territorioId));
+        const sinal = d === filhote ? -1 : 1;
+        const r = this.raio * .32;
+        const grupo = this._el("g", { class: "dragao-cenario", "data-dragao": d.id,
+          transform: `translate(${x + sinal * r} ${y - r * 1.52})`, "pointer-events": "none" }, this.camCombate);
+        this._el("circle", { r: r + 1, fill: "#321610", stroke: "#ffe095", "stroke-width": 2 }, grupo);
+        const clip = this._el("clipPath", { id: "recorte-" + d.id }, grupo);
+        this._el("circle", { r }, clip);
+        this._el("image", { href: TD.retratoCriatura(d).imagem, x: -r, y: -r, width: 2*r, height: 2*r,
+          "clip-path": "url(#recorte-" + d.id + ")", preserveAspectRatio: "xMidYMid slice" }, grupo);
+        this._el("circle", { cx: sinal*r*.84, cy: -r*.6, r: r*.51, fill: "#50191b", stroke: "#ffcf6a" }, grupo);
+        this._el("text", { x: sinal*r*.84, y: -r*.36, "text-anchor": "middle", fill: "white",
+          "font-size": r*.72, "font-weight": "bold" }, grupo).textContent = d === filhote ? "A" : "B";
+      }
+    }
+    const elementos = this.estado.elementos;
+    if (elementos) {
+      const simbolos = {
+        Fogo: ["#ff8534","M0 -8 Q9 0 5 5 Q0 10 -5 5 Q-8 2 -5 -3 L-3 0 Z"],
+        Água: ["#4ddcff","M0 -8 Q-11 6 0 7 Q11 6 0 -8"],
+        Terra: ["#e9bc78","M-8 5 L-2 -6 L1 -1 L4 -4 L8 5 Z"],
+        Ar: ["#daffeb","M-7 -2 H3 C9 -2 6 -9 2 -6 L3 -4 Q6 -5 4 -4 H-7 Z M-7 0 H4 Q10 2 5 6 H2 V4 H5 Q7 2 4 2 H-7 Z"]
+      };
+      for (const local of new Set(Object.values(elementos.casas))) {
+        const {x,y} = this._centro(this.estado.tabuleiro.obter(local));
+        const nomes = this.estado.elementosEm(local);
+        nomes.forEach((nome,i) => {
+          const [cor,d] = simbolos[nome];
+          const r = this.raio;
+          const grupo = this._el("g", {class:"elemento-cenario", "data-elemento":nome,
+            transform:"translate(" + (x+(i-(nomes.length-1)/2)*r*.39) + " " + (y+r*.52) + ") scale(" + r*.021 + ")",
+            "pointer-events":"none"}, this.camCombate);
+          this._el("circle",{r:10,fill:"#191722",stroke:"#e5bd71","stroke-width":1.2},grupo);
+          this._el("path",{d,fill:cor},grupo);
+        });
+      }
+    }
     for (const ficha of this.estado.criaturas.values()) {
       if (ficha.revelada) continue;
       const { x, y } = this._centro(this.estado.tabuleiro.obter(ficha.territorioId));
@@ -700,6 +776,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         token.setAttribute("aria-label", "Consultar criatura · " + ficha.territorioId);
       }
       this.camFortes.append(token);
+      if (ficha.aliada) this.camFortes.append(TD.fichaCriatura(ficha.aliada, x + this.raio*.36, y - this.raio*.42, this.raio*.34));
     }
     const construtores = new Set(this.estado.jogadorAtual.ehHumano ? this.estado.operariosParaConstruirForte() : []);
     const unidades = this.estado.unidadesDeCombate.filter(u => !this.estado.batalhaAtual?.cartas.devoradas.has(u.id));
@@ -708,7 +785,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       const tropas = unidades.filter(u => u.territorioId === territorio.id);
       const fortes = this.estado.fortes.filter(f => f.territorioId === territorio.id);
       const criatura = this.estado.criaturas.get(territorio.id);
-      const dados = criatura?.revelada ? criatura.dados : 0;
+      const fichas = criatura?.revelada ? this.estado.guardioes(criatura).flatMap(c => Array(c.dados).fill(c)) : [];
+      const dados = fichas.length;
       const quantidade = tropas.length + operarios.length + fortes.length + dados;
       if (!quantidade) continue;
       const { x, y } = this._centro(territorio);
@@ -716,9 +794,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         ? this._posicoesEmFileiras(quantidade) : this._posicoesPorClasse(tropas, operarios);
 
       for (const { dx, dy, tamanho } of posicoes.slice(quantidade - dados)) {
-        const token = TD.fichaCriatura(criatura, x + dx * this.raio, y + dy * this.raio, tamanho * this.raio / 2);
+        const guardiao = fichas.shift();
+        const token = TD.fichaCriatura(guardiao, x + dx * this.raio, y + dy * this.raio, tamanho * this.raio / 2);
         token.classList.add("ficha-combate");
-        token.dataset.unidadeId = criatura.id;
+        token.dataset.unidadeId = guardiao.id;
         token.dataset.territorioId = territorio.id;
         token.setAttribute("role", "button");
         token.setAttribute("tabindex", "0");
@@ -1072,6 +1151,41 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const { estado } = this;
     const { jogadorAtual, turno, pecasSelecionadas } = estado;
     const mover = () => {
+      const disponiveis = estado.elementosDisponiveis(pecasSelecionadas);
+      if (disponiveis.length && estado.destinosDaSelecao().some(d => d.territorio.id === id)) {
+        const painel = document.createElement("dialog");
+        painel.className = "escolha-lista escolta-dragao transporte-elementos";
+        const poderes = {Fogo:"Sede de Sangue", Água:"Cura", Terra:"Erguer Caídos", Ar:"Peçonha Lenta"};
+        painel.innerHTML = '<h2>Levar elementos?</h2>' + disponiveis.map(e =>
+          '<label><input type="checkbox" checked value="'+e+'"> '+e+' · '+poderes[e]+'</label>').join("") +
+          '<section><button>Levar</button><button>Deixar todos</button><button>Cancelar</button></section>';
+        painel.querySelectorAll("button").forEach((b,i) => b.onclick = () => {
+          const nomes = [...painel.querySelectorAll("input:checked")].map(c => c.value);
+          painel.close();
+          if (i === 2 || jogadorAtual !== estado.jogadorAtual || estado.turno !== turno ||
+              !pecasSelecionadas.every(p => estado.pecasSelecionadas.includes(p))) return;
+          if (estado.moverSelecao(id, i ? [] : nomes)) aoMover?.();
+        });
+        painel.onclose = () => painel.remove();
+        document.body.append(painel);
+        painel.showModal();
+        return true;
+      }
+      if (estado.podeEscoltar(pecasSelecionadas) && estado.destinosDaSelecao().some(d => d.territorio.id === id)) {
+        const painel = document.createElement("dialog");
+        painel.className = "painel-raios escolta-dragao";
+        painel.innerHTML = '<h2>Escoltar o filhote?</h2><p>Leve o filhote até o dragão em B. Os dois precisam sobreviver até o fim do turno.</p><section><button>Levar o filhote</button><button>Deixar o filhote</button><button>Cancelar</button></section>';
+        painel.querySelectorAll("button").forEach((botao, i) => botao.onclick = () => {
+          painel.close();
+          if (i === 2 || jogadorAtual !== estado.jogadorAtual || estado.turno !== turno ||
+              !pecasSelecionadas.every(p => estado.pecasSelecionadas.includes(p))) return;
+          if (estado.moverSelecao(id, i === 0)) aoMover?.();
+        });
+        painel.onclose = () => painel.remove();
+        document.body.append(painel);
+        painel.showModal();
+        return true;
+      }
       const moveu = estado.moverSelecao(id);
       if (moveu) aoMover?.();
       return moveu;
@@ -1122,7 +1236,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     if (this.estado.fase === "recolha" && this.estado.territoriosParaRecolher().some(p => p.territorio.id === id)) {
       this.estado.eventos.emit("recolha:solicitada", id);
-    } else if (id === this.estado.altarDeChamas || this.estado.reservasNaturais?.has(id)) {
+    } else if (id === this.estado.tabuleiro.mapa.santuario || id === this.estado.altarDeChamas || this.estado.reservasNaturais?.has(id)) {
       this.estado.eventos.emit("reserva:consultada", id);
     }
     return false;

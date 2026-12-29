@@ -148,6 +148,7 @@ window.TD = window.TD || {};
       const esperados = dadosDaPartida(estado);
       // Partidas anteriores à expansão não tinham estas opções.
       if (!Object.hasOwn(dados, "estrategico")) dados.estrategico = false;
+      if (!Object.hasOwn(dados, "raiosResolvidos")) dados.raiosResolvidos = false;
       if (!Object.hasOwn(dados, "altarResolvido")) dados.altarResolvido = false;
       if (!Object.hasOwn(dados, "cartasPesquisaPendentes")) dados.cartasPesquisaPendentes = [];
       if (!Object.hasOwn(dados, "pesquisas")) dados.pesquisas = null;
@@ -168,6 +169,8 @@ window.TD = window.TD || {};
         dados.estruturasMovidas = new Set();
         dados.arvore = null;
       }
+      if (!Object.hasOwn(dados, "elementos")) dados.elementos = null;
+      if (!Object.hasOwn(dados, "dragoes")) dados.dragoes = null;
       if (!Object.hasOwn(dados, "criaturas")) dados.criaturas = new Map();
       if (!Object.hasOwn(dados, "herois")) dados.herois = new Map();
       if (!(dados.herois instanceof Map) || (dados.herois.size &&

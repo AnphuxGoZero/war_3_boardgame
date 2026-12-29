@@ -117,7 +117,7 @@ TD.CartasFase = class CartasFase {
     }
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.saoAliados(jogo.jogadorAtual.id, jogadorId) || jogo.combateEmResolucao ||
-        jogo.movimentosDaVez.length || jogo.estruturasMovidas.size || jogo.origensDoMovimento.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
+        jogo.temDeslocamento || jogo.estruturasMovidas.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
     return [...new Set(jogo.pecasEmJogo.filter(p => p.jogadorId === jogo.jogadorAtual.id).map(p => p.territorioId))];
   }
 
@@ -332,7 +332,7 @@ TD.CartasFase = class CartasFase {
     const para = {};
     const vagas = { ...capacidade };
     const aceita = (unidade, id) => vagas[id] > 0 && (!unidade.heroi || id === destino) &&
-      (unidade.tipo === "voadora" || this.estado.tabuleiro.obter(id).tipo !== "montanha");
+      this.estado.tabuleiro.obter(id).tipo !== "agua" && (unidade.tipo === "voadora" || this.estado.tabuleiro.obter(id).tipo !== "montanha");
     const restantes = [];
     for (const unidade of unidades) {
       if (!Object.hasOwn(escolhas, unidade.id)) {

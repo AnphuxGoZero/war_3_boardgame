@@ -411,6 +411,13 @@ html, body {
   color: inherit; background: var(--fundo); border: 1px solid var(--painel-borda);
 }
 #confirmar-partida [value="confirmar"] { color: #251c0b; background: var(--destaque); }
+.transporte-elementos { width:min(340px,94vw); max-height:94dvh; overflow:auto; }
+.transporte-elementos h2 { margin:0 0 8px; font-size:19px; color:var(--destaque); }
+.transporte-elementos label { display:flex; align-items:center; gap:9px; min-height:40px; color:#ffe6ae; cursor:pointer; }
+.transporte-elementos input { accent-color:var(--destaque); width:19px; height:19px; }
+.transporte-elementos section { display:flex; gap:5px; margin-top:10px; }
+.transporte-elementos button { flex:auto; min-height:44px; color:inherit; background:var(--fundo); border:1px solid var(--painel-borda); border-radius:8px; cursor:pointer; }
+.transporte-elementos button:first-child { background:var(--destaque); color:#251c0b; font-weight:700; }
 .escolha-lista > div { display: grid; gap: 6px; }
 .escolha-lista > div button {
   position: relative; min-height: 44px; padding: 6px 28px; cursor: pointer;
@@ -1077,7 +1084,7 @@ html, body {
 :is(.tropa-baixa, .tropa-alvo-carta) use { pointer-events: none; }
 :is(.tropa-baixa, .tropa-alvo-carta):is(:hover, :focus-visible) circle { stroke: #fff4cc; stroke-width: 2.5; }
 .tropa-alvo-carta:focus-visible { outline: none; }
-.tropa-consulta { cursor: pointer; }
+.tropa-consulta, [data-retrato-id] { cursor: pointer; }
 .tropa-consulta circle { fill: transparent; }
 .tropa-consulta use { pointer-events: none; }
 .tropa-consulta:is(:hover, :focus-visible, [aria-expanded="true"]) circle { stroke: #fff4cc; stroke-width: 1.5; }
@@ -4728,6 +4735,8 @@ button.link {
 .descricao-magia strong { color: #ffe2a4; }
 .descricao-magia small { display: block; margin: 3px 0; color: #ffda91; }
 .mini-cartao-unidade:has(.magias-heroi) { max-height: calc(100% - 12px); overflow: auto; pointer-events: auto; }
+/* O ponteiro externo fica recortado pelo overflow e acrescenta rolagem ao cartão. */
+#mini-cartao-unidade:has(.magias-heroi)::after { content: none; }
 
 
 .brasao-unidade { display: block; width: 22px; height: 22px; flex: none; filter: drop-shadow(0 1px 2px #000); }
@@ -6052,13 +6061,43 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
   text-wrap: pretty;
 }
 #mini-reserva.info-altar { width: min(248px, 90%); line-height: 1.4; border-color: #edaa53; }
-.altar-decisao[open] { width: min(96vw, 760px); max-width: 96vw; }
-.altar-decisao #area-tabuleiro { grid-area: auto; height: 46dvh; padding: 0; background: #131923; border-radius: 10px; }
-.altar-decisao #area-tabuleiro > :not(#tabuleiro) { display: none; }
-.altar-decisao .alvo-altar { filter: drop-shadow(0 0 3px #ffe49a); }
-.altar-decisao .alvo-altar.classe-alvo { filter: brightness(1.25) drop-shadow(0 0 5px gold); outline: none; }
-.altar-decisao[open] > div { max-height: 16dvh; }
-@media (max-height: 600px) { .altar-decisao #area-tabuleiro { height: 36dvh; } }
+.altar-decisao[open] {
+  position: fixed; inset: auto 0 8px; margin: auto; z-index: 1200;
+  width: min(570px, 96vw); box-sizing: border-box; padding: 8px;
+  max-height: 44dvh; overflow: auto; text-align: center;
+  border: 1px solid #b79964; border-radius: 14px;
+  background: #101724f5; color: #fff6df; box-shadow: 0 4px 18px #0008;
+}
+.altar-decisao h2 { font: bold 16px Georgia,serif; margin: 0; color: #ffda81; }
+.altar-decisao p { font: 13px/1.25 system-ui; margin: 3px auto; }
+.altar-decisao footer { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.altar-decisao button { border-radius: 8px; background: #24354b; color: white; border: 1px solid #7386a0; }
+.altar-decisao footer button { min-height: 36px; padding: 4px 14px; font-weight: bold; }
+.altar-decisao footer button:last-child { background: #ffd682; color: #271b08; border-color: #ffe7b7; }
+.altar-decisao footer button:disabled { opacity: .55; }
+.altar-decisao > div { gap: 6px; }
+.altar-decisao[open] > div { max-height: 14dvh; }
+.escolha-no-mapa .alvo-altar { cursor: pointer; filter: drop-shadow(0 0 3px #ffe49a); }
+.escolha-no-mapa .alvo-altar.classe-alvo { filter: brightness(1.25) drop-shadow(0 0 5px gold); outline: none; }
+.escolha-no-mapa > :not(#tabuleiro), #app:has(.escolha-no-mapa) #vez-no-centro { transition: none; visibility: hidden; pointer-events: none; }
+#app:has(.escolha-no-mapa) > [inert] { pointer-events: none; opacity: .42; }
+.impacto-do-raio {
+  position: fixed; top: 50%; left: 50%; z-index: 1201; pointer-events: none; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; filter: drop-shadow(0 2px 5px #000);
+}
+.impacto-do-raio > :first-child { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 0 0 2px #ffe196; }
+.impacto-do-raio > div { display: flex; margin-top: -5px; z-index: 1; padding: 1px 6px; background: #151327ee; border-radius: 15px; }
+.impacto-do-raio i { color: #ff737c; font: 22px/1.1 system-ui; }
+.altar-decisao .dispensar-escolha {
+  position: absolute; top: 2px; right: 4px; width: 32px; height: 32px;
+  font: 22px/1 system-ui; border: 0; color: #eedab4; background: transparent;
+}
+.altar-decisao button[hidden] { display: none; }
+.altar-decisao h2 { padding-inline: 25px; }
+@media (max-width: 960px), (max-height: 500px) {
+  .altar-decisao[open] > div button { width: 40px; height: 40px; }
+  .altar-decisao[open] > div button svg { width: 33px; height: 33px; }
+}
 .altar-decisao > div { display: flex; flex-wrap: wrap; justify-content: center; max-height: 31dvh; overflow-y: auto; padding: 4px; }
 .altar-decisao > div button { position: relative; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; }
 .altar-decisao button svg { width: 40px; height: 40px; flex: none; }
@@ -6070,10 +6109,20 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
 }
 .altar-decisao .dado-batalha { --tamanho-dado-batalha: 56px; --cor-lado: #b65521; }
 .altar-decisao .dado-batalha.acerto { --cor-lado: #78e99e; box-shadow: 0 0 12px #68eb9b88; }
-@media (max-height: 450px) {
-  .altar-decisao[open] > div { max-height: 36dvh; align-content: center; }
-  .altar-decisao[open] { display: grid; grid-template-columns: 62% 1fr; gap: 4px; }
-  .altar-decisao :is(h2, p, footer) { grid-column: 1 / -1; margin: 2px; }
+@media (orientation: landscape) {
+  .altar-decisao[open] { inset: 0 8px 0 auto; width: min(30vw, 264px); max-height: 93dvh; height: fit-content; }
+  .altar-decisao[open] > div { max-height: 32dvh; }
+  .altar-decisao footer button { padding: 5px 8px; }
+  .altar-decisao footer { flex-wrap: wrap; }
+  .altar-decisao h2 { font-size: 15px; }
+}
+@media (min-width: 961px) and (min-height: 501px) {
+  .altar-decisao[open] {
+    inset: auto auto calc(var(--base-mapa) + clamp(26px, 6dvh, 68px)) var(--centro-mapa);
+    transform: translateX(-50%); margin: 0; width: min(490px, var(--largura-mapa) - 24px);
+    max-height: 40dvh; padding: 10px 16px;
+  }
+  .altar-decisao[open] > div { max-height: 18dvh; }
 }
 @media (min-width: 560px) and (max-height: 380px) {
   .configurar-partida:has(#escolha-mapa:not([hidden])) { row-gap: 3px; padding-block: 4px; }
@@ -6182,7 +6231,17 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
   .lateral-conteudo { padding: 6px; gap: 6px; scrollbar-width: none; }
   .lateral-conteudo > .painel { padding: 6px; }
   .lateral .cartas-classes:has(.carta-heroi) {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 108px; gap: 4px;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  }
+  .lateral #cartas-unidades:has(.carta-heroi) > .carta-unidade {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr);
+    max-width: none; min-block-size: 0;
+  }
+  .lateral #cartas-unidades:has(.carta-heroi) .carta-unidade-ilustracao {
+    border-bottom: 0; border-right: 1px solid var(--borda-carta);
+  }
+  .lateral #cartas-unidades .carta-unidade-dados {
+    align-content: center;
   }
   .lateral #medidas-efeitos-mao { display: none; }
   .lateral .mao-experiencia { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -6204,5 +6263,51 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
     .lateral .mao-experiencia .icone-carta-experiencia { width: 24px; }
     .lateral .painel h2 { margin-bottom: 3px; font-size: 14px; }
     .lateral .mao-experiencia .carta-na-mao { font-size: 11px; padding-block: 2px; }
+  }
+}
+
+#opcoes-mapa:has(input[value="ascensao-dos-dragoes"]:enabled) {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+#opcoes-mapa:has(input[value="cranio-das-tempestades"]:enabled) {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+}
+#opcoes-mapa:has(input[value="cranio-das-tempestades"]:enabled) .opcao-mapa {
+  min-width: 0; padding-inline: 1px; overflow-wrap: anywhere;
+}
+#opcoes-mapa .opcao-mapa:has(input[value="cranio-das-tempestades"]:enabled) {
+  grid-column: span 2;
+}
+.escolha-no-mapa .territorio.alvo-raio > polygon:last-of-type,
+.escolha-no-mapa .territorio.raio-selecionado > polygon:last-of-type {
+  fill: #ffb32b26; stroke: #ffe497; stroke-width: 3px; cursor: pointer;
+}
+.escolha-no-mapa .territorio.raio-selecionado > polygon:last-of-type {
+  fill: #60cfff40; stroke: #a2edff; stroke-width: 5px;
+}
+.painel-raios .dados-raios { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; }
+.painel-raios .dado-batalha { --tamanho-dado-batalha: 38px; --cor-lado: #6585a8; }
+.painel-raios button[data-vida]::before {
+  content: attr(data-vida); position: absolute; bottom: 0; right: 0; padding: 1px 4px;
+  border-radius: 6px; background: #861d22; color: white; font: bold 14px system-ui;
+}
+.painel-raios[open] > div { align-content: flex-start; gap: 6px; }
+
+.painel-raios footer:empty { display: none; }
+
+/* Quatro cenários de quatro jogadores, com duas prévias por linha. */
+#opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+@media (max-height: 690px), (max-width: 480px) {
+  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .opcao-mapa {
+    grid-template-columns: 32% 1fr; grid-template-rows:auto;
+    padding: 3px; gap: 3px; min-height: 46px;
+  }
+  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .opcao-mapa span {
+    grid-area: 1 / 2;
+  }
+  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .miniatura-mapa {
+    grid-area: 1 / 1; width: 100%; height: clamp(38px, 8vh, 62px);
   }
 }

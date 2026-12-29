@@ -21,7 +21,7 @@ TD.IA = {
     return plano && { plano };
   },
 
-  acompanhar(estado, animarMovimento, { retomada = false, mostrarAltar } = {}) {
+  acompanhar(estado, animarMovimento, { retomada = false, mostrarRaios, mostrarAltar } = {}) {
     const agendar = () => {
       const jogador = estado.jogadorAtual;
       const fase = estado.fase;
@@ -35,6 +35,13 @@ TD.IA = {
         switch (fase) {
           case "movimento": this.mover(estado, animarMovimento, mostrarAltar); break;
           case "recolha": {
+            if (estado.opcoesDeRaios()) {
+              if (mostrarRaios) await mostrarRaios();
+              else {
+                const ataque = estado.invocarRaios(this.alvoDosRaios(estado));
+                while (ataque.restantes) if (!ataque.aplicar(this.baixaDosRaios(estado, ataque.alvos))) break;
+              }
+            }
             const florestas = estado.cartasFase.florestasParaRevigorar(jogador.id);
             const alvo = florestas.find(id => estado.operariosEm(id).some(o => o.jogadorId === jogador.id));
             if (alvo) estado.cartasFase.revigorarFloresta(jogador.id, alvo);
@@ -100,6 +107,17 @@ TD.IA = {
     });
     estado.eventos.on("turno:mudou", agendar);
     if (!retomada) agendar();
+  },
+
+  alvoDosRaios(estado) {
+    const { alvos } = estado.opcoesDeRaios();
+    const valor = ([id, tropas]) => estado.pontosDoTerritorio(estado.tabuleiro.obter(id)) * 3 + tropas.length;
+    return [...alvos].sort((a, b) => valor(b) - valor(a))[0][0];
+  },
+
+  baixaDosRaios(estado, alvos) {
+    const custo = u => u.heroi ? (u.vida - u.ferimentos > 1 ? 0 : 100) : estado.perfilUnidade(u.tipo, u.jogadorId).forca;
+    return [...alvos].sort((a, b) => custo(a) - custo(b))[0];
   },
 
   comprar(estado, jogador) {
@@ -171,7 +189,10 @@ TD.IA = {
       const { unidade, destino } = escolha;
       await animarMovimento(unidade, destino.caminho);
       if (!aindaNoMovimento()) return;
-      if (!estado.moverPeca(destino.territorio.id, unidade.id)) break;
+      const levar = estado.podeEscoltar([unidade]) &&
+        estrategia._distancia(destino.territorio.id, estado.dragoes.mae.territorioId, unidade.tipo) <
+        estrategia._distancia(unidade.territorioId, estado.dragoes.mae.territorioId, unidade.tipo);
+      if (!estado.moverPeca(destino.territorio.id, unidade.id, estado.elementos ? estado.elementosDisponiveis([unidade]) : levar)) break;
       await estado.cartasFase.aguardarApelo();
       if (!aindaNoMovimento()) return;
     }
