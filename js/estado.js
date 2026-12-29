@@ -4,7 +4,9 @@
 window.TD = window.TD || {};
 
 TD.Estado = class Estado {
-  constructor(config, mapa = TD.MAPAS[config.mapa]) {
+  #centroTeste;
+  constructor(config, mapa = TD.MAPAS[config.mapa], centroTeste = null) {
+    this.#centroTeste = centroTeste;
     this.eventos = new TD.Eventos();
     this.tabuleiro = new TD.Tabuleiro(mapa);
     this.jogadores = config.jogadores.map(j => new TD.Jogador(j));
@@ -777,7 +779,7 @@ TD.Estado = class Estado {
     const compras = this.pesquisas ? [] : [...atacantes, ...defensores].map(id => this._comprarCartaDaBatalha(id, cartasCompradas)).filter(Boolean);
     this.batalhaAtual = { campoId, criatura, atacanteId, defensorId, atacantes, defensores, ids, temDistancia, temVoadora,
       tipoAtaque: null, rodada: 0, ataques: [], baixas: new Map(),
-      cartasCompradas, cartas: new TD.CartasBatalha(this), registroDeBaixas: [], inicioBaixasDaRolagem: 0,
+      cartasCompradas, cartas: new TD.CartasBatalha(this), registroDeBaixas: [], inicioBaixasDaRolagem: 0, inicioCartasDaRolagem: 0,
       vencedorId: null, vezDaBaixa: null, encerrada: false, rolando: false, invocadas: [], temporarias: [] };
     for (const h of this.participantesDaBatalha().filter(u => u.heroi && u.fenix)) {
       this.batalhaAtual.temporarias.push({ ...TD.Herois.poderes.mago.find(p => p.fenix).invocacao,
@@ -976,6 +978,7 @@ TD.Estado = class Estado {
     b.martelo = true;
     b.rolarDadoDaEtapa = TD.Combate.rolarDado;
     b.cartas.baixasEvitadas.clear();
+    b.inicioCartasDaRolagem = b.cartas.historico.length;
     b.inicioBaixasDaRolagem = b.registroDeBaixas.length;
     b.ataques = b.ids.map(jogadorId => ({
       jogadorId, forca: h.forca, reducao: -Number(b.cartas.gelo.has(jogadorId)),
@@ -1096,6 +1099,7 @@ TD.Estado = class Estado {
     batalha.segundaOnda = prioridade ? { tipo, rodada } : null;
     batalha.ordemDaRolagem = prioridade ? "prioridade" : segundaOnda ? "restante" : null;
     if (segundaOnda) batalha.cartas.baixasEvitadas.clear();
+    batalha.inicioCartasDaRolagem = batalha.cartas.historico.length;
     batalha.inicioBaixasDaRolagem = batalha.registroDeBaixas.length;
     batalha.efeitosDeArea = [];
     batalha.rolarDadoDaEtapa = rolarDado;
@@ -2112,15 +2116,16 @@ TD.Estado = class Estado {
       ouro >= 3 * quantidade && madeira >= 3 * quantidade && this.construtoresNoLocal(id).length >= 2 * quantidade;
   }
 
-  avaliarSelecaoDeCompra(categoria, tipos, cooperativa = false, equipes = null) {
+  avaliarSelecaoDeCompra(categoria, tipos, cooperativa = false, equipes = null, fortes = []) {
     const imediatas = equipes ? tipos.filter(tipo => equipes.get(tipo)?.length === 2).length : cooperativa ? tipos.length : 0;
     const evolucao = categoria === "evolucao";
     const { custoEmOuro, custoEmMadeira } = TD.Construcoes;
     const unitario = evolucao ? TD.Combate.custoEvolucao : { ouro: custoEmOuro, madeira: custoEmMadeira };
-    const normais = tipos.length - imediatas;
-    const custo = { ouro: normais * unitario.ouro + 3 * imediatas, madeira: normais * unitario.madeira + 3 * imediatas };
-    if ((imediatas && (categoria !== "construcao" || this.opcaoCompraAtual || !this.habilidadeRacial("azul"))) ||
-        !tipos.length || !this.podeGastarEm(categoria) || new Set(tipos).size !== tipos.length) {
+    const duplas = fortes.filter(f => f.equipe.length === 2).length;
+    const normais = tipos.length - imediatas + fortes.length - duplas;
+    const custo = { ouro: normais * unitario.ouro + 3 * (imediatas + duplas), madeira: normais * unitario.madeira + 3 * (imediatas + duplas) };
+    if ((fortes.length && categoria !== "construcao") || ((imediatas + duplas) && (categoria !== "construcao" || this.opcaoCompraAtual || !this.habilidadeRacial("azul"))) ||
+        (!tipos.length && !fortes.length) || !this.podeGastarEm(categoria) || new Set(tipos).size !== tipos.length) {
       return { custo, impedimento: "indisponivel" };
     }
     const { ouro, madeira } = this.jogadorAtual.recursos;
@@ -2143,13 +2148,26 @@ TD.Estado = class Estado {
         return { custo, impedimento: "operarios" };
       }
     }
+    if (fortes.length) {
+      const livres = new Set(this.operariosParaConstruirForte());
+      const anteriores = [];
+      for (const forte of fortes) {
+        const { territorioId, equipe, substituirId } = forte;
+        const opcoes = this.substituicoesParaObra(territorioId, anteriores);
+        if (opcoes && !opcoes.some(f => f.id === substituirId) || !opcoes && substituirId !== undefined)
+          return { custo, impedimento: "indisponivel" };
+        if (![1, 2].includes(equipe.length) || equipe.some(o => !livres.delete(o) || o.territorioId !== territorioId) ||
+            (equipe.length === 2 && !this.podeCooperar(territorioId))) return { custo, impedimento: "operarios" };
+        anteriores.push(forte);
+      }
+    }
     return { custo, operarios, impedimento: operarios.length < tipos.length + imediatas ? "operarios" : null };
   }
 
-  confirmarSelecaoDeCompra(jogadorId, categoria, tipos, cooperativa = false, equipes = null) {
+  confirmarSelecaoDeCompra(jogadorId, categoria, tipos, cooperativa = false, equipes = null, fortes = []) {
     const jogador = this.jogadorAtual;
     if (jogador.id !== jogadorId) return false;
-    const { custo, operarios, impedimento } = this.avaliarSelecaoDeCompra(categoria, tipos, cooperativa, equipes);
+    const { custo, operarios, impedimento } = this.avaliarSelecaoDeCompra(categoria, tipos, cooperativa, equipes, fortes);
     if (impedimento) return false;
     if (categoria === "evolucao") {
       const evolucoes = { infantaria: this.evolucaoInfantaria, distancia: this.evolucaoDistancia, voadora: this.evolucaoVoadora };
@@ -2157,6 +2175,7 @@ TD.Estado = class Estado {
       jogador.recursos.madeira -= custo.madeira;
       for (const tipo of tipos) this._aplicarEvolucao(tipo, evolucoes[tipo].get(jogadorId));
     } else {
+      for (const forte of fortes) this._iniciarForte(jogadorId, forte);
       if (equipes) {
         for (const tipo of tipos) this._iniciarObraNaCidade(tipo, ...equipes.get(tipo));
       } else tipos.forEach((tipo, indice) => this._iniciarObraNaCidade(tipo, operarios[indice], cooperativa ? operarios[indice + tipos.length] : null));
@@ -2229,6 +2248,13 @@ TD.Estado = class Estado {
     return [...new Set(this.operariosParaConstruirForte().map(o => o.territorioId))];
   }
 
+  substituicoesParaObra(destino, anteriores) {
+    const existentes = this.fortesDoJogador(this.jogadorAtual.id)
+      .filter(f => !anteriores.some(a => a.substituirId === f.id));
+    if (existentes.length + anteriores.length < TD.Construcoes.limiteFortes) return null;
+    return existentes.filter(f => !this.obraEmAndamento(f) && f.territorioId !== destino);
+  }
+
   fortesParaSubstituir(destino) {
     const fortes = this.fortesDoJogador(this.jogadorAtual.id);
     if (fortes.length < TD.Construcoes.limiteFortes) return [];
@@ -2242,16 +2268,14 @@ TD.Estado = class Estado {
     if (!operario) return false;
     if (cooperativa && !this.podeCooperar(territorioId)) return false;
     const ajudante = cooperativa && this.construtoresNoLocal(territorioId).find(o => o !== operario);
-    const opcoes = this.fortesParaSubstituir(territorioId);
-    if (opcoes.length || substituirId !== undefined) {
-      const antigo = opcoes.find(f => f.id === substituirId);
-      if (!antigo) return false;
-      this.fortes.splice(this.fortes.indexOf(antigo), 1);
-    }
+    const equipe = ajudante ? [operario, ajudante] : [operario];
+    return this.confirmarSelecaoDeCompra(jogadorId, "construcao", [], false, null, [{ territorioId, equipe, substituirId }]);
+  }
+
+  _iniciarForte(jogadorId, { territorioId, equipe: [operario, ajudante], substituirId }) {
+    if (substituirId !== undefined) this.fortes.splice(this.fortes.findIndex(f => f.id === substituirId), 1);
     this.fortes.push({ id: `F${this.proximoForteId++}`, jogadorId, territorioId,
       ...this._prepararObra(operario, ajudante) });
-    this.eventos.emit("treino:mudou");
-    return true;
   }
 
   _fortesDisponiveis(jogador) {
@@ -2431,6 +2455,11 @@ TD.Estado = class Estado {
   }
 
   respeitaLotacao(pecas, jogadorId) {
+    if (this.#centroTeste && pecas !== this.operarios) {
+      const centro = pecas.filter(u => !u.heroi && u.territorioId === this.#centroTeste && this.saoAliados(u.jogadorId, jogadorId));
+      if (centro.length > 9) return false;
+      pecas = pecas.filter(u => u.territorioId !== this.#centroTeste);
+    }
     return TD.Movimento.respeitaLimite(pecas.filter(u => !u.heroi), jogadorId, id => this.saoAliados(id, jogadorId));
   }
 

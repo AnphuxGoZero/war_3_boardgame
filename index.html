@@ -8,7 +8,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icone-castelo-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icone-castelo-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icone-castelo-180.png">
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.48o">
+  <script>
+    window.TD = window.TD || {};
+    TD.aplicarAnimacoes = valor => {
+      TD.animacoesReduzidas = valor === "reduzidas";
+      document.documentElement.classList.toggle("movimento-reduzido", TD.animacoesReduzidas);
+    };
+    let preferenciaAnimacoes;
+    try { preferenciaAnimacoes = localStorage.getItem("td.animacoes"); } catch { /* Mantém o padrão. */ }
+    TD.aplicarAnimacoes(preferenciaAnimacoes);
+  </script>
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.48bg">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -33,6 +43,7 @@
     <dialog id="menu-inicial-opcoes" class="escolha-lista" aria-labelledby="titulo-opcoes-iniciais">
       <header><h3 id="titulo-opcoes-iniciais">Opções</h3><button type="button" aria-label="Voltar ao menu">×</button></header>
       <div>
+        <button type="button" data-chave="td.animacoes">Animações<strong data-valor="completas">Completas</strong><strong data-valor="reduzidas" hidden>Reduzidas</strong></button>
         <button type="button" data-chave="td.som-dos-dados">Sons da partida<strong data-valor="ligado">Ligados</strong><strong data-valor="desligado" hidden>Desligados</strong></button>
         <button type="button" data-chave="tabuleiro-digital.seguir-ia">Seguir movimentos da IA<strong data-valor="true">Sim</strong><strong data-valor="false" hidden>Não</strong></button>
         <button type="button" data-chave="tabuleiro-digital.velocidade-ia">Velocidade da IA<strong data-valor="normal">Normal</strong><strong data-valor="lenta" hidden>Lenta</strong></button>
@@ -98,6 +109,7 @@
             const valor = campo.querySelector("[data-valor][hidden]").dataset.valor;
             try {
               localStorage.setItem(campo.dataset.chave, valor);
+              if (campo.dataset.chave === "td.animacoes") TD.aplicarAnimacoes(valor);
               exibir(campo, valor);
               erro.textContent = "";
             } catch { erro.textContent = "Não foi possível salvar o ajuste."; }
@@ -253,6 +265,10 @@
             Batalha de heróis
           </label>
           <label class="modo-batalha-opcao">
+            <input type="checkbox" name="teste-pilhas" value="1">
+            Batalha em massa · 20 fichas
+          </label>
+          <label class="modo-batalha-opcao">
             <input type="checkbox" name="teste-criatura" value="1">
             Batalha contra criatura
           </label>
@@ -278,7 +294,7 @@
 
   <div id="app" hidden>
     <header class="topo">
-      <h1>Warcraft III - Boardgame</h1>
+      <h1 class="somente-leitor">Warcraft III - Boardgame</h1>
       <button class="menu-mobile" type="button" aria-label="Opções da partida" aria-controls="opcoes-partida" aria-expanded="false">☰</button>
       <div id="opcoes-partida">
         <button id="abrir-opcoes" class="btn-salvar-partida" type="button" aria-haspopup="dialog" aria-controls="ajustes-partida">⚙ Opções</button>
@@ -466,6 +482,7 @@
       </svg>
     </button>
     <button id="coleta-local" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="automatica" hidden></button>
+    <button id="animacoes-partida" type="button" class="btn-salvar-partida">Animações completas</button>
     <button id="velocidade-ia" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="normal" title="Velocidade dos movimentos da IA">IA · Normal</button>
     <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -516,15 +533,18 @@
         <ul id="cidade-tropas" class="cidade-tropas" role="list" aria-label="Tropas na cidade" hidden></ul>
         <div id="cidade-vista-planta" class="cidade-vista-planta" role="region" aria-label="Planta da cidade">
           <div id="cidade-edificios-por-tipo" class="cidade-planta" role="group" aria-label="Edifícios da cidade"></div>
+          <div class="cidade-fortes">
           <button id="cidade-construir-forte" class="cidade-construir-forte" type="button" aria-controls="cidade-evolucao-requisito" hidden>
             <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-forte"/></svg>
             <span class="cidade-lote-rotulo">Construir Forte</span>
           </button>
+          </div>
         </div>
       </section>
       <footer class="cidade-rodape">
         <button id="cidade-colocar-na-capital" class="cidade-colocar-na-capital" type="button" hidden>Colocar na cidade</button>
         <div id="cidade-orientacao" class="cidade-orientacao" hidden>
+
           <p id="cidade-evolucao-requisito" class="cidade-evolucao-requisito" role="status"></p>
         </div>
         <div id="cidade-acoes-planta" class="cidade-acoes-planta" hidden>
@@ -648,23 +668,23 @@
   <script src="js/regras/construcoes.js"></script>
   <script src="js/regras/movimento.js"></script>
   <script src="js/regras/recolha.js"></script>
-  <script src="js/regras/combate.js?v=2.48o"></script>
-  <script src="js/regras/experiencia.js?v=2.48o"></script>
-  <script src="js/regras/cartas-batalha.js?v=2.48o"></script>
+  <script src="js/regras/combate.js?v=2.48bg"></script>
+  <script src="js/regras/experiencia.js?v=2.48bg"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.48bg"></script>
   <script src="js/regras/cartas-fase.js?v=2.31r"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/regras/herois.js?v=2.48o"></script>
-  <script src="js/estado.js?v=2.48o"></script>
+  <script src="js/regras/herois.js?v=2.48bg"></script>
+  <script src="js/estado.js?v=2.48bg"></script>
   <script data-menu src="js/salvamento.js?v=2.29e"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js?v=2.26h"></script>
-  <script src="js/ia.js?v=2.26i"></script>
+  <script src="js/ia.js?v=2.48bg"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.48o"></script>
-  <script data-configurar src="js/render.js?v=2.48o"></script>
-  <script src="js/som-da-partida.js?v=2.31c"></script>
-  <script src="js/ui.js?v=2.48o"></script>
-  <script data-menu src="js/main.js?v=2.48o"></script>
+  <script data-configurar src="js/icones.js?v=2.48bg"></script>
+  <script data-configurar src="js/render.js?v=2.48bg"></script>
+  <script src="js/som-da-partida.js?v=2.48bg"></script>
+  <script src="js/ui.js?v=2.48bg"></script>
+  <script data-menu src="js/main.js?v=2.48bg"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

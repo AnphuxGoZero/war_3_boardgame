@@ -188,6 +188,9 @@ TD.miniaturaDoMapa = function (mapa) {
     const arteObjetivo = territorio.tipo === "objetivo" ? artesDeObjetivo[indiceObjetivo++ % artesDeObjetivo.length] : undefined;
     const valor = mapa.altarDeChamas ? 0 : TD.Pontuacao.valorDoTerritorio(territorio, valores);
     svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor }));
+    if (territorio.id === mapa.altarDeChamas) {
+      svg.append(criar("polygon", { points, fill: "#f65b16", stroke: "#ffd579", "stroke-width": 2 }));
+    }
     svg.append(criar("polygon", { points, fill: "transparent", stroke: "#222a33", "stroke-width": .7 }));
   }
   svg.setAttribute("viewBox", [minX - margem, minY - margem,
@@ -215,11 +218,13 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.botaoGrupo = document.getElementById("btn-mover-grupo");
     this.atalhosDaCidade = document.querySelectorAll("[data-atalho-cidade]");
     this.zoom = 100;
-    this.camMiniaturas = this._el("g", { id: "miniaturas-cidades", role: "group", "aria-label": "Fichas de cidade" }, this.svg);
     this.svg.parentElement.addEventListener("wheel", evento => {
-      if (evento.ctrlKey || evento.deltaY === 0) return;
+      if (evento.deltaY === 0) return;
       evento.preventDefault();
-      this._ajustarZoom(this.zoom - Math.sign(evento.deltaY) * 10, evento);
+      // O touchpad envia a pinça como wheel com Ctrl.
+      const nivel = evento.ctrlKey ? this.zoom * Math.exp(-evento.deltaY / 100)
+        : this.zoom - Math.sign(evento.deltaY) * 10;
+      this._ajustarZoom(nivel, evento);
     }, { passive: false });
 
     this.svg.setAttribute("role", "group");
@@ -301,6 +306,13 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       if (this.arraste && !estado.pecasSelecionadas.some(peca => peca.id === this.arraste.pecaId)) this._encerrarArraste();
       this._marcarDestinos();
     });
+    estado.eventos.on("forte:previa", equipes => {
+      this.novasPrevias = new Set([...equipes.keys()].filter(id => !this.fortesEmPrevia?.has(id)));
+      this.fortesEmPrevia = equipes;
+      this.ajudantesEmPrevia = new Set([...equipes.values()].map(e => e[1]).filter(Boolean));
+      this._desenharFichas();
+      this.novasPrevias.clear();
+    });
     estado.eventos.on("forte:alternar-escolha", () => {
       if (this.escolhendoForte || (estado.jogadorAtual.ehHumano && estado.locaisParaConstruirForte().length)) {
         this._definirEscolhaForte(!this.escolhendoForte);
@@ -333,7 +345,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       this._marcarDestinos();
     });
     estado.eventos.on("treino:mudou", ({ operarioDoForte } = {}) => {
-      const fichaEmObra = operarioDoForte && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      const fichaEmObra = operarioDoForte && !TD.animacoesReduzidas
         ? this.camOperarios.querySelector(`.operario-em-obra[data-operario-id="${operarioDoForte.id}"]`) : null;
       this._desenharFichas();
       if (fichaEmObra) this.animarRetornoDoForte(operarioDoForte, fichaEmObra);
@@ -455,7 +467,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const dy = Math.max(0, Math.min(top, area.scrollHeight - area.clientHeight)) - y;
     const distancia = Math.hypot(dx, dy);
     if (distancia < 2) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (TD.animacoesReduzidas) {
       area.scrollTo(x + dx, y + dy);
       return;
     }
@@ -560,71 +572,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     });
   }
 
-  _posicionarMiniaturas(limites, caixas) {
-    const tab = this.estado.tabuleiro;
-    const width = this.raio * 2.5;
-    const height = this.raio * 1.65;
-    const folga = this.raio * .36;
-    const ocupadas = [...caixas.values()];
-    const eixoPrincipal = this.vertical ? "y" : "x";
-    const meio = {
-      x: (limites.minX + limites.maxX) / 2,
-      y: (limites.minY + limites.maxY) / 2
-    };
-    const sobrepoe = (a, b) => a.minX < b.maxX + folga && a.maxX > b.minX - folga &&
-      a.minY < b.maxY + folga && a.maxY > b.minY - folga;
-
-    for (const cidade of tab.cidades.values()) {
-      const centro = this._centro(tab.obter(cidade.territorio));
-      const caixaCidade = caixas.get(cidade.territorio);
-      const outroEixo = eixoPrincipal === "x" ? "y" : "x";
-      const candidatos = [eixoPrincipal, outroEixo].flatMap(eixo => {
-        const positivo = centro[eixo] >= meio[eixo] ? 1 : -1;
-        return [positivo, -positivo].map(sentido => {
-          const horizontal = eixo === "x";
-          const tamanho = horizontal ? width : height;
-          const min = horizontal ? "minX" : "minY";
-          const max = horizontal ? "maxX" : "maxY";
-          const borda = sentido === 1 ? max : min;
-          const caixa = { minX: centro.x - width / 2, minY: centro.y - height / 2 };
-          caixa.maxX = caixa.minX + width;
-          caixa.maxY = caixa.minY + height;
-          let limite = caixaCidade[borda];
-          // Avança apenas quando há uma peça ou miniatura no espaço escolhido.
-          for (;;) {
-            caixa[min] = sentido === 1 ? limite + folga : limite - folga - tamanho;
-            caixa[max] = caixa[min] + tamanho;
-            const obstaculos = ocupadas.filter(item => sobrepoe(caixa, item) &&
-              sentido * (item[borda] - limite) > 0);
-            if (!obstaculos.length) break;
-            limite = sentido === 1 ? Math.max(...obstaculos.map(item => item[borda]))
-              : Math.min(...obstaculos.map(item => item[borda]));
-          }
-          return { caixa, distancia: Math.abs(limite - caixaCidade[borda]) };
-        });
-      });
-      candidatos.sort((a, b) => a.distancia - b.distancia);
-      const { caixa } = candidatos[0];
-      ocupadas.push(caixa);
-      const id = cidade.id;
-      const espaco = this.camMiniaturas.querySelector(`[data-cidade-id="${id}"]`) || this._el("foreignObject", {
-        class: "espaco-miniatura-cidade", "data-cidade-id": id, "data-nome-cidade": cidade.nome, width, height
-      }, this.camMiniaturas);
-      espaco.setAttribute("x", caixa.minX);
-      espaco.setAttribute("y", caixa.minY);
-      limites.minX = Math.min(limites.minX, caixa.minX);
-      limites.minY = Math.min(limites.minY, caixa.minY);
-      limites.maxX = Math.max(limites.maxX, caixa.maxX);
-      limites.maxY = Math.max(limites.maxY, caixa.maxY);
-    }
-  }
-
   _desenhar() {
     const tab = this.estado.tabuleiro;
     const raio = this.raio;
-    for (const camada of [...this.svg.children]) {
-      if (camada !== this.camMiniaturas) camada.remove();
-    }
+    this.svg.replaceChildren();
     this.svg.classList.toggle("vertical", this.vertical);
 
     // Limites para o viewBox.
@@ -640,7 +591,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       minX: Math.min(...territorios.map(c => c.minX)), maxX: Math.max(...territorios.map(c => c.maxX)),
       minY: Math.min(...territorios.map(c => c.minY)), maxY: Math.max(...territorios.map(c => c.maxY))
     };
-    this._posicionarMiniaturas(limites, caixas);
+
     const { minX, maxX, minY, maxY } = limites;
     const m = this.config.tabuleiro.margem;
     const largura = (maxX - minX + 2 * m).toFixed(1);
@@ -670,11 +621,19 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         titulo.textContent = "Altar de Chamas · Termine o turno com 3 unidades aqui";
         const { x, y } = this._centro(t);
         const marca = this._el("g", { class: "altar-chamas", transform: `translate(${x} ${y}) scale(${raio / 59})`, "pointer-events": "none" }, g);
-        const recorte = this._el("clipPath", { id: "recorte-altar-chamas" }, marca);
-        this._el("circle", { r: 39 }, recorte);
-        this._el("circle", { r: 40, fill: "#491809", stroke: "#ffcf65", "stroke-width": 3 }, marca);
-        this._el("image", { href: "assets/criaturas/foto-5.png", x: -589, y: -556, width: 897, height: 900,
-          "clip-path": "url(#recorte-altar-chamas)" }, marca);
+        marca.innerHTML = `
+          <ellipse cy="26" rx="43" ry="13" fill="#172012" opacity=".55"/>
+          <g stroke="#241821" stroke-width="2" stroke-linejoin="round">
+            <path fill="#534857" d="M-40 17L0 6 40 17V27L0 39 -40 27Z"/>
+            <path fill="#95818a" d="M-40 17L0 5 40 17 0 29Z"/>
+            <path fill="#392f41" d="M-28 1H28L20 14V20L0 26 -20 20V14Z"/>
+            <path fill="#bd7736" d="M-34 -7L0 -14 34 -7 26 6 0 13 -26 6Z"/>
+            <ellipse cy="-7" rx="33" ry="9" fill="#a42c17" stroke="#ffd174"/>
+            <path fill="#ff6520" stroke="#852019" d="M-19 -4Q-29 -15 -20 -30Q-19 -20 -13 -19C-17 -34 4 -37 -1 -49Q15 -40 10 -23Q19 -26 19 -34Q30 -12 16 -4Q0 4 -19 -4Z"/>
+          </g>
+          <path fill="#ffe464" d="M-12 -5Q-18 -12 -12 -19L-8 -13Q-8 -23 4 -34Q2 -23 9 -15L15 -21Q19 -9 10 -4Q0 0 -12 -5Z"/>
+          <path fill="#fffad2" d="M-5 -4Q-9 -9 1 -20Q2 -13 7 -8Q7 -1 -5 -4Z"/>
+          <path fill="#ffb132" d="M0 15L4 19 0 24 -4 19ZM-25 -38l3 5 -4 1ZM20 -44l3 4 -4 3Z"/>`;
       }
       if (this.estado.raciais && cidade?.faccao === "elfos") {
         titulo.textContent = "Árvore da Eternidade";
@@ -765,6 +724,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         token.setAttribute("tabindex", "0");
         this.camFortes.append(token);
       }
+      const comPrevia = this.escolhendoForte && operarios.some(o => this.fortesEmPrevia?.has(o.id));
+      const livres = comPrevia ? operarios.filter(o => !this.fortesEmPrevia.has(o.id) && !this.ajudantesEmPrevia.has(o)) : [];
       for (const [indice, peca] of [...tropas, ...operarios, ...fortes].entries()) {
         const { dx, dy, tamanho, angulo } = posicoes[indice];
         const centroX = x + dx * this.raio;
@@ -772,7 +733,15 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         const largura = tamanho * this.raio;
         if (indice < tropas.length) this._desenharFichaCombate(peca, centroX, centroY, largura);
         else if (indice < tropas.length + operarios.length) {
-          this._desenharFichaOperario(peca, centroX, centroY, largura, { angulo, construtor: construtores.has(peca) });
+          const livre = livres.indexOf(peca);
+          if (livre >= 0) {
+            // A base do hexágono fica reservada ao preço, inclusive para o peão número 3.
+            const lado = livre % 2 ? .67 : -.67;
+            this._desenharFichaOperario(peca, x + lado * this.raio, y + this.raio * .12,
+              this.raio * .4, { construtor: construtores.has(peca) });
+          } else this._desenharFichaOperario(peca, centroX, centroY, largura, { angulo, construtor: construtores.has(peca) });
+        } else if (this.estado.obraEmAndamento(peca) && quantidade === 1) {
+          this._desenharFichaForte(peca, x, y, this.raio);
         } else this._desenharFichaForte(peca, centroX, centroY, largura);
       }
     }
@@ -861,6 +830,48 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
   }
 
+  _andaimeDoForte(pai, x, y, t) {
+    this._el("use", { href: "#ic-edificio-andaime", x: x - t*.4, y: y - t*.39,
+      width: t, height: t*.6, "pointer-events": "none" }, pai);
+  }
+
+  _previaDeForte(peao, origemX, origemY) {
+    const { x: centro, y: meio } = this._centro(this.estado.tabuleiro.obter(peao.territorioId));
+    const y = meio - this.raio * .18;
+    const locais = this.estado.operariosEm(peao.territorioId).filter(o => this.fortesEmPrevia.has(o.id));
+    const imediata = this.fortesEmPrevia.get(peao.id).length === 2;
+    const ouro = imediata ? 3 : TD.Construcoes.custoEmOuro;
+    const madeira = imediata ? 3 : TD.Construcoes.custoEmMadeira;
+    const dupla = locais.length > 1;
+    const t = this.raio * (dupla ? .79 : 1.18);
+    const x = centro + (dupla ? (locais[0] === peao ? -.39 : .39) * this.raio : 0);
+    const grupo = this._el("g", { class: "ficha-operario ficha-construtora previa-forte", color: this.estado.jogadorAtual.cor,
+      "data-operario-id": peao.id, "data-territorio-id": peao.territorioId, tabindex: 0,
+      role: "button", "aria-pressed": "true", "aria-label": (imediata ? "Forte imediato" : "Forte em obras") + " · " + peao.territorioId + " · " + ouro + " ouro e " + madeira + " madeira" }, this.camOperarios);
+    this._el("circle", { cx: x, cy: y, r: t*.45, fill: "transparent" }, grupo);
+    const obra = this._el("g", {}, grupo);
+    if (!imediata) this._andaimeDoForte(obra, x, y, t);
+    this._el("use", { href: imediata ? "#ic-forte" : "#ic-forte-em-obras", x: x-t/2, y: y-t/2, width: t, height: t }, obra);
+    const trabalhador = this._el("use", { href: "#ic-operario", x: x+t*.08, y: y+t*.02,
+      width: t*.49, height: t*.49 }, grupo);
+    if (imediata) this._el("use", { href: "#ic-operario", x: x-t*.57, y: y+t*.02,
+      width: t*.49, height: t*.49 }, grupo);
+    const escala = this.raio * (dupla ? .008 : .014);
+    const custo = this._el("g", { class: "custo-forte-mapa",
+      transform: "translate(" + x + " " + (meio + this.raio*.62) + ") scale(" + escala + ")" }, grupo);
+    this._el("rect", { x: -39, y: -12, width: 78, height: 24, rx: 6, fill: "#24332a", stroke: "#b4aa78" }, custo);
+    for (const [recurso, valor, dx] of [["ouro", ouro, -37], ["madeira", madeira, 1]]) {
+      this._el("use", { href: "#ic-recurso-" + recurso, x: dx, y: -10, width: 20, height: 20 }, custo);
+      this._el("text", { x: dx+21, y: 7, fill: "#fff3ca", "font-size": 19, "font-weight": 700 }, custo).textContent = valor;
+    }
+    if (!this.novasPrevias?.has(peao.id) || TD.animacoesReduzidas) return;
+    const mover = (dx, dy) => ({ transform: "translate(" + dx + "px," + dy + "px)" });
+    trabalhador.animate([mover(origemX-x-t*.325, origemY-y-t*.265),
+      { ...mover(-t*.325, -t*.265), offset: .52 }, mover(0, 0)], { duration: 480, easing: "ease-in-out" });
+    obra.animate([{ ...mover(0, t*.18), opacity: 0 }, { ...mover(0, -t*.04), opacity: 1 }, mover(0, 0)],
+      { delay: 230, duration: 290, fill: "backwards", easing: "ease-out" });
+  }
+
   _desenharFichaForte(forte, x, y, tamanho) {
     const jogador = this.estado.jogadores.find(j => j.id === forte.jogadorId);
     const recebeReforcos = !this.alvosDaCarta && this.estado.jogadorAtual.ehHumano && this.estado.reforcosParaForte(forte).length > 0;
@@ -873,6 +884,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       color: jogador.cor }, this.camFortes);
     this._el("circle", { cx: x, cy: y, r: tamanho * .61 - 1 }, ficha);
     const icone = tamanho * 1.05;
+    if (this.estado.obraEmAndamento(forte)) this._andaimeDoForte(ficha, x, y, icone);
     this._el("use", {
       href: this.estado.obraEmAndamento(forte) ? "#ic-forte-em-obras" : "#ic-forte",
       x: x - icone / 2, y: y - icone * .55, width: icone, height: icone,
@@ -887,12 +899,17 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   _desenharFichaOperario(operario, x, y, tamanho, { angulo = 0, emObra = false, construtor = false } = {}) {
     const jogador = this.estado.jogadores.find(j => j.id === operario.jogadorId);
     const movel = this.estado.jogadorAtual.ehHumano && this.estado.podeMover(operario);
-    const rotulo = construtor ? `Ver opção de forte com o operário ${operario.numero}`
+    const selecionando = construtor && this.escolhendoForte;
+    if (selecionando && this.ajudantesEmPrevia?.has(operario)) return;
+    if (selecionando && this.fortesEmPrevia?.has(operario.id)) return this._previaDeForte(operario, x, y);
+    const rotulo = selecionando ? "Marcar forte · " + operario.territorioId
+      : construtor ? `Ver opção de forte com o operário ${operario.numero}`
       : `Selecionar operário ${operario.numero}${emObra ? " · em obra" : ""}`;
     const cartas = this.estado.cartasFase;
     const efeito = (cartas.enraizadas.has(operario) || cartas.raizesPreparadas.has(operario)) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
     this._el("use", {
       href: "#ic-operario",
+      ...(selecionando ? { "aria-pressed": "false" } : {}),
       class: `ficha-operario${movel ? " ficha-movel" : ""}${emObra ? " operario-em-obra" : ""}${construtor ? " ficha-construtora" : ""}`,
       ...(efeito ? { "data-efeito-carta": efeito } : {}),
       ...(!this.alvosDaCarta && (movel || construtor)
@@ -943,7 +960,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   animarMovimento(peca, caminho, duracaoPorPasso = 300) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (TD.animacoesReduzidas) {
       this._mostrarAcaoIA(caminho.at(-1));
       return;
     }
@@ -1105,7 +1122,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     if (this.estado.fase === "recolha" && this.estado.territoriosParaRecolher().some(p => p.territorio.id === id)) {
       this.estado.eventos.emit("recolha:solicitada", id);
-    } else if (this.estado.reservasNaturais?.has(id)) {
+    } else if (id === this.estado.altarDeChamas || this.estado.reservasNaturais?.has(id)) {
       this.estado.eventos.emit("reserva:consultada", id);
     }
     return false;
@@ -1231,7 +1248,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.ignorarCliqueAposArraste = false;
     const anterior = this.ultimoToqueMapa;
     this.ultimoToqueMapa = null;
-    if (e.target.closest(".miniatura-cidade, .camada-reforcos")) return;
+    if (e.target.closest(".camada-reforcos")) return;
     if (e.pointerType === "touch" && !e.target.closest(".ficha-combate, .ficha-operario, .ficha-forte")) {
       const duplo = anterior && e.timeStamp - anterior.fim <= 350 &&
         Math.hypot(e.clientX - anterior.clientX, e.clientY - anterior.clientY) <= 32;
@@ -1460,7 +1477,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const acaoDaCidade = compra ? "Fortalecimento" : reforcos && obras ? "Reforços e obras" : obras ? "Concluir obras" : reforcos ? "Colocar reforços" : "";
     const notaDoAtalho = acaoDaCidade ? ` · ${acaoDaCidade}` : "";
     this._atualizarAtalhoDaCidade(acaoDaCidade || consulta ? cidadeAtiva : null,
-      { compra: compra || consulta, consulta, reforcos, obras }, acaoDaCidade);
+      { compra: compra || consulta, consulta, reforcos, obras });
     const recolha = this.estado.fase === "recolha" && jogador.ehHumano;
     const locaisDosFortes = this.escolhendoForte ? this.estado.locaisParaConstruirForte()
       : conclutiveis.map(f => f.territorioId);
@@ -1572,12 +1589,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
   }
 
-  _atualizarAtalhoDaCidade(cidade, disponiveis = {}, rotulo = "") {
+  _atualizarAtalhoDaCidade(cidade, disponiveis = {}) {
     this.camReforcos.replaceChildren();
     if (!disponiveis.reforcos) this.mostrarReforcos = false;
     if (this.mostrarReforcos) this._desenharReforcos(cidade);
-    const { compra } = disponiveis;
-    const acao = compra ? "fortalecer" : "colocar";
     for (const botao of this.atalhosDaCidade) {
       botao.hidden = !cidade || !disponiveis[botao.dataset.atalhoCidade];
       if (botao.dataset.atalhoCidade === "compra") {
@@ -1592,17 +1607,6 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         botao.textContent = this.mostrarReforcos ? "Ocultar ícones" : "Colocar unidades";
       }
       if (!botao.hidden) botao.dataset.cidadeId = cidade.id;
-    }
-    for (const espaco of this.camMiniaturas.children) {
-      const { cidadeId, nomeCidade } = espaco.dataset;
-      const ativa = !disponiveis.consulta && cidade?.id === cidadeId;
-      if (ativa) espaco.dataset.acaoCidade = acao;
-      else delete espaco.dataset.acaoCidade;
-      const botao = espaco.querySelector("button");
-      if (botao) {
-        botao.setAttribute("aria-label", `Abrir cidade · ${nomeCidade}${ativa ? ` · ${rotulo}` : ""}`);
-        botao.title = ativa ? rotulo : "";
-      }
     }
   }
 
@@ -1629,7 +1633,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   animarRaizes(origem, destino) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (TD.animacoesReduzidas) return;
     for (const id of [origem, destino]) {
       const { x, y } = this._centro(this.estado.tabuleiro.obter(id));
       const chegada = id === destino;

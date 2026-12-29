@@ -77,7 +77,7 @@ const simbolosDeMagia = {
 };
 
 // O motor fornece os alvos legais. O painel decide apenas como apresentá-los.
-const textoCuraDefensiva = "Cancele um dado de dano ou cure um ferimento de um herói aliado. Se o dado causar duas baixas, evite apenas uma.";
+const textoCuraDefensiva = "Evite uma baixa ou cure um ferimento de um herói aliado.";
 
 function perfilCartaCombate(carta) {
   if (!carta) return null;
@@ -128,7 +128,7 @@ async function mostrarMana(botao, total, custo, origem, valor, ritual = false) {
   const indicador = botao.previousElementSibling;
   const selecao = indicador.selecao = Symbol();
   const inicio = total - valor;
-  if (origem && inicio < custo && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (origem && inicio < custo && !TD.animacoesReduzidas) {
     botao.hidden = true;
     indicador.hidden = false;
     indicador.innerHTML = Array.from({length: custo}, (_, i) => gotaMana(i < inicio)).join("");
@@ -238,6 +238,11 @@ const retratosDeMagia = {
 };
 let usarClassicos = true;
 try { usarClassicos = localStorage.getItem("td.icones-herois") !== "atuais"; } catch { /* Mantém o padrão. */ }
+
+function seletorFichaDeCombate(id) {
+  const chave = CSS.escape(String(id));
+  return `:is([data-unidade="${chave}"], [data-pilha~="${chave}"])`;
+}
 
 function arteMagiaBatalha(nome) {
   const foto = usarClassicos ? null : retratosDeMagia[nome];
@@ -490,15 +495,21 @@ function rotuloDaCarta(nome, quantidade) {
   return `<span class="rotulo-carta-experiencia">${iconeDaCarta(nome)}<span>${nome}</span></span>${copias}`;
 }
 
+const facesDosDados = new Map();
 function faceDoDado(valor) {
+  if (facesDosDados.has(valor)) return facesDosDados.get(valor);
   const pontos = PONTOS_NAS_FACES[valor].map(posicao =>
     `<circle cx="${9 + (posicao % 3) * 9}" cy="${9 + Math.floor(posicao / 3) * 9}" r="3.05"/>`).join("");
-  return `<svg class="face-dado-batalha" viewBox="0 0 36 36" aria-hidden="true">${pontos}</svg>`;
+  const face = `<svg class="face-dado-batalha" viewBox="0 0 36 36" aria-hidden="true">${pontos}</svg>`;
+  facesDosDados.set(valor, face);
+  return face;
 }
 
+const girosAtivos = new Set();
+let timerDosDados;
 // As faces intermediárias são apenas visuais. O resultado já foi definido pelas regras.
 async function girarDado(dado, indice, duracao, atraso = 0) {
-  if (!dado.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!dado.animate || TD.animacoesReduzidas) return;
   const giro = dado.animate([
     { transform: "translateY(-9px) rotate(-270deg) scale(.55)", opacity: .2 },
     { transform: "translateY(2px) rotate(14deg) scale(1.08)", offset: .74 },
@@ -511,12 +522,19 @@ async function girarDado(dado, indice, duracao, atraso = 0) {
     passo++;
   };
   trocar();
-  const timer = setInterval(() => {
-    if (giro.currentTime >= atraso) trocar();
+  const atualizar = () => {
+    if (dado.isConnected && giro.currentTime >= atraso) trocar();
+  };
+  girosAtivos.add(atualizar);
+  if (girosAtivos.size === 1) timerDosDados = setInterval(() => {
+    for (const passo of girosAtivos) passo();
   }, 75);
   try { await giro.finished; }
   catch (erro) { if (erro.name !== "AbortError") throw erro; }
-  finally { clearInterval(timer); }
+  finally {
+    girosAtivos.delete(atualizar);
+    if (!girosAtivos.size) clearInterval(timerDosDados);
+  }
 }
 
 TD.Interface = class Interface {
@@ -553,7 +571,6 @@ TD.Interface = class Interface {
     const efeito = document.getElementById("efeito-sorteio");
     const aviso = dialogo.querySelector("[role=status]");
     const continuar = dialogo.querySelector("footer button");
-    const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (estado.jogadores.filter(j => j.ehHumano).length > 1) {
       instrucao.textContent = TD.CONFIG.faccoes[jogador.faccao].nome;
     } else if (mao.length !== 3) instrucao.textContent = `Revele ${mao.length} cartas`;
@@ -598,7 +615,7 @@ TD.Interface = class Interface {
       for (const animacao of animacoesDaRevelacao) animacao.cancel();
     };
     const menor = baralho.getBoundingClientRect();
-    if (!movimentoReduzido.matches && baralho.animate) {
+    if (!TD.animacoesReduzidas && baralho.animate) {
       instrucao.textContent = "Pular animação";
       baralho.title = instrucao.textContent;
       // O clique que abriu o baralho já passou pela fase de captura.
@@ -612,9 +629,9 @@ TD.Interface = class Interface {
     }
 
     const cartas = [...lista.children];
-    if (movimentoReduzido.matches || !baralho.animate) somDaPartida.efeito("revelar-carta");
+    if (TD.animacoesReduzidas || !baralho.animate) somDaPartida.efeito("revelar-carta");
     await Promise.all(cartas.map(async (carta, indice) => {
-      if (!pulouRevelacao && !movimentoReduzido.matches && carta.animate) {
+      if (!pulouRevelacao && !TD.animacoesReduzidas && carta.animate) {
         const origem = indice === 0 ? baralhoMaior : menor;
         const destino = carta.getBoundingClientRect();
         const x = origem.x + origem.width / 2 - destino.x - destino.width / 2;
@@ -657,7 +674,7 @@ TD.Interface = class Interface {
     efeito.hidden = true;
     consultas.forEach(botao => botao.disabled = true);
     continuar.disabled = true;
-    if (!movimentoReduzido.matches && cartas[0].animate) {
+    if (!TD.animacoesReduzidas && cartas[0].animate) {
       dialogo.classList.add("enviando-cartas");
       await this.enviarCartasParaMao(cartas);
     }
@@ -717,6 +734,7 @@ TD.Interface = class Interface {
     this.vagasDeTreinoSelecionadas = new Map();
     this.tiposSelecionadosNaCompra = new Set();
     this.equipesDeObra = new Map();
+    this.fortesMarcados = [];
     this.reforcoSelecionadoNaCidade = null;
     this.arrasteDoReforco = null;
     this.ignorarCliqueDoArraste = false;
@@ -801,6 +819,7 @@ TD.Interface = class Interface {
       acoesPlanta: document.getElementById("cidade-acoes-planta"),
       encerrarTurno: document.getElementById("cidade-encerrar-turno"),
       painelConstruir: document.getElementById("cidade-construir"),
+      fortesCidade: document.querySelector(".cidade-fortes"),
       construirForte: document.getElementById("cidade-construir-forte"),
       painelEvoluir: document.getElementById("cidade-evoluir"),
       orientacao: document.getElementById("cidade-orientacao"),
@@ -866,7 +885,7 @@ TD.Interface = class Interface {
     const dialogoCidade = this.cartao.dialogo;
     this.configurarGestosDaPlanta();
     fecharAoClicarFora(dialogoCidade, () => {
-      if (this.vagasDeTreinoSelecionadas.size || this.tiposSelecionadosNaCompra.size) this.cancelarSelecaoDaCompra();
+      if (this.vagasDeTreinoSelecionadas.size || this.tiposSelecionadosNaCompra.size || this.fortesMarcados.length) this.cancelarSelecaoDaCompra();
       else dialogoCidade.close();
     }, evento => {
       const alvo = evento.target;
@@ -899,7 +918,7 @@ TD.Interface = class Interface {
       if (estado.fase === "compra") this.atualizarTurno();
       else this.atualizarCidade();
     });
-    this.miniaturasCidades = this.montarMiniaturasDasCidades();
+
     this.configurarConsultasMobile();
     for (const lista of [this.el.cartasUnidades, this.cartaoAdversario.cartas]) {
       const painel = lista.nextElementSibling;
@@ -972,7 +991,7 @@ TD.Interface = class Interface {
         const aberta = painel.classList.toggle("ruina-aberta");
         painel.querySelector("#mini-ruina").setAttribute("aria-expanded", String(aberta));
         const fim = painel.getBoundingClientRect();
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           const x = inicio.x + inicio.width / 2 - fim.x - fim.width / 2;
           const y = inicio.y + inicio.height / 2 - fim.y - fim.height / 2;
           painel.animate([{ transform: `translate(${x}px,${y}px) scale(${inicio.width / fim.width})` },
@@ -1074,21 +1093,42 @@ TD.Interface = class Interface {
     });
     estado.eventos.on("forte:modo", escolha => {
       this.escolhendoForte = escolha;
+      this.mostrarFortesNoMapa();
       this.fecharBotaoForteNoMapa();
       this.atualizarTurno();
     });
-    this.el.botaoForteMapa.addEventListener("click", async () => {
+    const marcarForte = operarioId => {
       if (!estado.jogadorAtual.ehHumano) return;
-      const operario = estado.operariosParaConstruirForte().find(o => o.id === this.operarioParaForte);
+      const operario = estado.operariosParaConstruirForte().find(o => o.id === operarioId);
       if (!operario) return;
-      const cooperativa = estado.podeCooperar(operario.territorioId) ? await this.escolherConstrucao() : false;
-      if (cooperativa === null) return;
-      const construir = antigo => {
-        if (estado.construirForte(operario.jogadorId, operario.territorioId, operario.id, antigo, cooperativa) && this.escolhendoForte) {
-          estado.eventos.emit("forte:alternar-escolha");
+      const pendentes = this.rascunhoObras?.fortes || [];
+      const local = operario.territorioId;
+      const cooperar = estado.podeCooperar(local);
+      const indice = pendentes.findIndex(f => f.equipe.includes(operario) || (cooperar && f.territorioId === local));
+      if (indice >= 0) {
+        const forte = pendentes[indice];
+        const ajudante = cooperar && forte.equipe.length === 1 && estado.construtoresNoLocal(local)
+          .find(o => !pendentes.some(f => f.equipe.includes(o)) && !estado.cartasFase.armados.has(o.id));
+        if (ajudante) {
+          const proposta = pendentes.slice();
+          proposta[indice] = { ...forte, equipe: [...forte.equipe, ajudante] };
+          const { tipos, equipes } = this.rascunhoObras;
+          if (!estado.avaliarSelecaoDeCompra("construcao", tipos, false, equipes, proposta).impedimento) {
+            pendentes[indice] = proposta[indice];
+            return this.mostrarFortesNoMapa();
+          }
         }
+        this.retirarForteMarcado(pendentes, indice);
+        return this.mostrarFortesNoMapa();
+      }
+      if (!this.operariosLivresParaForte(pendentes).includes(operario)) return;
+      const construir = substituirId => {
+        pendentes.push({ territorioId: local, equipe: [operario], substituirId });
+        this.rascunhoObras ||= { tipos: [], equipes: new Map(), fortes: pendentes };
+        if (!this.escolhendoForte) estado.eventos.emit("forte:alternar-escolha");
+        this.mostrarFortesNoMapa();
       };
-      const opcoes = estado.fortesParaSubstituir(operario.territorioId);
+      const opcoes = estado.substituicoesParaObra(local, pendentes) || [];
       if (!opcoes.length) return construir();
       const janela = document.createElement("dialog");
       janela.className = "escolha-lista";
@@ -1109,11 +1149,12 @@ TD.Interface = class Interface {
       janela.onclose = () => janela.remove();
       document.body.append(janela);
       janela.showModal();
-    });
+    };
+    this.el.botaoForteMapa.addEventListener("click", () => marcarForte(this.operarioParaForte));
     const { custoEmOuro, custoEmMadeira } = TD.Construcoes;
     this.el.botaoForteMapa.innerHTML =
       '<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-forte"/></svg>' +
-      acaoComCusto("Confirmar forte", custoEmOuro, custoEmMadeira);
+      acaoComCusto("Marcar forte", custoEmOuro, custoEmMadeira);
     this.cartao.acoesPlanta.addEventListener("click", e => {
       const botao = e.target.closest("button[data-modo-cidade]");
       if (!botao || !this.cartao.dialogo.open || botao.closest("[hidden], [inert]")) return;
@@ -1150,6 +1191,12 @@ TD.Interface = class Interface {
       const { dialogo, encerrarTurno } = this.cartao;
       if (dialogo.open && !encerrarTurno.hidden && this.cidadeAberta?.jogador === this.estado.jogadorAtual &&
           ["compra", "colocar-em-jogo"].includes(this.estado.fase) && this.encerrarParticipacao()) dialogo.close();
+    });
+    this.cartao.fortesCidade.addEventListener("click", e => {
+      const botao = e.target.closest("[data-retirar-forte]");
+      if (!botao) return;
+      this.retirarForteMarcado(this.fortesMarcados, Number(botao.dataset.retirarForte));
+      this.atualizarCidade();
     });
     this.cartao.construirForte.addEventListener("click", e => {
       if (this.modoCidade !== "construcao") return;
@@ -1217,7 +1264,7 @@ TD.Interface = class Interface {
         e.preventDefault();
         this.evolucaoConsultada = null;
         this.atualizarOrientacaoDaCidade(this.cidadeAberta.jogador);
-      } else if (this.vagasDeTreinoSelecionadas.size || this.tiposSelecionadosNaCompra.size) {
+      } else if (this.vagasDeTreinoSelecionadas.size || this.tiposSelecionadosNaCompra.size || this.fortesMarcados.length) {
         e.preventDefault();
         this.cancelarSelecaoDaCompra();
       } else if (!this.estado.opcaoCompraAtual && (this.modoCidade === "construcao" || this.modoCidade === "evolucao")) {
@@ -1318,7 +1365,7 @@ TD.Interface = class Interface {
       if (painel &&
           !e.target.closest(".explicacao-alvo, [data-combate='alvo-carta']")) {
         e.stopPropagation();
-        if (this.combate.conteudo.querySelector('[data-combate="alvo-carta"]') &&
+        if (!painel.classList.contains("previa-cura") && this.combate.conteudo.querySelector('[data-combate="alvo-carta"]') &&
             e.target.closest(".mapa-batalha [data-territorio], .perfil-unidade-ficha")) {
           const aviso = painel.querySelector(":scope > b");
           if (!aviso.dataset.anterior) aviso.dataset.anterior = aviso.textContent;
@@ -1411,7 +1458,7 @@ TD.Interface = class Interface {
       const impacto = acao.magia && impactosDeMagia[acao.nome];
       // A IA pode conjurar antes de o diálogo abrir. Buscar a ficha durante o anúncio.
       if (impacto && acao.alvoId != null && estado.combateEmResolucao && !estado.combateAutomatico &&
-          !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          !TD.animacoesReduzidas) {
         const jogada = { ...acao, impacto, batalha: estado.batalhaAtual };
         if (impacto.forma) {
           this.formasPendentes ??= new Map();
@@ -1420,12 +1467,12 @@ TD.Interface = class Interface {
         return apresentarJogada(jogada);
       }
       if (acao.magia && ["Ritual Sombrio", "Ressurreição", "Caminhar no Vento"].includes(acao.nome)
-          && this.combate.dialogo.open && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          && this.combate.dialogo.open && !TD.animacoesReduzidas) {
         // Capturar antes da baixa ou da troca de flanco, ignorando a prévia do arraste.
         const mapa = this.combate.conteudo.querySelector(".mapa-batalha");
         const heroi = estado.fichasHerois.find(h => h.jogadorId === acao.jogadorId);
         const vento = acao.nome === "Caminhar no Vento";
-        const origem = acao.nome !== "Ressurreição" && mapa?.querySelector(`[data-unidade="${CSS.escape(String(vento ? heroi?.id : acao.alvoId))}"] > circle`);
+        const origem = acao.nome !== "Ressurreição" && mapa?.querySelector(`${seletorFichaDeCombate(vento ? heroi?.id : acao.alvoId)} > circle`);
         const efeito = { ...acao, heroiId: heroi?.id, batalha: estado.batalhaAtual };
         const matriz = origem && mapa.getScreenCTM();
         if (matriz) {
@@ -1436,7 +1483,7 @@ TD.Interface = class Interface {
         if (vento) efeito.saida = mapa?.querySelector(`[data-territorio="${acao.alvoId}"] > polygon`)?.getBoundingClientRect();
         return apresentarJogada(efeito);
       }
-      if (acao.nome === "Hex" && acao.magia && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (acao.nome === "Hex" && acao.magia && !TD.animacoesReduzidas) {
         acao.batalha = estado.batalhaAtual;
         this.hexPendentes ??= new Map();
         this.hexPendentes.set(acao.alvoId, acao);
@@ -1483,6 +1530,7 @@ TD.Interface = class Interface {
         apresentarJogada({ nome: "Gume Lunar", defesa: extra });
     });
     estado.eventos.on("turno:mudou", () => {
+      this.rascunhoObras = null;
       this.avisoPesquisa?.close();
       this.avisoPesquisa?.remove();
       this.avisoPesquisa = null;
@@ -1501,7 +1549,7 @@ TD.Interface = class Interface {
         ocultarReserva();
       } else if (!this.el.resultado.hidden) {
         clearTimeout(this.temporizadorResultadoColeta);
-        if (!this.recolhendoTudo && estado.reservasNaturais && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!this.recolhendoTudo && estado.reservasNaturais && !TD.animacoesReduzidas) {
           this.saidaColetaManual = this.el.resultado.animate(
             [{ opacity: 1 }, { opacity: 0 }], { delay: 400, duration: 200, easing: "ease-out", fill: "forwards" }
           );
@@ -1521,14 +1569,20 @@ TD.Interface = class Interface {
     document.addEventListener("keydown", ocultarReserva, true);
     estado.eventos.on("reserva:consultada", id => {
       const hex = this.el.tabuleiro.querySelector(`.territorio[data-id="${id}"]`);
-      const mina = estado.tabuleiro.obter(id).tipo === "mina";
-      const saldo = estado.reservasNaturais.get(id);
-      const texto = estado.reservasOcultas?.has(id) ? "Reserva oculta" : saldo + (mina ? " de ouro" : " de madeira");
-      reserva.innerHTML = `<strong>${mina ? "Mina de ouro" : "Floresta"}</strong><br>${texto}`;
+      const altar = id === estado.altarDeChamas;
+      reserva.classList.toggle("info-altar", altar);
+      if (altar) {
+        reserva.innerHTML = "<strong>Altar de Chamas</strong><br>Termine o turno aqui com 3 unidades para vencer. Heróis contam, operários não.<br>Se começar o Movimento aqui, escolha uma tropa inimiga. Com 1 ou 2, pode trocá-la por uma sua da mesma classe.";
+      } else {
+        const mina = estado.tabuleiro.obter(id).tipo === "mina";
+        const saldo = estado.reservasNaturais.get(id);
+        const texto = estado.reservasOcultas?.has(id) ? "Reserva oculta" : saldo + (mina ? " de ouro" : " de madeira");
+        reserva.innerHTML = `<strong>${mina ? "Mina de ouro" : "Floresta"}</strong><br>${texto}`;
+      }
       reserva.hidden = false;
       this.posicionarElementoJuntoDaFicha(reserva, hex);
       clearTimeout(fecharReserva);
-      fecharReserva = setTimeout(ocultarReserva, 3500);
+      fecharReserva = setTimeout(ocultarReserva, altar ? 11000 : 3500);
     });
     estado.eventos.on("recolha:solicitada", id => {
       if (!this.recolhendoTudo) this.recolherTerritorio(id);
@@ -1561,6 +1615,7 @@ TD.Interface = class Interface {
     });
     estado.eventos.on("forte:operario-consultado", ({ operarioId, focarAcao }) => {
       this.unidadeConsultada = null;
+      if (this.escolhendoForte) return marcarForte(operarioId);
       this.operarioParaForte = this.operarioParaForte === operarioId ? null : operarioId;
       this.atualizarInfo();
       if (focarAcao && this.operarioParaForte) this.el.botaoForteMapa.focus({ preventScroll: true });
@@ -1694,11 +1749,6 @@ TD.Interface = class Interface {
     const temIndefesos = movimento && this.estado.temIndefesos();
     const escolhendoCampo = this.estado.camposParaEscolher().length > 0;
 
-    for (const miniatura of this.miniaturasCidades) {
-      const dono = this.estado.jogadores.find(j => j.id === Number(miniatura.dataset.jogador));
-      miniatura.setAttribute("aria-controls", dono === this.jogadorHumano ? "cartao-cidade" : "cartao-adversario");
-      miniatura.disabled = Boolean(this.estado.combateEmResolucao || pendente || this.escolhaCartaNoMapa);
-    }
     this.el.instrucaoCampoBatalha.hidden = !escolhendoCampo || !j.ehHumano;
     const [, rotulo] = FASES_DA_PARTIDA[this.estado.fase];
     this.atualizarReguaDeFases(this.estado.fase);
@@ -1712,8 +1762,7 @@ TD.Interface = class Interface {
     const reviver = this.estado.podeReviverHeroi();
     this.altar.hidden = !j.ehHumano || !!pendente || !(reviver ||
       (this.estado.fase === "colocar-em-jogo" && this.estado.locaisDoHeroi().length));
-    this.altar.textContent = !reviver ? "★ Colocar herói" : this.estado.altarDoJogador().nivel === 1
-      ? "★ Reviver · 1 ouro + 1 madeira" : "★ Reviver · Escolher nível";
+    this.altar.textContent = reviver ? "Reviver herói ★" : "★ Colocar herói";
     this.ancientes.hidden = !movimento || !j.ehHumano || !!pendente || !this.estado.estruturasElficas().length;
     const temTerritoriosParaColetar = recolha && j.ehHumano && this.estado.territoriosParaRecolher().length > 0;
     this.atualizarColetaAutomatica(coletaAutomatica, temTerritoriosParaColetar);
@@ -1789,7 +1838,7 @@ TD.Interface = class Interface {
     }).join("");
 
     const indiceAnterior = ORDEM_DAS_FASES.indexOf(anterior);
-    if (indiceAnterior < 0 || indice < 0 || !trilho.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (indiceAnterior < 0 || indice < 0 || !trilho.animate || TD.animacoesReduzidas) return;
     const passos = (indice - indiceAnterior + total) % total;
     trilho.animate([
       { transform: `translateX(calc(-50% + ${passos} * var(--passo-fase)))` },
@@ -1894,7 +1943,7 @@ TD.Interface = class Interface {
     arena.inert = true;
     if (efeito.formacaoAnterior) {
       arena.querySelector(".janela-combate").innerHTML =
-        this.mapaDaBatalha(this.estado.batalhaAtual, efeito.formacaoAnterior, []);
+        this.mapaDaBatalha(this.estado.batalhaAtual, efeito.formacaoAnterior, [], [], false);
     }
     const casa = arena.querySelector(`[data-territorio="${efeito.territorio}"]`);
     casa?.classList.add("casa-magia");
@@ -1931,7 +1980,7 @@ TD.Interface = class Interface {
     };
     if (!dialogo.open) dialogo.showModal();
     painel.scrollIntoView({block:"nearest"});
-    const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduzir = TD.animacoesReduzidas;
     if (neve && casa && !reduzir && !this.nevascasExibidas?.has(efeito.formacaoAnterior)) void this.animarNevasca(casa);
     if (!reduzir && !neve && !martelo) this.animarAtaqueDeArea(efeito, arena, casa, fichas, cor);
     this.somDaPartida.rolar();
@@ -2025,12 +2074,15 @@ TD.Interface = class Interface {
       painel.append(efeito);
     }
     this.el.avisoCartaJogada.textContent = autor + " usou " + nome;
-    this.somDaPartida.efeito("revelar-carta");
+    this.somDaPartida.magia(nome);
   }
 
   async animarCartaJogada(jogada) {
     const painel = document.createElement("div");
-    if (jogada.defesa) painel.className = "carta-no-tabuleiro defesa-selo";
+    if (jogada.defesa) {
+      painel.className = "carta-no-tabuleiro defesa-selo";
+      if (jogada.nome === "Selo Funesto") this.somDaPartida.magia(jogada.nome);
+    }
     else this.preencherCartaJogada(painel, jogada);
     if (painel.showPopover) painel.popover = "manual";
     const destino = painel.showPopover ? document.body : document.querySelector("dialog[open]") || document.body;
@@ -2054,13 +2106,13 @@ TD.Interface = class Interface {
       if (jogada.nome === "Invisibilidade" && jogada.ataques) {
         return await this.animarInvisibilidade(painel, jogada);
       }
-      if (jogada.nome === "Raízes Enredantes" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (jogada.nome === "Raízes Enredantes" && !TD.animacoesReduzidas) {
         await Promise.all([this.animarRaizesEnredantes(painel, jogada), new Promise(resolve => setTimeout(resolve, 1500))]);
         return;
       }
-      if (jogada.nome === "Reencarnação" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (jogada.nome === "Reencarnação" && !TD.animacoesReduzidas) {
         await new Promise(resolve => setTimeout(resolve, 480));
-        const ficha = this.combate.conteudo.querySelector(`.mapa-batalha [data-unidade="${CSS.escape(String(jogada.alvoId))}"]`);
+        const ficha = this.combate.conteudo.querySelector(`.mapa-batalha ${seletorFichaDeCombate(jogada.alvoId)}`);
         if (ficha) {
           painel.style.visibility = "hidden";
           ficha.classList.add("tauren-renascendo");
@@ -2074,7 +2126,7 @@ TD.Interface = class Interface {
         await Promise.all([this.animarHex(painel, jogada), new Promise(resolve => setTimeout(resolve, 1500))]);
         return;
       }
-      if (["Flechas Ardentes", "Armadura de Gelo"].includes(jogada.nome) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (["Flechas Ardentes", "Armadura de Gelo"].includes(jogada.nome) && !TD.animacoesReduzidas) {
         await Promise.all([this.voarMagiaAoHeroi(painel, jogada), new Promise(resolve => setTimeout(resolve, 1500))]);
         return;
       }
@@ -2099,7 +2151,7 @@ TD.Interface = class Interface {
     if (this.formasPendentes?.get(alvoId) !== jogada) return;
     this.formasPendentes.delete(alvoId);
     if (batalha !== this.estado.batalhaAtual) return;
-    const ficha = this.combate.conteudo.querySelector(`.mapa-batalha [data-unidade="${CSS.escape(String(alvoId))}"]`);
+    const ficha = this.combate.conteudo.querySelector(`.mapa-batalha ${seletorFichaDeCombate(alvoId)}`);
     const figura = ficha?.querySelector(":scope > use[data-nova-forma]");
     if (!figura) return;
     figura.setAttribute("href", figura.dataset.novaForma);
@@ -2123,7 +2175,7 @@ TD.Interface = class Interface {
       if (batalha !== this.estado.batalhaAtual) return null;
       const { conteudo } = this.combate;
       if (curaNoDado) return conteudo.querySelector(`.marca-dado-cura[title="${nome}"]`)?.closest(".dado-batalha");
-      return conteudo.querySelector(`.mapa-batalha [data-unidade="${CSS.escape(String(alvoId))}"] > circle`);
+      return conteudo.querySelector(`.mapa-batalha ${seletorFichaDeCombate(alvoId)} > circle`);
     };
     const alvo = buscar();
     if (!alvo) return;
@@ -2197,7 +2249,7 @@ TD.Interface = class Interface {
   async animarMagiaDeTropa(painel, { nome, batalha, heroiId, alvoId, origem, saida }) {
     await new Promise(resolve => setTimeout(resolve, 490));
     const mapa = batalha === this.estado.batalhaAtual && this.combate.conteudo.querySelector(".mapa-batalha");
-    const ficha = id => mapa ? mapa.querySelector(`[data-unidade="${CSS.escape(String(id))}"] > circle`) : null;
+    const ficha = id => mapa ? mapa.querySelector(`${seletorFichaDeCombate(id)} > circle`) : null;
     const reviver = nome === "Ressurreição";
     const tipo = reviver ? "ressurreicao" : nome === "Caminhar no Vento" ? "vento" : "ritual";
     const alvos = reviver ? alvoId.split("+").map(ficha).filter(Boolean) : [ficha(heroiId) || saida];
@@ -2246,7 +2298,7 @@ TD.Interface = class Interface {
 
   async animarRaizesEnredantes(painel, { alvoId, nome }) {
     await new Promise(resolve => setTimeout(resolve, 450));
-    const seletor = `.arena-batalha [data-unidade="${CSS.escape(String(alvoId))}"]`;
+    const seletor = `.arena-batalha ${seletorFichaDeCombate(alvoId)}`;
     const alvo = this.combate.conteudo.querySelector(seletor + " > circle");
     if (!alvo) return;
     await this.voarEfeito(painel.querySelector(".icone-magia"), alvo, iconeDeMagia(nome), "raizes", 540);
@@ -2256,7 +2308,7 @@ TD.Interface = class Interface {
   }
 
   async prepararReencarnacao(heroi, magia) {
-    if (magia?.nome !== "Nevasca" || this.resultadosMagias.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (magia?.nome !== "Nevasca" || this.resultadosMagias.length || TD.animacoesReduzidas) return;
     this.nevascasExibidas ??= new WeakSet();
     if (this.nevascasExibidas.has(magia.formacaoAnterior)) return;
     const { conteudo } = this.combate;
@@ -2398,18 +2450,23 @@ TD.Interface = class Interface {
     casa.append(camada);
     const vento = camada.lastElementChild;
     const animacoes = [];
-    for (let i = 0; i < 55; i++) {
-      const floco = document.createElementNS(casa.namespaceURI, "path");
-      floco.setAttribute("d", i % 5 ? "M0 0l2 -4" : "M-2 0H2M-1 -2L1 2M-1 2L1 -2");
-      floco.setAttribute("stroke", i % 3 ? "#fff" : "#96ecff");
-      floco.setAttribute("stroke-width", i % 5 ? ".8" : "1.2");
-      floco.setAttribute("stroke-linecap", "round");
-      vento.append(floco);
-      const inicio = x + width * ((i * .618) % 1 + .2);
-      animacoes.push(floco.animate([
-        { transform: "translate(" + inicio + "px," + (y-3) + "px)" },
-        { transform: "translate(" + (inicio-width*.4) + "px," + (y+height+3) + "px)" }
-      ], { duration: 360 + i%5*45, delay: i*10, fill: "both" }).finished);
+    // Flocos com a mesma velocidade compartilham o deslocamento.
+    for (let i = 0; i < 20; i++) {
+      const grupo = document.createElementNS(casa.namespaceURI, "g");
+      vento.append(grupo);
+      for (let j = i; j < 55; j += 20) {
+        const floco = document.createElementNS(casa.namespaceURI, "path");
+        floco.setAttribute("d", i % 5 ? "M0 0l2 -4" : "M-2 0H2M-1 -2L1 2M-1 2L1 -2");
+        floco.setAttribute("stroke", j % 3 ? "#fff" : "#96ecff");
+        floco.setAttribute("stroke-width", i % 5 ? ".8" : "1.2");
+        floco.setAttribute("stroke-linecap", "round");
+        floco.setAttribute("transform", `translate(${x + width * ((j * .618) % 1 + .2)} 0)`);
+        grupo.append(floco);
+      }
+      animacoes.push(grupo.animate([
+        { transform: `translate(0px,${y-3}px)` },
+        { transform: `translate(${-width*.4}px,${y+height+3}px)` }
+      ], { duration: 360 + i%5*45, delay: i*540/19, fill: "both" }).finished);
     }
     await Promise.allSettled(animacoes);
     camada.remove();
@@ -2479,7 +2536,7 @@ TD.Interface = class Interface {
 
   async animarInvisibilidade(painel, { ataques, jogadorId }) {
     painel.style.animationDuration = "600ms";
-    const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animar = !TD.animacoesReduzidas;
     await new Promise(resolve => setTimeout(resolve, animar ? 210 : 600));
     if (ataques !== this.estado.batalhaAtual?.ataques) return;
     for (const ataque of ataques) {
@@ -2561,7 +2618,7 @@ TD.Interface = class Interface {
     if (lunar || aura || carapaca || espinhos || (protecao && ataques !== origemAtaques)) return;
     if (!evitadas || !ataques || ataques !== this.estado.batalhaAtual?.ataques) return;
     const origens = [...painel.querySelectorAll(".dado-batalha.defendeu")];
-    const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animar = !TD.animacoesReduzidas;
     const voos = [];
     for (const ataque of ataques) {
       if (!origens.length || this.estado.saoAliados(ataque.jogadorId, jogadorId)) continue;
@@ -2673,7 +2730,7 @@ TD.Interface = class Interface {
   }
 
   efeitosEncerrados(batalha) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return [];
+    if (TD.animacoesReduzidas) return [];
     const { conteudo } = this.combate;
     if (conteudo.querySelector(".arena-batalha")?.dataset.campo !== String(batalha.campoId)) return [];
     const expirados = [];
@@ -2709,8 +2766,9 @@ TD.Interface = class Interface {
     }
   }
 
-  atualizarCombate() {
+  atualizarCombate(curaAtiva = null) {
     const { dialogo, titulo, conteudo, sorteio } = this.combate;
+
     const escolhendoCampo = this.estado.camposParaEscolher().length > 0;
     while (this.resultadosMagias.length && (this.resultadosMagias[0].batalha !== this.estado.batalhaAtual ||
         !this.estado.combateEmResolucao || escolhendoCampo || this.estado.combateAutomatico)) {
@@ -2747,7 +2805,7 @@ TD.Interface = class Interface {
       const mapaAnterior = conteudo.querySelector(".arena-batalha");
       const alturaAnterior = mapaAnterior?.querySelector(".vista-combate")?.offsetHeight;
       const expirados = this.efeitosEncerrados(batalha);
-      conteudo.innerHTML = this.painelBatalha(batalha);
+      conteudo.innerHTML = this.painelBatalha(batalha, curaAtiva);
       if (this.defesaEmCurso) {
         const arena = conteudo.querySelector(".arena-batalha");
         if (arena) {
@@ -2760,7 +2818,7 @@ TD.Interface = class Interface {
       this.dissiparEfeitos(expirados);
       for (const ficha of batalha.temporarias || []) {
         if (!ficha.invocador || this.invocacoesVistas?.has(ficha)) continue;
-        const token = conteudo.querySelector(`.arena-batalha [data-unidade="${ficha.id}"]`);
+        const token = conteudo.querySelector(`.arena-batalha ${seletorFichaDeCombate(ficha.id)}`);
         if (!token) continue;
         this.invocacoesVistas ??= new WeakSet();
         this.invocacoesVistas.add(ficha);
@@ -2773,7 +2831,7 @@ TD.Interface = class Interface {
       }
       const trilho = conteudo.querySelector(".trilho-ataques");
       if (trilho && etapaAnterior !== undefined && trilho.dataset.etapa !== etapaAnterior &&
-          !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          !TD.animacoesReduzidas) {
         const total = TD.Combate.ordemDosAtaques.length;
         const passos = (Number(trilho.dataset.etapa) - Number(etapaAnterior) + total) % total;
         trilho.animate([
@@ -2813,17 +2871,54 @@ TD.Interface = class Interface {
   }
 
   animarBaixasDaBatalha(arenaAnterior, baixas) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (TD.animacoesReduzidas) return;
     const mapa = this.combate.conteudo.querySelector(".mapa-batalha");
+    if (!mapa) return;
+    const atingidas = new Set();
+    const impacto = (ficha, fatal) => {
+      const centro = ficha.querySelector(":scope > circle");
+      if (!centro || atingidas.has(ficha)) return;
+      atingidas.add(ficha);
+      const brilho = document.createElementNS(mapa.namespaceURI, "g");
+      brilho.setAttribute("transform", `translate(${centro.cx.baseVal.value} ${centro.cy.baseVal.value})`);
+      brilho.setAttribute("aria-hidden", "true");
+      brilho.setAttribute("pointer-events", "none");
+      brilho.classList.add(fatal ? "impacto-baixa" : "impacto-ferimento");
+      brilho.innerHTML = `<g fill="none" stroke="${fatal ? "#ff713c" : "#ffbc54"}">
+        <circle r="7" stroke-width="1.2"/>
+        <path d="M-9 0h-4M9 0h4M0 -9v-4M0 9v4M-6 -6l-2 -2M6 6l2 2M6 -6l2 -2M-6 6l-2 2" stroke="#fff4cf" stroke-linecap="round"/>
+      </g>`;
+      mapa.append(brilho);
+      brilho.firstElementChild.animate([
+        { transform: "scale(.42)", opacity: 0 },
+        { transform: "scale(.85)", opacity: 1, offset: .25 },
+        { transform: "scale(1.3)", opacity: 0 }
+      ], { duration: 360, easing: "ease-out" }).finished.catch(() => {}).then(() => brilho.remove());
+    };
+    for (const ficha of mapa.querySelectorAll("[data-ferimentos]")) {
+      const anterior = arenaAnterior.querySelector(seletorFichaDeCombate(ficha.dataset.unidade));
+      if (!anterior || anterior.classList.contains("atingida-magia") ||
+          !(Number(ficha.dataset.ferimentos) > Number(anterior.dataset.ferimentos))) continue;
+      impacto(ficha, false);
+      ficha.animate([
+        { translate: "0 0", filter: "none" },
+        { translate: "-2px 0", filter: "brightness(1.7) drop-shadow(0 0 2px #ff4724)" },
+        { translate: "1px 0", filter: "brightness(1.2)" },
+        { translate: "0 0", filter: "none" }
+      ], { duration: 310 });
+    }
     for (const { unidade } of baixas) {
-      const miniatura = arenaAnterior.querySelector(`[data-unidade="${unidade.id}"]:not(.baixa-magia) use`);
+      const ficha = arenaAnterior.querySelector(`${seletorFichaDeCombate(unidade.id)}:not(.baixa-magia)`);
+      const miniatura = ficha?.querySelector("use");
       if (!miniatura) continue;
+      impacto(ficha, true);
       const copia = miniatura.cloneNode(true);
       copia.classList.add("miniatura-baixa-batalha");
       copia.setAttribute("aria-hidden", "true");
       mapa.appendChild(copia);
-      copia.animate([{ opacity: 1 }, { opacity: .8, offset: .32 },
-        { opacity: 0, transform: "translateY(7px) scale(.65)" }], { duration: 480, easing: "ease-out" })
+      copia.animate([{ opacity: 1, filter: "none" },
+        { opacity: 1, filter: "brightness(2)", transform: "translateY(-1px)", offset: .2 },
+        { opacity: 0, filter: "grayscale(1)", transform: "translateY(7px) rotate(32deg) scale(.55)" }], { duration: 480, easing: "ease-out" })
         .finished.catch(() => {}).then(() => copia.remove());
     }
   }
@@ -2936,7 +3031,7 @@ TD.Interface = class Interface {
           const coracao = vista.querySelector(".vida-perdida");
           if (coracao) {
             vista.inert = true;
-            const reduzido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const reduzido = TD.animacoesReduzidas;
             coracao.classList.add("vida-ferida");
             await new Promise(resolve => setTimeout(resolve, reduzido ? 180 : 520));
             vista.inert = false;
@@ -2947,7 +3042,7 @@ TD.Interface = class Interface {
       }
       if (celular.matches) this.combate.dialogo.scrollTop = 0;
     }
-    if (celular.matches && alturaAnterior && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (celular.matches && alturaAnterior && !TD.animacoesReduzidas) {
       const altura = vista.offsetHeight;
       if (altura !== alturaAnterior) vista.animate([{height: alturaAnterior + "px"}, {height: altura + "px"}],
         {duration: 220, easing: "ease-out"});
@@ -3005,13 +3100,15 @@ TD.Interface = class Interface {
     const base = mapa.getAttribute("viewBox").split(" ").map(Number);
     const camera = anterior && anterior.cameraCombate;
     const anteriorValida = camera && camera.base.every((n,i) => n === base[i]);
-    const alvos = [...mapa.querySelectorAll(".tropa-alvo-carta > circle")];
+    const alvos = this.combate.conteudo.querySelector(".previa-cura") ? [] :
+      [...mapa.querySelectorAll(".tropa-alvo-carta > circle")];
     const escolhendo = !!this.combate.conteudo.querySelector(".explicacao-alvo") || alvos.length > 0;
     let destino = base;
     if (alvos.length) {
       const xs = alvos.map(c => c.cx.baseVal.value), ys = alvos.map(c => c.cy.baseVal.value);
       const x = Math.min(...xs), y = Math.min(...ys), dx = Math.max(...xs)-x, dy = Math.max(...ys)-y;
-      const escala = Math.max(1/1.85, (dx+32)/base[2], (dy+32)/base[3]);
+      const zoom = this.combate.conteudo.querySelector(".cura-defensiva") ? 2.1 : 1.85;
+      const escala = Math.max(1/zoom, (dx+32)/base[2], (dy+32)/base[3]);
       const w = base[2]*escala, h = base[3]*escala;
       destino = [x+(dx-w)/2, y+(dy-h)/2, w, h];
     }
@@ -3027,7 +3124,7 @@ TD.Interface = class Interface {
       estado.atual = quadro;
       mapa.setAttribute("viewBox", quadro.join(" "));
     };
-    if (inicio.every((n,i) => n === destino[i]) || matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (inicio.every((n,i) => n === destino[i]) || TD.animacoesReduzidas)
       return aplicar(destino);
     aplicar(inicio);
     const partida = performance.now();
@@ -3042,7 +3139,7 @@ TD.Interface = class Interface {
     requestAnimationFrame(animar);
   }
 
-  mapaDaBatalha(batalha, participantes, alvosDaCarta, destinos = []) {
+  mapaDaBatalha(batalha, participantes, alvosDaCarta, destinos = [], agrupar = true) {
     const tabuleiro = this.estado.tabuleiro;
     const campo = tabuleiro.obter(batalha.campoId);
     const locais = [campo, ...tabuleiro.vizinhos(campo)];
@@ -3068,7 +3165,7 @@ TD.Interface = class Interface {
       const nome = this.nomeDoCampo(territorio.id);
       const classe = territorio.id === batalha.campoId ? "hex-campo" : tropas.length ? "hex-flanco" : "hex-contexto";
       return `<g class="${classe}" data-territorio="${territorio.id}"><title>${nome}</title>${arte.outerHTML}
-        ${polygon}${this.tropasDoCampo(tropas, centro, batalha, alvosDaCarta)}</g>`;
+        ${polygon}${this.tropasDoCampo(tropas, centro, batalha, alvosDaCarta, agrupar)}</g>`;
     });
     return `<svg class="mapa-campos mapa-batalha" viewBox="${esquerda} ${topo} ${largura} ${altura}" role="group"
       aria-label="Campo de batalha e flancos">${hexagonos.join("")}</svg>`;
@@ -3080,17 +3177,45 @@ TD.Interface = class Interface {
     return TD.iconeDaMiniatura(unidade.tipo, nivel, jogador.faccao);
   }
 
-  tropasDoCampo(tropas, centro, batalha, alvosDaCarta) {
+  tropasDoCampo(tropas, centro, batalha, alvosDaCarta, agrupar = true) {
     const jogadorDaBaixa = this.estado.jogadores.find(j => j.id === batalha.vezDaBaixa);
     const alvos = jogadorDaBaixa?.ehHumano && !batalha.cartas.janela ? new Set(this.estado.alvosDaBaixa(jogadorDaBaixa.id)) : new Set();
     return [batalha.atacantes, batalha.defensores].map((ids, lado) => {
-      const unidades = tropas.filter(u => ids.includes(u.jogadorId))
+      const ladoAtual = tropas.filter(u => ids.includes(u.jogadorId));
+      const pilhas = new Map();
+      const grupos = new Map();
+      const compactar = agrupar && ladoAtual.length >= 6 && !batalha.escolhaHabilidade &&
+        !ladoAtual.some(u => alvos.has(u) || alvosDaCarta.includes(u));
+      const unidades = ladoAtual.filter(u => {
+        const c = batalha.cartas;
+        if (!compactar || !u.jogadorId || u.heroi || u.armado || u.ferimentos ||
+            c.bloqueadas.has(u.id) || c.silenciadas?.has(u.id) || c.escudos?.has(u.id) || c.banidas?.has(u.id)) return true;
+        const chave = JSON.stringify([u.jogadorId, u.tipo, u.nome, u.invocador, u.nivel, u.forca, u.dados, u.vida]);
+        if (!grupos.has(chave)) {
+          grupos.set(chave, u);
+          pilhas.set(u, [u.id]);
+          return true;
+        }
+        pilhas.get(grupos.get(chave)).push(u.id);
+        return false;
+      })
         .flatMap(u => u.jogadorId === 0 ? Array(u.dados).fill(u) : [u]);
+      // Cada exército ocupa sua metade, com as filas maiores perto do centro.
+      const total = unidades.length;
+      const colunas = total <= 4 ? total : Math.ceil(Math.sqrt(total * 1.5));
+      const linhas = total ? Math.ceil(total / colunas) : 1;
+      const passo = total <= 3 ? 15 : total === 4 ? 12 : Math.min(37 / colunas, 20 / linhas);
+      const escala = passo / 15;
       return unidades.map((unidade, indice) => {
         const id = unidade.jogadorId;
         const jogador = this.estado.jogadores.find(j => j.id === id);
-        const x = centro.x + (indice - (unidades.length - 1) / 2) * 15;
-        const y = centro.y + (lado ? 10 : -10);
+        const linha = Math.floor(indice / colunas);
+        const naFila = Math.min(colunas, total - linha * colunas);
+        const x = centro.x + (indice % colunas - (naFila - 1) / 2) * passo;
+        const y = centro.y + (lado ? 1 : -1) * (total <= 3 ? 10 : 1 + (linha + .5) * passo);
+        // O grupo externo mantém a escala durante a animação de invocação.
+        const ajustar = html => escala === 1 ? html :
+          `<g transform="translate(${x} ${y}) scale(${escala}) translate(${-x} ${-y})">${html}</g>`;
         const baixa = alvos.has(unidade);
         const alvoDeCarta = alvosDaCarta.includes(unidade);
         const transformada = !batalha.encerrada && (id === 0 ? indice < batalha.cartas.fichasTransformadas : batalha.cartas.bloqueadas.has(unidade.id));
@@ -3100,7 +3225,8 @@ TD.Interface = class Interface {
         const sapo = hex && !pendente;
         const protecao = !batalha.encerrada && (batalha.cartas.escudos?.has(unidade.id) ? "Escudo Divino"
           : batalha.cartas.banidas?.has(unidade.id) ? "Banimento" : "");
-        const dadosFicha = (protecao ? `data-magia-ativa="${protecao}" ` : "") + `data-unidade="${unidade.id}"` + (pendente ? ` data-hex-pendente="${unidade.id}"` : "");
+        const dadosFicha = (protecao ? `data-magia-ativa="${protecao}" ` : "") + `data-unidade="${unidade.id}"` +
+          (unidade.heroi ? ` data-ferimentos="${unidade.ferimentos || 0}"` : "") + (pendente ? ` data-hex-pendente="${unidade.id}"` : "");
         const icone = sapo ? "ic-sapo" : unidade.invocador && !transformada ? `ic-inv-${arteInvocacao[unidade.nome]}`
           : unidade.metamorfose ? "ic-metamorfose" : unidade.avatar ? "ic-avatar" : unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : id === 0 ? "ic-ovelha" : matchMedia("(max-width: 760px)").matches && !transformada
           ? TD.iconeDaMiniatura(unidade.armado ? "operario" : unidade.tipo, nivel)
@@ -3109,7 +3235,9 @@ TD.Interface = class Interface {
           this.formasPendentes?.get(unidade.id)?.batalha === batalha;
         const efeito = (!pendente && !batalha.encerrada && batalha.cartas.silenciadas?.get(unidade.id)) || (transformada ? "Polimorfo" : unidade.armado ? "Apelo às Armas" : "");
         const descricao = protecao ? " · " + protecao : transformada ? " · Polimorfo, em forma de ovelha" : efeito ? ` · ${efeito}` : "";
-        const nome = `${this.estado.rotuloDaTropa(unidade, nivel)} · ${this.nomeDoJogador(id)}${descricao}`;
+        const pilha = pilhas.get(unidade);
+        const quantidade = pilha?.length > 1 ? pilha.length : 0;
+        const nome = `${quantidade ? quantidade + " × " : ""}${this.estado.rotuloDaTropa(unidade, nivel)} · ${this.nomeDoJogador(id)}${descricao}`;
         const atributos = alvoDeCarta
           ? `class="tropa-alvo-carta" role="button" tabindex="0" data-combate="alvo-carta" data-id="${unidade.id}" aria-label="Escolher ${nome}"`
           : baixa
@@ -3122,16 +3250,19 @@ TD.Interface = class Interface {
         const sono = efeito === "Sono" ? `<text class="marca-sono" x="${x + 2}" y="${y - 2}" text-anchor="middle" aria-hidden="true">Zzz</text>` : "";
         if (id === 0 && !transformada && !sapo) {
           const raio = id === 0 && unidades.length > 1 ? 7.5 : 10;
-          return `<g ${atributos} ${dadosFicha}><circle cx="${x}" cy="${y}" r="${raio}"/>
-            ${TD.fichaCriatura(unidade, x, y, raio * .9).outerHTML}${sono}${raizes}</g>`;
+          return ajustar(`<g ${atributos} ${dadosFicha}><circle cx="${x}" cy="${y}" r="${raio}"/>
+            ${TD.fichaCriatura(unidade, x, y, raio * .9).outerHTML}${sono}${raizes}</g>`);
         }
-        return `<g ${atributos} ${dadosFicha}><title>${nome}</title>
+        const contador = quantidade ? `<g transform="translate(${x + 3.5} ${y + 3.5})" pointer-events="none" aria-hidden="true">
+          <rect x="-4" y="-3.8" width="8" height="7.6" rx="3.4" fill="#121722" stroke="#ffda84" stroke-width=".6"/>
+          <text text-anchor="middle" y="1.9" fill="white" font-weight="bold" font-size="${quantidade > 9 ? 5 : 5.6}">${quantidade}</text></g>` : "";
+        return ajustar(`<g ${atributos} ${dadosFicha} ${quantidade ? `data-pilha="${pilha.join(" ")}"` : ""}><title>${nome}</title>
           <circle cx="${x}" cy="${y}" r="${baixa || alvoDeCarta ? 8.5 : 7.5}"/>
           <use href="#${aguardaForma ? TD.iconeDaMiniatura("heroi", unidade.nivel) : icone}" ${aguardaForma ? `data-nova-forma="#${icone}"` : ""}
             x="${x - 7.5}" y="${y - 7.5}" width="15" height="15" color="${jogador?.cor || "#b5ca75"}"
             ${efeito ? `data-efeito-carta="${efeito}"` : ""}/>
-          ${sono}${raizes}${realce}
-          ${baixa ? `<text class="marca-baixa" x="${x}" y="${y + 4}" text-anchor="middle" aria-hidden="true"></text>` : ""}</g>`;
+          ${sono}${raizes}${realce}${contador}
+          ${baixa ? `<text class="marca-baixa" x="${x}" y="${y + 4}" text-anchor="middle" aria-hidden="true"></text>` : ""}</g>`);
       }).join("");
     }).join("");
   }
@@ -3210,7 +3341,7 @@ TD.Interface = class Interface {
     const fichas = [...conteudo.querySelectorAll(".ficha-retirada")];
     conteudo.querySelector("[data-retirada-status]").textContent = "Aplicando as baixas.";
     for (const ficha of fichas) ficha.classList.add("retirando");
-    const animar = !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    const animar = !TD.animacoesReduzidas &&
       fichas.every(ficha => typeof ficha.animate === "function");
     if (animar) {
       await Promise.allSettled(fichas.map(async (ficha, i) => ficha.animate([
@@ -3224,7 +3355,7 @@ TD.Interface = class Interface {
     this.estado.confirmarRetiradaOperarios();
   }
 
-  painelBatalha(batalha) {
+  painelBatalha(batalha, curaAtiva) {
     const participantes = this.estado.participantesDaBatalha();
     const etapa = batalha.tipoAtaque || this.estado.proximoAtaque().tipo;
     const { janela } = batalha.cartas;
@@ -3235,15 +3366,16 @@ TD.Interface = class Interface {
     const perfilCarta = perfilCartaCombate(cartaSelecionada);
     const explicacao = cartaSelecionada?.natureza ? "2 entes por floresta não esgotada. Corpo a corpo · Força 2." :
       cartaSelecionada?.sombra ? "Marque um inimigo. A cada rodada, 1 ou 2 causa uma baixa." : perfilCarta?.texto;
+    const previaCura = perfilCarta?.tipo === "cura" && curaAtiva !== nomeAlvo;
     const alvosDaCarta = ["unidade", "cura", "faccao"].includes(perfilCarta?.tipo)
       ? cartaSelecionada.alvos.map(a => a.unidade ?? a.fichas?.[0] ?? (perfilCarta.tipo === "cura" ? a.jogadorId : a)) : [];
     const instrucao = cartaSelecionada?.antecipada ? "Avançar encerra a escolha atual." : ({
       unidade: "Toque em uma unidade destacada no mapa.",
       casa: "Toque em uma casa destacada.",
       vento: "Escolha uma casa destacada.",
-      cura: "Toque no dado de dano ou no brasão para evitar uma baixa, ou no herói ferido para curá-lo.",
+      cura: "Toque em um alvo destacado.",
       faccao: "Toque no brasão destacado.",
-      direto: cartaSelecionada?.custo === 0 ? "Invocação gratuita." : cartaSelecionada?.heroi ? "Escolha cartas para pagar." : "Confirme para usar a carta."
+      direto: cartaSelecionada?.custo === 0 ? "Invocação gratuita." : cartaSelecionada?.heroi ? "Escolha cartas para pagar." : ""
     })[perfilCarta?.tipo];
     const nomesDasEtapas = { distancia: "À distância", voadora: "Aéreo", infantaria: "Corpo a corpo" };
     const jogadores = this.estado.jogadores.filter(j => batalha.ids.includes(j.id))
@@ -3286,7 +3418,8 @@ TD.Interface = class Interface {
       const evitadas = adversario?.baixasEvitadas || 0;
       let dados = ataque ? this.resultadosDosDados(ataque, evitadas, adversario?.evitadasPorAura) : "";
       const bloqueios = this.selados.get(ataque);
-      const alvoCura = perfilCarta?.tipo === "cura" && alvosDaCarta.includes(adversario?.jogadorId);
+      const alvoCura = perfilCarta?.tipo === "cura" &&
+        cartaSelecionada.alvos.some(a => !a.unidade && a.jogadorId === adversario?.jogadorId);
       const invisiveis = this.invisiveis.get(ataque);
       const protecoes = this.protecoesNosDados.get(ataque);
       if (protecoes?.size || bloqueios?.size || invisiveis || alvoCura || ataque?.curasNosDados) {
@@ -3312,6 +3445,7 @@ TD.Interface = class Interface {
         });
         if (alvoCura) Array.from(grupo.children).forEach((dado, i) => {
           if (!dado.matches(".acerto")) return;
+          dado.classList.add("dado-curavel");
           dado.insertAdjacentHTML("beforeend", `<button type="button" class="alvo-dado-cura" data-combate="alvo-carta"
             data-id="${adversario.jogadorId}" data-indice="${i}" aria-label="${dado.dataset.baixas ? "Evitar uma de duas baixas" : "Cancelar dado de dano"}"></button>`);
         });
@@ -3369,7 +3503,7 @@ TD.Interface = class Interface {
       const direita = jogadores.length === 2 ? indice === 1 : ataca === humanoAtaca;
       const posicao = direita ? "direita" : "esquerda";
       const habilidades = `<div class="faixa-habilidades-batalha"${selos ? ` role="group" aria-label="Habilidades de ${nome}"` : ' aria-hidden="true"'}>${selos}</div>`;
-      const alvoDeCarta = alvosDaCarta.includes(id);
+      const alvoDeCarta = perfilCarta?.tipo !== "cura" && alvosDaCarta.includes(id);
       const criaturaAtiva = id === 0 && batalha.criatura.tipo === etapa && batalha.criatura.dados > 0;
       const identificacao = id === 0 ? (criaturaAtiva || alvoDeCarta ? nome : "") : this.brasaoDaUnidade(jogador);
       const rotulo = alvoDeCarta
@@ -3416,10 +3550,12 @@ TD.Interface = class Interface {
     let acao = "";
     let continuarEtapa = "";
     let rolagem = "";
-    const avisoDeDevorar = this.avisoDeDevorar(batalha);
+    const cartasRecentes = batalha.cartas.historico.slice(batalha.inicioCartasDaRolagem);
+    const avisoDeDevorar = this.avisoDeDevorar(batalha, cartasRecentes);
     const avisoArea = (batalha.efeitosDeArea || []).map(a => this.avisoDeBatalha(
       `${a.nome} · ${a.acertos ? a.acertos + " de " + a.dados.length + " atingidos" : "Nenhuma unidade atingida"}`,
       jogadores.find(j => j.id === a.jogadorId), "aviso-area")).join("");
+    const agruparAvisos = linhas => linhas ? `<div class="avisos-da-rodada" role="status">${linhas}</div>` : "";
     if (batalha.rolando) {
       acao = '<p role="status">Rolando os dados.</p>';
     } else if (batalha.encerrada) {
@@ -3434,7 +3570,7 @@ TD.Interface = class Interface {
           <div class="resultado-batalha resultado-batalha-${desfecho}">
             <h3 id="titulo-resultado-batalha">${titulo}</h3><span>${this.nomeDoJogador(vencedor)} controlam o campo.</span>
           </div>
-          ${avisoDeDevorar}${avisoArea}
+          ${agruparAvisos(avisoDeDevorar + avisoArea)}
           <div class="cartas-reveladas-batalha recompensa-sobreposta"></div>
           <div class="batalha-controle">${continuar}</div>
         </dialog>`;
@@ -3495,11 +3631,12 @@ TD.Interface = class Interface {
       <span class="face-rolagem face-rolagem-dado">${faceDoDado(4)}</span>
       <span class="face-rolagem face-rolagem-unidade"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-${etapa}"/></svg></span>
       <span class="rotulo-rolagem">${batalha.rolando ? "Rolando" : "Rolar"}</span></button>` : "";
-    const avisos = (sobreposicao ? "" : avisoArea) + this.avisosDaRodada(batalha);
+    const resultados = this.avisosDaRodada(batalha, cartasRecentes);
     const prioridade = batalha.ordemDaRolagem === "prioridade" && !batalha.encerrada
       ? this.avisoDeBatalha("Ataque antecipado pela Peçonha Lenta.", jogadores.find(j => j.id === batalha.peconha.jogadorId)) : "";
-    const acoes = painel || acao || avisos || avisoDeDevorar || prioridade
-      ? `<div class="batalha-acoes">${avisoDeDevorar}${prioridade}${avisos}${painel}${acao ? `<div class="batalha-controle">${acao}</div>` : ""}</div>` : "";
+    const avisos = agruparAvisos((sobreposicao ? "" : avisoDeDevorar + avisoArea) + prioridade + resultados);
+    const acoes = painel || acao || avisos
+      ? `<div class="batalha-acoes">${avisos}${painel}${acao ? `<div class="batalha-controle">${acao}</div>` : ""}</div>` : "";
     const protecao = !batalha.encerrada && !batalha.martelo && etapa === "infantaria" && participantes.some(u => u.tipo === "voadora") && !batalha.cartas.presas.size
       ? '<p class="territorio-resumo">As voadoras ficam protegidas durante o corpo a corpo.</p>' : "";
     const descricaoHabilidade = lados.some(lado => lado.temConsultas)
@@ -3518,12 +3655,12 @@ TD.Interface = class Interface {
       <div class="confronto-batalha">
         ${agruparLados("dadosDoLado", "confronto")}
         ${botaoDeRolar}
-        ${explicacao ? `<div class="explicacao-alvo ${cartaSelecionada.heroi ? "magia-heroi" : "habilidade-jogador"}" role="status">
+        ${explicacao ? `<div class="explicacao-alvo ${previaCura ? "previa-cura " : ""}${cartaSelecionada.heroi ? "magia-heroi" : "habilidade-jogador"}" role="status">
           <strong>${nomeAlvo}</strong>
-          <span>${explicacao}</span><b>${instrucao}</b>
+          <span>${explicacao}</span>${instrucao ? `<b>${instrucao}</b>` : ""}
           ${cartaSelecionada.movimento ? '<button class="btn-avancar" disabled>Mover</button><button class="cancelar-vento">Cancelar</button>'
             : cartaSelecionada.heroi ? '<div class="cartinhas-mana" inert></div><span class="reserva-mana" role="img" hidden></span><button class="btn-avancar" disabled hidden></button>'
-            : '<button type="button" class="btn-avancar" disabled>Confirmar</button>'}</div>` : ""}
+            : `<button type="button" class="btn-avancar" disabled>${instrucao ? "Confirmar" : "Usar"}</button>`}</div>` : ""}
         ${continuarEtapa}
         ${lados.some(lado => lado.cartasDoLado) ? `<div class="cartas-nas-laterais">${agruparLados("cartasDoLado", "cartas-confronto")}</div>` : ""}
       </div>
@@ -3532,9 +3669,9 @@ TD.Interface = class Interface {
       ${descricaoHabilidade}<footer>${protecao}</footer>`;
   }
 
-  avisoDeDevorar({ cartas, rodada, causaDoEncerramento }) {
+  avisoDeDevorar({ cartas, rodada, causaDoEncerramento }, cartasRecentes) {
     const pendente = cartas.pendente?.nome === "Devorar" ? cartas.pendente : null;
-    const jogada = pendente || cartas.historico.findLast(carta => carta.nome === "Devorar" &&
+    const jogada = pendente || cartasRecentes.findLast(carta => carta.nome === "Devorar" &&
       (carta.rodada === Math.max(rodada, cartas.rodada) || causaDoEncerramento === "Devorar" && !carta.cancelada));
     if (!jogada) return "";
     const { jogadorId, alvo, cancelada } = jogada;
@@ -3544,7 +3681,7 @@ TD.Interface = class Interface {
       : pendente ? `${faccao} querem usar Devorar. A unidade escolhida é ${unidade}.`
         : `${faccao} usaram Devorar contra ${unidade}.${causaDoEncerramento === "Devorar" ? " A retirada encerrou a batalha." : ""}`;
     const autor = this.estado.jogadores.find(jogador => jogador.id === (cancelada ? alvo.jogadorId : jogadorId));
-    return `<div class="avisos-da-rodada" role="status">${this.avisoDeBatalha(mensagem, autor, "aviso-devorar")}</div>`;
+    return this.avisoDeBatalha(mensagem, autor, "aviso-devorar");
   }
 
   perfilDasTocas(origens) {
@@ -3655,7 +3792,7 @@ TD.Interface = class Interface {
     return `<p class="aviso-batalha${classe ? ` ${classe}` : ""}"${cor}${status ? ' role="status"' : ""}>${mensagem}</p>`;
   }
 
-  avisosDaRodada({ registroDeBaixas, inicioBaixasDaRolagem, rodada, cartas }) {
+  avisosDaRodada({ registroDeBaixas, inicioBaixasDaRolagem, rodada }, cartasRecentes) {
     const baixas = registroDeBaixas.slice(inicioBaixasDaRolagem);
     const juntar = new Intl.ListFormat("pt-BR");
     const classes = { armado: ["um operário armado", "operários armados"], infantaria: ["uma unidade corpo a corpo", "unidades corpo a corpo"],
@@ -3670,7 +3807,7 @@ TD.Interface = class Interface {
       const perdidas = [...contagem].map(([classe, qtd]) => qtd === 1 ? classes[classe][0] : `${qtd} ${classes[classe][1]}`);
       const nome = this.nomeDoJogador(jogador.id);
       const linhas = perdidas.length ? [this.avisoDeBatalha(`${nome} perderam ${juntar.format(perdidas)}.`, jogador)] : [];
-      const pilhagens = cartas.historico.filter(carta => carta.jogadorId === jogador.id && carta.rodada === rodada && carta.nome === "Pilhagem" && carta.ganhos);
+      const pilhagens = cartasRecentes.filter(carta => carta.jogadorId === jogador.id && carta.rodada === rodada && carta.nome === "Pilhagem" && carta.ganhos);
       if (pilhagens.length) {
         const ouro = pilhagens.reduce((total, carta) => total + carta.ganhos.ouro, 0);
         const madeira = pilhagens.reduce((total, carta) => total + carta.ganhos.madeira, 0);
@@ -3679,7 +3816,7 @@ TD.Interface = class Interface {
       }
       return linhas;
     });
-    return avisos.length ? `<div class="avisos-da-rodada" role="status">${avisos.join("")}</div>` : "";
+    return avisos.join("");
   }
 
   consultarHabilidadeNaBatalha(botao) {
@@ -3773,7 +3910,7 @@ TD.Interface = class Interface {
   animarCartasCompradas({ compras, momento }) {
     const { sorteio, dialogo } = this.combate;
     if (!compras.length || !dialogo.open || !this.estado.batalhaAtual) return;
-    const animar = sorteio.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animar = sorteio.animate && !TD.animacoesReduzidas;
     this.somDaPartida.efeito(!animar && compras.some(c => c.jogadorId === this.jogadorHumano.id)
       ? "revelar-carta" : "cartas");
     const titulo = momento === "vitoria" ? "Recompensa da vitória" : "Cartas da batalha";
@@ -3835,7 +3972,7 @@ TD.Interface = class Interface {
     const { sorteio, dialogo, conteudo } = this.combate;
     const focar = document.activeElement === botao;
     const animar = botao.hasAttribute("data-recolher-carta") && botao.animate &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      !TD.animacoesReduzidas;
     let copia;
     if (animar) {
       const { left, top, width, height } = botao.getBoundingClientRect();
@@ -4031,7 +4168,7 @@ TD.Interface = class Interface {
       confirmar.textContent = j.descarte ? "Descartar" : "Continuar";
       confirmar.disabled = j.descarte;
       if (!j.descarte) lista.className = "cartinhas-mana";
-      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animar = !TD.animacoesReduzidas;
       let indice;
       estado.experiencia.get(j.alvo).mao.forEach((nome, i) => {
         const linha = document.createElement("label");
@@ -4177,7 +4314,7 @@ TD.Interface = class Interface {
         if (ev.pointerId !== e.pointerId) return;
         ficha.onpointermove = ficha.onpointerup = ficha.onpointercancel = ficha.onlostpointercapture = null;
         ficha.classList.remove("arrastando-vento");
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) rastro.remove();
+        if (TD.animacoesReduzidas) rastro.remove();
         else rastro.animate([{ opacity: 1 }, { opacity: 0 }], 260).finished.catch(() => {}).then(() => rastro.remove());
         if (ev.type === "pointerup") {
           const p = local(ev);
@@ -4213,13 +4350,41 @@ TD.Interface = class Interface {
     const lista = painel.querySelector(".cartinhas-mana");
     const id = this.jogadorHumano.id;
     const carta = this.opcaoParaConsulta(this.estado.batalhaAtual.cartas, id, nome);
+    if (painel.classList.contains("previa-cura")) {
+      usar.textContent = "Usar";
+      usar.hidden = usar.disabled = false;
+      painel.escolherAlvo = (id, dado) => {
+        const origem = dado?.closest("[data-dados-batalha]").dataset.dadosBatalha;
+        const indice = dado?.dataset.indice;
+        this.atualizarCombate(nome);
+        const alvo = dado
+          ? conteudo.querySelector(`[data-dados-batalha="${origem}"] .alvo-dado-cura[data-indice="${indice}"]`)
+          : conteudo.querySelector(`.tropa-alvo-carta[data-id="${CSS.escape(id)}"]`);
+        if (alvo) {
+          this.usarCartaDeBatalhaNoAlvo(id, dado ? alvo : null);
+          alvo.focus({ preventScroll: true });
+        }
+      };
+      usar.onclick = () => {
+        this.atualizarCombate(nome);
+        conteudo.querySelector('[data-combate="alvo-carta"]')?.focus({ preventScroll: true });
+      };
+      return;
+    }
     if (carta.movimento) return this.prepararCaminharNoVento(carta, painel, usar, aviso);
     if (carta.antecipada) {
       usar.textContent = nome === "Mira Certeira" ? "Escolher alvo" : "Avançar";
       usar.disabled = false;
-      usar.onclick = () => {
+      const avancar = () => {
         this.cartaDeBatalhaAberta = null;
         this.prosseguirNoCombate(nome);
+      };
+      usar.onclick = avancar;
+      if (nome === "Mira Certeira") painel.escolherAlvo = valor => {
+        avancar();
+        if (this.cartaDeBatalhaAberta === nome && this.estado.batalhaAtual?.cartas.janela?.tipo === "antes-baixa" &&
+            conteudo.querySelector(`.tropa-alvo-carta[data-id="${CSS.escape(valor)}"]`))
+          this.usarCartaDeBatalhaNoAlvo(valor);
       };
       return;
     }
@@ -4227,6 +4392,22 @@ TD.Interface = class Interface {
     const mao = [...this.estado.experiencia.get(id).mao];
     if (carta.sifao) mao.push(carta.sifao);
     const alvos = carta.alvos;
+    if (tipo === "cura") {
+      painel.classList.add("cura-defensiva");
+      const dano = conteudo.querySelector(".alvo-dado-cura");
+      const ferido = alvos.some(a => a.unidade);
+      aviso.textContent = dano && ferido ? "Toque no dado para evitar uma baixa ou no herói ferido para curá-lo."
+        : dano ? "Toque no dado para evitar uma baixa." : ferido ? "Toque no herói ferido para curá-lo." : "";
+      for (const a of alvos) {
+        if (a.unidade || conteudo.querySelector(`.alvo-dado-cura[data-id="${a.jogadorId}"]`)) continue;
+        const opcao = document.createElement("button");
+        opcao.type = "button";
+        opcao.textContent = a.texto;
+        opcao.dataset.combate = "alvo-carta";
+        opcao.dataset.id = a.jogadorId;
+        aviso.append(opcao);
+      }
+    }
     const corrente = carta.area === "corrente";
     const escolhidos = new Map();
     const casas = corrente ? new Set(alvos.map(a => a.territorio)).size : 0;
@@ -4384,7 +4565,8 @@ TD.Interface = class Interface {
     this.combate.sorteio.replaceChildren();
     this.cartaDeBatalhaAberta = nome;
     this.atualizarCombate();
-    this.combate.conteudo.querySelector('[data-combate="alvo-carta"]')?.focus({preventScroll:true});
+    const { conteudo } = this.combate;
+    (conteudo.querySelector(".previa-cura .btn-avancar") || conteudo.querySelector('[data-combate="alvo-carta"]'))?.focus({preventScroll:true});
   }
 
   usarCartaDeBatalhaNoAlvo(id, dado) {
@@ -4401,7 +4583,12 @@ TD.Interface = class Interface {
   opcaoParaConsulta(cartas, id, nome) {
     const atual = cartas.opcoes(id).find(carta => carta.nome === nome);
     if (atual) return atual;
-    if (cartas.proximaCartaDeBaixa(id) === nome) return { nome, alvos: [], antecipada: true };
+    if (cartas.proximaCartaDeBaixa(id) === nome) {
+      const alvos = nome === "Mira Certeira" ? this.estado.batalhaAtual.ataques
+        .filter(a => a.jogadorId && !this.estado.saoAliados(id, a.jogadorId))
+        .flatMap(a => this.estado.alvosDaBaixa(a.jogadorId)) : [];
+      return { nome, alvos, antecipada: true };
+    }
   }
 
   antesDosDados(janela) { return janela.tipo === "inicio" || janela.tipo === "rodada" || janela.tipo === "dados"; }
@@ -4430,12 +4617,63 @@ TD.Interface = class Interface {
     });
   }
 
+  animarGolpesDasTropas(ataques, batalha) {
+    const mapa = this.combate.conteudo.querySelector(".mapa-batalha");
+    const campo = mapa?.querySelector(`[data-territorio="${batalha.campoId}"] > polygon`)?.getBBox();
+    if (!campo) return;
+    const vistas = new Set();
+    for (const { jogadorId, dados } of ataques) {
+      if (!dados.length) continue;
+      const sentido = batalha.atacantes.includes(jogadorId) ? 1 : -1;
+      const tropas = this.estado.unidadesParaAtaque(jogadorId, batalha.tipoAtaque, batalha.ordemDaRolagem);
+      // Criaturas repetem o ID. As primeiras fichas podem estar sob Polimorfo.
+      const criaturas = jogadorId === 0 && tropas.length
+        ? [...mapa.querySelectorAll(seletorFichaDeCombate(tropas[0].id))].slice(batalha.cartas.fichasTransformadas)
+        : null;
+      for (const [i, u] of tropas.entries()) {
+        const ficha = criaturas ? criaturas[i] : mapa.querySelector(seletorFichaDeCombate(u.id));
+        const c = ficha?.querySelector(":scope > circle");
+        if (!c || vistas.has(ficha)) continue;
+        vistas.add(ficha);
+        const x = c.cx.baseVal.value, y = c.cy.baseVal.value;
+        // A baixa ainda será escolhida. Mire na frente do exército rival.
+        const dx = campo.x + campo.width / 2 - x;
+        const dy = campo.y + campo.height / 2 + sentido * 6 - y;
+        const angulo = Math.atan2(dy, dx) * 180 / Math.PI;
+        const tiro = u.tipo === "distancia";
+        const distancia = Math.hypot(dx, dy);
+        const efeito = document.createElementNS(mapa.namespaceURI, "g");
+        efeito.setAttribute("transform", `translate(${x} ${y}) rotate(${angulo})`);
+        efeito.setAttribute("pointer-events", "none");
+        efeito.setAttribute("aria-hidden", "true");
+        efeito.classList.add(tiro ? "disparo-tropa" : "golpe-tropa");
+        efeito.innerHTML = tiro
+          ? '<path d="M-12 0L-3 -0.7L-4 -2L1 0L-4 2L-3 .7Z" fill="#fff4b0" stroke="#a75916" stroke-width=".35"/>'
+          : '<path d="M0 -8Q10 -2 1 8Q6 0 0 -8Z" fill="#fffce3" stroke="#eab959" stroke-width=".45"/>';
+        mapa.append(efeito);
+        const avanco = Math.min(4, distancia * .32);
+        const mover = n => `translateX(${n}px)`;
+        efeito.firstElementChild.animate([
+          { transform: mover(tiro ? 0 : avanco) + (tiro ? "" : " rotate(-45deg)"), opacity: 0 },
+          { opacity: 1, offset: .22 },
+          { opacity: 1, offset: .74 },
+          { transform: mover(tiro ? distancia : avanco + 5) + " rotate(0deg)", opacity: 0 }
+        ], { duration: 340, easing: "ease-out" }).finished.catch(() => {}).then(() => efeito.remove());
+        if (!tiro && distancia) ficha.animate([
+          { translate: "0 0" },
+          { translate: `${dx * avanco / distancia}px ${dy * avanco / distancia}px`, offset: .4 },
+          { translate: "0 0" }
+        ], { duration: 320, easing: "ease-in-out" });
+      }
+    }
+  }
+
   async animarDadosBatalha(ataques) {
     const duracao = 360;
     const batalha = this.estado.batalhaAtual;
     await this.filaDePontos;
     this.somDaPartida.rolar(true);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (TD.animacoesReduzidas) return;
     const animacoes = [], lancamentos = [], impactos = [];
     let tocouRerrolagem = false;
     for (const { jogadorId, dados, dadosIniciais, forca: base, ataqueDeArea: areaBase, perfisPorDado, indiceExtra, dadosInvocados, indiceHeroi, dadosHeroi = 1, geloTocas = 0, forcaHeroi, areaHeroi, reducao = 0, tocas = 0 } of ataques) {
@@ -4505,41 +4743,9 @@ TD.Interface = class Interface {
       }
     }
     await Promise.all(lancamentos.map(lancar => lancar()));
+    this.animarGolpesDasTropas(ataques, batalha);
     await Promise.all(animacoes.map(girar => girar()));
     await Promise.all(impactos.map(aplicar => aplicar()));
-  }
-
-  montarMiniaturasDasCidades() {
-    const grupo = document.getElementById("miniaturas-cidades");
-    return this.estado.jogadores.flatMap(jogador => {
-      const cidade = [...this.estado.tabuleiro.cidades.values()].find(c => c.faccao === jogador.faccao);
-      if (!cidade) return [];
-      const botao = document.createElement("button");
-      const aliado = this.estado.porEquipes && !jogador.ehHumano && this.estado.saoAliados(jogador.id, this.jogadorHumano.id);
-      botao.type = "button";
-      botao.className = "miniatura-cidade";
-      botao.dataset.vila = jogador.faccao;
-      botao.style.setProperty("--cor-cidade", jogador.cor);
-      botao.setAttribute("aria-label", `Abrir cidade · ${cidade.nome}${aliado ? " · Aliada" : ""}`);
-      botao.setAttribute("aria-haspopup", "dialog");
-      botao.dataset.jogador = jogador.id;
-      botao.innerHTML = `<svg class="miniatura-acao-cidade" viewBox="-11 -11 22 22" fill="none" aria-hidden="true">
-          <circle r="9.5"/>
-          <path class="icone-miniatura-colocar" d="M0 4v-9m-3 3 3-3 3 3M-4 5h8"/>
-        </svg>`;
-      // Dentro do foreignObject do mapa, desenhar diretamente para o WebKit.
-      const brasao = TD.brasao(jogador.faccao);
-      const simbolo = document.getElementById("brasao-" + jogador.faccao);
-      brasao.setAttribute("viewBox", simbolo.getAttribute("viewBox"));
-      brasao.replaceChildren(...simbolo.cloneNode(true).children);
-      botao.prepend(brasao);
-      botao.addEventListener("click", () => {
-        botao.focus({ preventScroll: true });
-        this.estado.eventos.emit("cidade:solicitada", { id: cidade.id });
-      });
-      grupo.querySelector(`[data-cidade-id="${cidade.id}"]`).append(botao);
-      return [botao];
-    });
   }
 
   abrirCidade(id, acao) {
@@ -4557,6 +4763,13 @@ TD.Interface = class Interface {
     this.zoomDaCidade = 100;
     this.vagasDeTreinoSelecionadas.clear();
     this.limparTiposDaCompra();
+    if (this.rascunhoObras && jogador === this.estado.jogadorAtual && this.estado.fase === "compra") {
+      this.modoCidade = "construcao";
+      this.tiposSelecionadosNaCompra = new Set(this.rascunhoObras.tipos);
+      this.equipesDeObra = this.rascunhoObras.equipes;
+      this.fortesMarcados = this.rascunhoObras.fortes;
+      this.rascunhoObras = null;
+    }
     this.cidadeAberta = { cidade, jogador, acao };
     this.atualizarCidade();
     dialogo.showModal();
@@ -4736,12 +4949,6 @@ TD.Interface = class Interface {
     });
   }
 
-  escolherConstrucao() {
-    return this.escolherHabilidade("Construção cooperativa",
-      "Dois operários concluem a obra agora. Você ainda pode treinar, evoluir ou construir com outros operários.",
-      "Normal · 2 ouro e 2 madeira", "Imediata · 3 ouro e 3 madeira");
-  }
-
   async confirmarEvolucoesOuObras() {
     const { dialogo, edificiosPorTipo, encerrarTurno } = this.cartao;
     const jogador = this.cidadeAberta?.jogador;
@@ -4751,7 +4958,8 @@ TD.Interface = class Interface {
         (categoria !== "evolucao" && categoria !== "construcao")) return;
     const tipos = [...this.tiposSelecionadosNaCompra];
     const equipes = categoria === "construcao" ? new Map(this.equipesDeObra) : null;
-    if (this.estado.avaliarSelecaoDeCompra(categoria, tipos, false, equipes).impedimento) return this.atualizarCidade();
+    const fortes = this.fortesMarcados;
+    if (this.estado.avaliarSelecaoDeCompra(categoria, tipos, false, equipes, fortes).impedimento) return this.atualizarCidade();
     const voltas = [];
     if (equipes && this.estado.habilidadeRacial("mortos-vivos")) {
       for (const { id } of [...equipes.values()].flat()) {
@@ -4760,21 +4968,27 @@ TD.Interface = class Interface {
       }
     }
     this.limparTiposDaCompra();
-    if (!this.estado.confirmarSelecaoDeCompra(jogador.id, categoria, tipos, false, equipes)) {
+    const confirmou = this.estado.confirmarSelecaoDeCompra(jogador.id, categoria, tipos, false, equipes, fortes);
+    if (confirmou && categoria === "construcao") this.somDaPartida.serrarMadeira();
+    if (!confirmou) {
+      this.fortesMarcados = fortes;
       for (const tipo of tipos) this.tiposSelecionadosNaCompra.add(tipo);
       if (equipes) this.equipesDeObra = equipes;
       voltas.length = 0;
-    } else if (equipes && tipos.every(tipo => equipes.get(tipo).length === 2)) {
+    } else if (equipes && fortes.every(f => f.equipe.length === 2) && tipos.every(tipo => equipes.get(tipo).length === 2)) {
       this.modoCidade = null;
     }
     for (const { id } of voltas) this.operariosEmTransitoNaCidade.add(id);
     this.atualizarCidade();
     if (!encerrarTurno.hidden) encerrarTurno.focus({ preventScroll: true });
     await this.concluirVoosNaCidade(voltas, "retorno");
+    if (confirmou && this.estado.fase === "compra" && this.estado.jogadorAtual === jogador &&
+        (categoria === "evolucao" || !this.estado.podeFazerCompra()) && !this.cartaAguardandoDecisao &&
+        this.encerrarParticipacao()) dialogo.close();
   }
 
   prepararVooDoOperario(ficha) {
-    if (!ficha || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!ficha || TD.animacoesReduzidas) return;
     const origem = ficha.getBoundingClientRect();
     if (!origem.width) return;
     const copia = ficha.cloneNode(true);
@@ -4846,11 +5060,30 @@ TD.Interface = class Interface {
     }
   }
 
+  retirarForteMarcado(fortes, indice) {
+    fortes.splice(indice, 1);
+    // Se abriu uma vaga, o forte restante já não precisa substituir outro.
+    if (fortes.length && this.estado.fortesDoJogador(this.estado.jogadorAtual.id).length < TD.Construcoes.limiteFortes)
+      fortes[0].substituirId = undefined;
+  }
+
+  mostrarFortesNoMapa() {
+    const marcados = this.escolhendoForte ? this.rascunhoObras?.fortes || [] : [];
+    this.estado.eventos.emit("forte:previa", new Map(marcados.map(f => [f.equipe[0].id, f.equipe])));
+  }
+
+  operariosLivresParaForte(fortes) {
+    const ocupados = new Set(fortes.flatMap(f => f.equipe));
+    return this.estado.operariosParaConstruirForte().filter(o =>
+      !ocupados.has(o) && this.estado.substituicoesParaObra(o.territorioId, fortes)?.length !== 0);
+  }
+
   escolherLocalDoForte(focarLocal) {
     const jogador = this.cidadeAberta?.jogador;
     if (!jogador?.ehHumano || jogador !== this.estado.jogadorAtual || !this.cartao.dialogo.open) return;
-    const [local] = this.estado.locaisParaConstruirForte();
+    const local = this.operariosLivresParaForte(this.fortesMarcados)[0]?.territorioId;
     if (!local) return;
+    this.rascunhoObras = { tipos: [...this.tiposSelecionadosNaCompra], equipes: new Map(this.equipesDeObra), fortes: this.fortesMarcados };
     this.cartao.dialogo.close();
     this.cidadeAberta = null;
     if (!this.escolhendoForte) this.estado.eventos.emit("forte:alternar-escolha");
@@ -4876,6 +5109,7 @@ TD.Interface = class Interface {
   }
 
   limparTiposDaCompra() {
+    this.fortesMarcados = [];
     this.tiposSelecionadosNaCompra.clear();
     this.equipesDeObra.clear();
   }
@@ -4892,7 +5126,7 @@ TD.Interface = class Interface {
     }
     const proposta = new Map(this.equipesDeObra).set(tipo, [...equipe, livre]);
     const adicionar = !equipe.length || (equipe.length === 1 && livre &&
-      !this.estado.avaliarSelecaoDeCompra("construcao", [...proposta.keys()], false, proposta).impedimento);
+      !this.estado.avaliarSelecaoDeCompra("construcao", [...proposta.keys()], false, proposta, this.fortesMarcados).impedimento);
     const mover = adicionar ? [livre] : equipe;
     const origem = adicionar ? "disponivel" : "obra";
     const destino = adicionar ? "obra" : "disponivel";
@@ -4998,7 +5232,7 @@ TD.Interface = class Interface {
         this.somDaPartida.efeito("revelar-carta");
         await new Promise(resolve => setTimeout(resolve, 1800));
         if (!aviso.open) return;
-        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           await cartas.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(28px) scale(.84)" }],
             { duration: 240, fill: "forwards" }).finished;
         }
@@ -5040,8 +5274,10 @@ TD.Interface = class Interface {
     const recrutando = modo === "recrutamento";
     const construindo = modo === "construcao";
     const selecao = recrutando ? [...this.vagasDeTreinoSelecionadas.values()] : [...this.tiposSelecionadosNaCompra];
-    const avaliacao = selecao.length ? (recrutando ? this.estado.avaliarRecrutamento(selecao)
-      : this.estado.avaliarSelecaoDeCompra(MODOS_DA_CIDADE[modo].categoria, selecao, false, construindo ? this.equipesDeObra : null)) : null;
+    const fortes = construindo ? this.fortesMarcados : [];
+    const quantidade = selecao.length + fortes.length;
+    const avaliacao = quantidade ? (recrutando ? this.estado.avaliarRecrutamento(selecao)
+      : this.estado.avaliarSelecaoDeCompra(MODOS_DA_CIDADE[modo].categoria, selecao, false, construindo ? this.equipesDeObra : null, fortes)) : null;
     const avisos = { recursos: "Saldo insuficiente para a seleção.", reserva: "A seleção excede a reserva da classe.",
       operarios: "Faltam operários na cidade para as obras marcadas.", indisponivel: "Há opções indisponíveis na seleção." };
     const orcamentoInsuficiente = construindo && avaliacao?.impedimento === "recursos";
@@ -5053,7 +5289,7 @@ TD.Interface = class Interface {
       const tipo = botao.dataset.modoCidade;
       const { rotulo, confirmar } = MODOS_DA_CIDADE[tipo];
       const ativo = tipo === modo;
-      const confirma = ativo && selecao.length > 0;
+      const confirma = ativo && quantidade > 0;
       const aviso = confirma ? avisoDaSelecao : "";
       botao.toggleAttribute("data-confirmar-compra", confirma);
       if (confirma) {
@@ -5072,8 +5308,8 @@ TD.Interface = class Interface {
       if (legenda.textContent !== texto) legenda.textContent = texto;
     }
     const custo = avaliacao?.custo || {};
-    const recursos = { madeira: custo.madeira || 0, ouro: custo.ouro || 0, operario: construindo ? [...this.equipesDeObra.values()].flat().length : 0 };
-    const rotulo = construindo && selecao.length ? `Total · ${selecao.length} ${selecao.length === 1 ? "obra" : "obras"}` : "Total";
+    const recursos = { madeira: custo.madeira || 0, ouro: custo.ouro || 0, operario: construindo ? [...this.equipesDeObra.values()].flat().length + fortes.flatMap(f => f.equipe).length : 0 };
+    const rotulo = construindo && quantidade ? `Total · ${quantidade} ${quantidade === 1 ? "obra" : "obras"}` : "Total";
     const mensagem = `<span>${rotulo}</span>${iconesDoCusto(recursos, { exibirZeros: true })}`;
     if (totalCompra.innerHTML !== mensagem) totalCompra.innerHTML = mensagem;
     return avisoDaSelecao;
@@ -5643,7 +5879,7 @@ TD.Interface = class Interface {
     if (!construindo && !evoluindo) this.limparTiposDaCompra();
     if (!evoluindo) this.evolucaoConsultada = null;
 
-    painelConstruir.hidden = !escolhendoCompra && !(continuarObras && this.tiposSelecionadosNaCompra.size);
+    painelConstruir.hidden = !escolhendoCompra && !(continuarObras && (this.tiposSelecionadosNaCompra.size || this.fortesMarcados.length));
     painelEvoluir.hidden = !escolhendoCompra;
     modoRecrutamento.hidden = !escolhendoCompra;
     const colocacaoFinalizada = colocacao && !estado.obrasDaCidadeParaConcluir().length &&
@@ -5659,7 +5895,37 @@ TD.Interface = class Interface {
     }
     totalCompra.hidden = !escolhendoCompra && !construindo;
     orientacao.hidden = !compra && !colocacao;
-    construirForte.hidden = !construindo || (!forte && !consultarForte);
+    const marcados = this.fortesMarcados;
+    const existentes = estado.fortesDoJogador(jogador.id).filter(f => !marcados.some(m => m.substituirId === f.id));
+    const lista = [...existentes, ...marcados];
+    const adicionar = construindo && forte && this.operariosLivresParaForte(marcados).length;
+    construirForte.hidden = !existentes.length && !adicionar && !consultarForte;
+    construirForte.disabled = !construindo || (!adicionar && !consultarForte);
+    construirForte.classList.toggle("com-fortes", Boolean(existentes.length));
+    const desenho = construirForte.querySelector("svg:not(.clareira-cidade)");
+    desenho.setAttribute("viewBox", "0 0 " + (40 * Math.max(1, existentes.length)) + " 40");
+    desenho.innerHTML = existentes.length ? existentes.map((f, i) =>
+      `<use href="#ic-forte" width="40" height="40" x="${40*i}"/>`).join("") : '<use href="#ic-forte"/>';
+    const legendaForte = construirForte.querySelector(".cidade-lote-rotulo");
+    legendaForte.textContent = !lista.length ? "Construir Forte" : adicionar ? (lista.length === 1 ? "+ Forte" : "Substituir") : existentes.length === 1 ? "Forte" : "Fortes";
+    construirForte.title = existentes.map(f => this.nomeDoCampo(f.territorioId) + (estado.obraEmAndamento(f) ? " · em construção" : "")).join("\n");
+    for (const anterior of this.cartao.fortesCidade.querySelectorAll("[data-retirar-forte], .subtotal-fortes")) anterior.remove();
+    marcados.forEach((f, i) => {
+      const botao = document.createElement("button");
+      botao.type = "button";
+      botao.dataset.retirarForte = i;
+      botao.title = "Cancelar forte · " + this.nomeDoCampo(f.territorioId) + " (" + f.territorioId + ")";
+      botao.setAttribute("aria-label", botao.title);
+      botao.setAttribute("aria-pressed", "true");
+      botao.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><use class="forte-marcado" href="#ic-forte' + (f.equipe.length === 2 ? "" : "-em-obras") + '"/></svg>';
+      this.cartao.fortesCidade.insertBefore(botao, construirForte);
+    });
+    if (marcados.length) {
+      const { custo } = estado.avaliarSelecaoDeCompra("construcao", [], false, null, marcados);
+      const destino = marcados.length === 1 ? this.cartao.fortesCidade.querySelector("[data-retirar-forte]") : this.cartao.fortesCidade;
+      destino.insertAdjacentHTML("beforeend",
+        '<span class="cidade-custo-recrutar subtotal-fortes">' + iconesDoCusto(custo) + '</span>');
+    }
     construirForte.toggleAttribute("data-construcao-bloqueada", consultarForte);
     edificiosPorTipo.classList.toggle("cidade-em-compra", compra);
     edificiosPorTipo.classList.toggle("construcao-ativa", construindo);
@@ -5829,7 +6095,9 @@ TD.Interface = class Interface {
 
   avisoDaCidade(jogador, compra) {
     if (!jogador.ehHumano) return compra ? "O computador está no Fortalecimento." : "O computador está na colocação.";
-    if (this.escolhendoForte) return "Escolha um local destacado e confirme junto ao operário. Volte à cidade para cancelar.";
+    if (this.escolhendoForte) return this.estado.operariosParaConstruirForte().some(o => this.estado.podeCooperar(o.territorioId))
+      ? "Com dois operários, toque outra vez para concluir de imediato e mais uma para cancelar. Volte por Fortalecer."
+      : "Toque no operário para marcar ou desmarcar um forte. Volte por Fortalecer.";
     if (compra) {
       if (this.estado.podeFortalecerNaCidade()) return "";
       return this.estado.podeConsultarCustoDeConstrucao() ? "Abra sua cidade para consultar o custo das obras."
@@ -5912,55 +6180,200 @@ TD.Interface = class Interface {
     }
   }
 
-  oferecerAltarDeChamas() {
+  oferecerAltarDeChamas(alvoIA, resultadoIA) {
     const estado = this.estado;
-    const alvos = estado.alvosDoAltar();
+    const alvos = alvoIA ? [alvoIA] : estado.alvosDoAltar();
+    const esperar = ms => new Promise(resolve => setTimeout(resolve, ms));
     if (!alvos.length || document.querySelector(".altar-decisao[open]")) return;
     const painel = document.createElement("dialog");
     painel.className = "painel-herois pagamento-mana visao-distante altar-decisao";
-    painel.innerHTML = "<h2>Altar de Chamas</h2><p>Escolha uma tropa inimiga. Com 1 ou 2 no dado, você pode trocá-la por uma sua da mesma classe.</p><div></div><footer></footer>";
+    painel.innerHTML = "<h2>Altar de Chamas</h2><p>Toque na ficha ou no retrato. Se tirar 1 ou 2, você pode trocar a tropa por uma sua da mesma classe.</p><div></div><footer></footer>";
     const lista = painel.querySelector("div");
     const sair = document.createElement("button");
     sair.textContent = "Passar";
     sair.onclick = () => painel.close();
     painel.querySelector("footer").append(sair);
-    painel.onclose = () => { estado.altarResolvido = true; painel.remove(); };
+    if (alvoIA) {
+      painel.querySelector("h2").textContent = "Altar de Chamas · IA";
+      painel.querySelector("p").textContent = "A IA escolheu esta tropa para converter.";
+      painel.querySelector("footer").hidden = true;
+      painel.oncancel = e => e.preventDefault();
+    }
+    const mapa = this.el.tabuleiro;
+    const area = mapa.parentElement;
+    const destaque = document.createElementNS(mapa.namespaceURI, "g");
+    destaque.setAttribute("class", "selecao-altar");
+    destaque.setAttribute("pointer-events", "none");
+    destaque.setAttribute("aria-hidden", "true");
+    destaque.innerHTML = `
+      <circle r="21" fill="none" stroke="#241807" stroke-width="6"/>
+      <circle r="21" fill="none" stroke="#ffdc66" stroke-width="3.5"/>
+      <circle cx="15" cy="-15" r="9" fill="#ffdc66" stroke="#241807" stroke-width="1.5"/>
+      <path d="M10.5 -15l3 3 6-7" fill="none" stroke="#241807" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const lugar = document.createComment("tabuleiro");
+    const { scrollLeft, scrollTop } = area;
+    const render = this.renderTabuleiro;
+    const zoom = render.zoom;
+    const ficha = u => mapa.querySelector('[data-unidade-id="' + u.id + '"]');
+    const opcoes = new Map();
+    area.before(lugar);
+    lista.before(area);
+    const selecionar = e => {
+      if (!mapa.contains(e.target)) return;
+      if (e.type === "keydown" && !["Enter", " "].includes(e.key)) return;
+      const unidade = e.target.closest("[data-unidade-id]");
+      if (e.type === "pointerdown" && !unidade) return;
+      e.stopPropagation();
+      if (e.type === "click" || e.type === "keydown") {
+        e.preventDefault();
+        if (!alvoIA && rolar.isConnected) opcoes.get(unidade?.dataset.unidadeId)?.click();
+      }
+    };
+    for (const tipo of ["click", "dblclick", "pointerdown", "keydown"]) painel.addEventListener(tipo, selecionar, true);
+    painel.onclose = () => {
+      estado.altarResolvido = true;
+      mapa.querySelectorAll(".alvo-altar").forEach(f => f.classList.remove("alvo-altar", "classe-alvo"));
+      destaque.remove();
+      lugar.replaceWith(area);
+      render._ajustarZoom(zoom);
+      area.scrollTo(scrollLeft, scrollTop);
+      painel.remove();
+    };
+    const rolar = document.createElement("button");
+    rolar.textContent = "Rolar dado";
+    rolar.disabled = true;
+    sair.after(rolar);
     for (const alvo of alvos) {
       const botao = document.createElement("button");
       const t = estado.tabuleiro.obter(alvo.territorioId);
-      const local = t.id === estado.altarDeChamas ? "Altar" : TD.TERRENOS[t.tipo].curto;
-      botao.textContent = TD.Combate.nomeDaUnidade(alvo.tipo) + " " + alvo.numero + " · " + local + " " + t.id;
-      botao.onclick = async () => {
-        const resultado = estado.tentarConversao(alvo);
+      const local = t.id === estado.altarDeChamas ? "Altar" : t.tipo === "vazio" ? "Campo" : TD.TERRENOS[t.tipo].curto;
+      botao.setAttribute("aria-label", TD.Combate.nomeDaUnidade(alvo.tipo) + " " + alvo.numero + " · " + local + " " + t.id);
+      const jogador = estado.jogadores.find(j => j.id === alvo.jogadorId);
+      const icone = this.iconeDaTropa(alvo, jogador, estado.perfilUnidade(alvo.tipo, jogador.id).nivel);
+      botao.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#' + icone + '"/></svg>';
+      botao.setAttribute("aria-pressed", "false");
+      botao.onclick = () => {
+        lista.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+        botao.setAttribute("aria-pressed", "true");
+        mapa.querySelector(".classe-alvo")?.classList.remove("classe-alvo");
+        const atual = ficha(alvo);
+        destaque.remove();
+        if (atual) {
+          atual.classList.add("classe-alvo");
+          const { x, y, width, height } = atual.getBBox();
+          destaque.setAttribute("transform", `translate(${x + width / 2} ${y + height / 2}) scale(${Math.max(width, height) / 40})`);
+          atual.parentElement.append(destaque);
+        }
+        const topo = botao.getBoundingClientRect().top - lista.getBoundingClientRect().top + lista.scrollTop;
+        if (topo < lista.scrollTop || topo + botao.offsetHeight > lista.scrollTop + lista.clientHeight) {
+          lista.scrollTop = topo - (lista.clientHeight - botao.offsetHeight) / 2;
+        }
+        render.enquadrarTerritorio(t.id, Math.max(area.clientWidth < 330 ? 420 : 320, render.zoom));
+        rolar.disabled = false;
+        rolar.onclick = tentar;
+      };
+      const tentar = async () => {
+        const resultado = resultadoIA || estado.tentarConversao(alvo);
+        rolar.remove();
         if (!resultado) return painel.close();
         this.somDaPartida.rolar();
         const dado = document.createElement("span");
         dado.className = "dado-batalha";
-        lista.replaceChildren(dado);
+        botao.disabled = true;
+        lista.replaceChildren(botao, dado);
+        lista.scrollTop = 0;
+        painel.querySelector("p").textContent = alvoIA ? "A IA está rolando o dado…" : "Rolando…";
         sair.disabled = true;
-        await girarDado(dado, 0, 500);
+        await girarDado(dado, 0, 760);
         if (!painel.open) return;
         sair.disabled = false;
-        lista.replaceChildren();
-        painel.querySelector("p").textContent = "🎲 " + resultado.dado + " · " + botao.textContent +
-          (resultado.converter ? ". Converter esta tropa?" : ". A tentativa falhou.");
+        dado.innerHTML = faceDoDado(resultado.dado);
+        dado.classList.toggle("acerto", Boolean(resultado.converter));
+        painel.querySelector("p").textContent = "Dado " + resultado.dado +
+          (resultado.converter ? (alvoIA ? " · A IA conseguiu!" : ". Converter esta tropa?") : ". A tentativa falhou.");
+        if (alvoIA) {
+          await esperar(resultado.converter ? 950 : 1500);
+          if (!resultado.converter) return painel.close();
+        }
         sair.textContent = resultado.converter ? "Recusar" : "Continuar";
         if (resultado.converter) {
           const aceitar = document.createElement("button");
           aceitar.textContent = "Converter";
-          aceitar.onclick = () => {
-            resultado.converter();
+          aceitar.onclick = async () => {
+            aceitar.disabled = sair.disabled = true;
+            painel.oncancel = e => e.preventDefault();
+            const animar = !TD.animacoesReduzidas;
+            destaque.remove();
+            const antiga = ficha(alvo);
+            render.enquadrarTerritorio(t.id, Math.max(area.clientWidth < 330 ? 420 : 320, render.zoom));
+            const nova = resultado.converter();
+            const chegada = nova && ficha(nova);
+            const retrato = botao.querySelector("use");
+            if (nova) {
+              this.somDaPartida.magia("Conversão do Altar");
+              const dono = estado.jogadorAtual;
+              const nivel = estado.perfilUnidade(nova.tipo, dono.id).nivel;
+              const convertido = retrato.cloneNode(false);
+              convertido.setAttribute("href", "#" + this.iconeDaTropa(nova, dono, nivel));
+              retrato.before(convertido);
+              botao.setAttribute("aria-label", estado.rotuloDaTropa(nova, nivel));
+              if (!animar || !antiga || !chegada) retrato.remove();
+            }
+            if (animar && antiga && chegada) {
+              painel.querySelector("p").textContent = "Convertendo…";
+              const duracao = 1150;
+              const cor = chegada.getAttribute("color");
+              const origem = antiga.getAttribute("color");
+              const transicao = { duration: duracao, easing: "ease-in-out" };
+              const efeitos = [chegada.animate([
+                { color: origem, filter: "brightness(1)" },
+                { color: "#ffca68", filter: "brightness(1.2) drop-shadow(0 0 3px #ffbd50)" },
+                { color: cor, filter: "brightness(1)" }
+              ], { ...transicao, id: "altar-conversao" })];
+              efeitos.push(retrato.animate([{ opacity: 1 }, { opacity: 0 }],
+                { ...transicao, id: "altar-retrato", fill: "forwards" }));
+              // Se os níveis diferirem, dissolva a antiga divisa sobre a nova.
+              let divisa;
+              if (antiga.getAttribute("href") !== chegada.getAttribute("href")) {
+                divisa = chegada.cloneNode(false);
+                divisa.removeAttribute("data-unidade-id");
+                divisa.setAttribute("href", antiga.getAttribute("href"));
+                divisa.setAttribute("color", origem);
+                divisa.setAttribute("pointer-events", "none");
+                chegada.after(divisa);
+                efeitos.push(divisa.animate([{ opacity: 1 }, { opacity: 0 }], { ...transicao, fill: "forwards" }));
+              }
+              await Promise.allSettled(efeitos.map(efeito => efeito.finished));
+              retrato.remove();
+              divisa?.remove();
+            }
+            if (alvoIA) {
+              painel.querySelector("p").textContent = "Tropa convertida pela IA.";
+              await esperar(700);
+            } else if (nova) {
+              painel.querySelector("p").textContent = "Tropa convertida.";
+              await esperar(500);
+            }
             this.atualizarJogadores();
             this.atualizarTurno();
             painel.close();
           };
-          lista.append(aceitar);
+          if (alvoIA) return aceitar.onclick();
+          sair.after(aceitar);
         }
       };
       lista.append(botao);
+      opcoes.set(alvo.id, botao);
+      ficha(alvo)?.classList.add("alvo-altar");
     }
     document.body.append(painel);
     painel.showModal();
+    lista.firstElementChild.click();
+    if (alvoIA) {
+      lista.firstElementChild.disabled = true;
+      const fechado = new Promise(resolve => painel.addEventListener("close", resolve, { once: true }));
+      return esperar(1250).then(() => rolar.onclick()).then(() => fechado);
+    }
   }
 
   escolherCasaDoHeroi(locais) {
@@ -5981,6 +6394,26 @@ TD.Interface = class Interface {
       casa.onclick = () => {
         escolha = destinos[i];
         casas.forEach(c => c.setAttribute("aria-pressed", String(c === casa)));
+        painel.querySelector(".previa-retorno")?.remove();
+        painel.querySelectorAll(".vaga-retorno[transform]").forEach(g => g.removeAttribute("transform"));
+        const r = this.renderTabuleiro, fichas = casa.querySelectorAll(".vaga-retorno");
+        const vagas = r._posicoesEmFileiras(fichas.length + 1);
+        const centro = vaga => ({
+          x: Number(casa.dataset.x) + vaga.dx * r.raio,
+          y: Number(casa.dataset.y) + vaga.dy * r.raio
+        });
+        // Redistribui apenas as cópias do painel, preservando as rotações das peças.
+        fichas.forEach((grupo, indice) => {
+          const caixa = grupo.getBBox(), vaga = vagas[indice + 1];
+          const { x, y } = centro(vaga);
+          const escala = vaga.tamanho * r.raio / Math.max(caixa.width, caixa.height, 1);
+          grupo.setAttribute("transform", `translate(${x} ${y}) scale(${escala}) translate(${-caixa.x - caixa.width / 2} ${-caixa.y - caixa.height / 2})`);
+        });
+        const lado = vagas[0].tamanho * r.raio;
+        const { x, y } = centro(vagas[0]);
+        casa.insertAdjacentHTML("beforeend", `<use class="previa-retorno" aria-hidden="true"
+          href="#${TD.iconeDaMiniatura("heroi", h.nivel)}" color="${e.jogadorAtual.cor}"
+          x="${x - lado / 2}" y="${y - lado / 2}" width="${lado}" height="${lado}"/>`);
         painel.querySelector("output").textContent = escolha.id === cidade ? "Cidade · " + this.nomeDoCampo(cidade) : escolha.nome;
         confirmar.disabled = false;
       };
@@ -5993,7 +6426,14 @@ TD.Interface = class Interface {
     });
     voltar.onclick = () => painel.close();
     confirmar.onclick = () => {
-      if (escolha && e.colocarHeroi(escolha.id)) painel.close();
+      if (!escolha || !e.colocarHeroi(escolha.id)) return;
+      painel.close();
+      if (!TD.animacoesReduzidas) {
+        this.renderTabuleiro.svg.animate([
+          { clipPath: "inset(0 44% round 14px)", opacity: .65 },
+          { clipPath: "inset(0 0% round 0px)", opacity: 1 }
+        ], { duration: 360, easing: "ease-out", id: "abrir-mapa-retorno" });
+      }
     };
     painel.onclose = () => painel.remove();
     document.body.append(painel);
@@ -6022,7 +6462,7 @@ TD.Interface = class Interface {
         const copia = f.cloneNode(true);
         copia.removeAttribute("tabindex");
         copia.removeAttribute("role");
-        return copia.outerHTML;
+        return retorno ? `<g class="vaga-retorno">${copia.outerHTML}</g>` : copia.outerHTML;
       }).join("");
       const nome = this.nomeDoCampo(id);
       const destino = retorno || i > 0;
@@ -6054,7 +6494,7 @@ TD.Interface = class Interface {
     const r = this.renderTabuleiro, mapa = r.svg;
     const app = document.getElementById("app");
     const zoom = r.zoom;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (TD.animacoesReduzidas) {
       r.enquadrarTerritorio(destino, zoom);
       return;
     }
@@ -6127,7 +6567,7 @@ TD.Interface = class Interface {
   }
 
   async animarTerremoto(painel) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (TD.animacoesReduzidas) return;
     const alvo = painel.querySelector('.alvos-terremoto [aria-pressed="true"]');
     const cena = document.createElement("div");
     cena.className = "queda-terremoto";
@@ -6349,7 +6789,7 @@ TD.Interface = class Interface {
       try {
         if (!tropa || !this.estado.usarPacto(tropas[tropa.value])) return;
         this.atualizarJogadores();
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           painel.inert = true;
           await this.animarPacto(painel, tropa.nextElementSibling);
         }
@@ -6497,7 +6937,7 @@ TD.Interface = class Interface {
   }
 
   animarRaizes() {
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (!TD.animacoesReduzidas) {
         for (const caminho of this.el.tabuleiro.querySelectorAll(".raiz-ativa path")) {
           const comprimento = caminho.getTotalLength();
           caminho.animate([
@@ -6576,7 +7016,7 @@ TD.Interface = class Interface {
       }
       if (this.painelColeta && estado.fase === "recolha" && estado.jogadorAtual === jogadorAtual && estado.turno === turno) {
         // Dar tempo para ver o conjunto apenas depois do último terreno.
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           await this.efeitoColeta(this.painelColeta.firstElementChild, [], 300);
         }
         const estoque = this.el.jogadores.querySelector(".recursos");
@@ -6586,7 +7026,7 @@ TD.Interface = class Interface {
           this.el.estoqueDestinoColeta.hidden = false;
         }
         const voos = ["ouro", "madeira"].map(recurso => this.enviarLoteColeta(recurso));
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           const fundo = this.painelColeta.querySelector(".fundo-lote-coleta");
           const duracao = Math.max(0, ...this.painelColeta.getAnimations({ subtree: true })
             .filter(a => a.playState === "running" && a.effect.target.matches("svg"))
@@ -6599,7 +7039,7 @@ TD.Interface = class Interface {
         }
         await Promise.all(voos);
         this.ganhosExibidos = estado.ganhosDaColetaAutomatica;
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           await this.efeitoColeta(this.painelColeta, [{ opacity: 1 }, { opacity: 0 }], 180);
         }
       }
@@ -6649,7 +7089,7 @@ TD.Interface = class Interface {
     this.ocultarResultadoColeta();
     this.atualizarTurno();
     try {
-      if (ganhos !== this.ganhosExibidos && !estado.reservasNaturais && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (ganhos !== this.ganhosExibidos && !estado.reservasNaturais && !TD.animacoesReduzidas) {
         await this.animarRecursosAoEstoque(ganhos);
       }
     } finally {
@@ -6839,7 +7279,7 @@ TD.Interface = class Interface {
     const destino = estoque.getBoundingClientRect();
     const saldo = this.estado.jogadorAtual.recursos[recurso];
     const final = this.estado.ganhosDaColetaAutomatica[recurso];
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && destino.width && destino.top < innerHeight && destino.bottom > 0) {
+    if (!TD.animacoesReduzidas && destino.width && destino.top < innerHeight && destino.bottom > 0) {
       await Promise.all(icones.map(async (icone, i) => {
         const origem = icone.getBoundingClientRect();
         const x = destino.left + destino.width / 2 - origem.left - origem.width / 2;
@@ -6856,7 +7296,7 @@ TD.Interface = class Interface {
   }
   async apresentarRolagens({ territorio, recurso, rolagens, total }, prepararDados) {
     const espera = ms => new Promise(concluir => setTimeout(concluir, ms));
-    const animar = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animar = !TD.animacoesReduzidas;
     if (this.recolhendoTudo) {
       this.el.resultado.hidden = true;
       if (!this.coletaRapida) await this.renderTabuleiro.acompanharColeta(territorio);
@@ -6915,13 +7355,25 @@ TD.Interface = class Interface {
     this.telaCompacta = celular;
     const dialogo = document.getElementById("consulta-cartas");
     const placar = this.el.jogadores.closest(".painel");
-    const lateral = placar.parentElement;
+
     const botoes = document.querySelector(".consultas-mobile");
     const menu = document.querySelector(".menu-mobile");
     const opcoes = document.getElementById("opcoes-partida");
     const ajustes = document.getElementById("ajustes-partida");
     document.getElementById("abrir-opcoes").onclick = () => ajustes.showModal();
     ajustes.querySelector("header button").onclick = () => ajustes.close();
+    const animacoes = document.getElementById("animacoes-partida");
+    const mostrarAnimacoes = () => {
+      animacoes.textContent = TD.animacoesReduzidas ? "Animações reduzidas" : "Animações completas";
+      animacoes.setAttribute("aria-pressed", !TD.animacoesReduzidas);
+    };
+    mostrarAnimacoes();
+    animacoes.onclick = () => {
+      const valor = TD.animacoesReduzidas ? "completas" : "reduzidas";
+      TD.aplicarAnimacoes(valor);
+      mostrarAnimacoes();
+      try { localStorage.setItem("td.animacoes", valor); } catch { /* Vale nesta partida. */ }
+    };
     ajustes.onkeydown = evento => evento.stopPropagation();
     ajustes.onclick = evento => {
       evento.stopPropagation();
@@ -6946,12 +7398,9 @@ TD.Interface = class Interface {
     });
     const ajustar = () => {
       fecharMenu();
-      if (celular.matches) botoes.before(placar);
-      else {
-        dialogo.close();
-        lateral.prepend(placar);
-      }
+      if (!celular.matches) dialogo.close();
     };
+    botoes.before(placar);
     celular.addEventListener("change", ajustar);
     ajustar();
     dialogo.addEventListener("click", evento => {
@@ -7290,7 +7739,7 @@ TD.Interface = class Interface {
       aviso.textContent = (territorio ? "Terreno conquistado. " : "Carta revelada. ") + mensagem;
       if (!territorio) this.somDaPartida.efeito("revelar-carta");
       else this.somDaPartida.efeito("pontos-vitoria");
-      const animar = painel.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animar = painel.animate && !TD.animacoesReduzidas;
       if (animar) {
         if (territorio) efeito.style.opacity = "0";
         await painel.firstElementChild.animate([

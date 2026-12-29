@@ -394,7 +394,7 @@ TD.CartasBatalha = class CartasBatalha {
       a.baixasSofridas > a.baixasEvitadas + (this.baixasEvitadas.get(a.jogadorId) || 0) &&
       jogo.alvosDaBaixa(a.jogadorId).length).map(a => ({
         id: "baixa-" + a.jogadorId, jogadorId: a.jogadorId,
-        texto: "Evitar 1 baixa · " + this._jogador(a.jogadorId).nome + " · " + TD.CONFIG.faccoes[this._jogador(a.jogadorId).faccao].nome
+        texto: "Evitar 1 baixa · " + TD.CONFIG.faccoes[this._jogador(a.jogadorId).faccao].nome
       }));
     for (const h of unidades.filter(u => u.heroi && u.ferimentos > 0)) {
       alvos.push({ id: h.id, jogadorId: h.jogadorId, unidade: h, texto: "Curar 1 ferimento · " + h.nome });

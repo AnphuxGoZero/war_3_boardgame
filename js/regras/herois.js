@@ -220,10 +220,11 @@ TD.Herois = (() => {
     janela.innerHTML = `<header><div class="retrato-heroi">${emblema(h.nivel)}</div>
       <div><small>Reviver herói</small><h2></h2><span>Nível ${h.nivel}</span></div></header>
       ${h.nivel > 1 ? "<p>Se escolher um nível menor, será preciso conquistar novamente os níveis perdidos.</p>" : ""}
-      <footer><button type="button">Cancelar</button></footer>`;
+      <footer><button type="button">Cancelar</button><button type="button" disabled>Confirmar</button></footer>`;
     janela.querySelector("h2").textContent = h.nome;
     janela.querySelector(".retrato-heroi").style.backgroundPosition = posicaoRetrato(estado.herois.get(h.jogadorId));
-    const cancelar = janela.querySelector("button");
+    const [cancelar, confirmar] = janela.querySelectorAll("footer button");
+    let selecionado;
     cancelar.onclick = () => janela.close();
     for (let nivel = h.nivel; nivel >= 1; nivel--) {
       const botao = document.createElement("button");
@@ -233,7 +234,16 @@ TD.Herois = (() => {
       botao.innerHTML = `${emblema(nivel)}<span>Nível ${nivel}</span>
         ${icone("ic-recurso-ouro")}${nivel}${icone("ic-recurso-madeira")}${nivel}`;
       botao.disabled = !estado.podeReviverHeroi(nivel);
-      botao.onclick = async () => {
+      botao.setAttribute("aria-pressed", "false");
+      botao.onclick = () => {
+        selecionado = nivel;
+        janela.querySelectorAll(".custo-retorno").forEach(b => b.setAttribute("aria-pressed", String(b === botao)));
+        confirmar.disabled = false;
+      };
+      cancelar.before(botao);
+    }
+    confirmar.onclick = async () => {
+        const nivel = selecionado;
         const { jogadorAtual, turno } = estado;
         if (!estado.reviverHeroi(nivel)) return;
         janela.oncancel = evento => evento.preventDefault();
@@ -242,7 +252,7 @@ TD.Herois = (() => {
         retrato.innerHTML = emblema(nivel);
         janela.querySelector("small").textContent = "Herói revivido";
         janela.querySelector("header div:last-child span").textContent = "Nível " + nivel + " · Retorna no próximo turno";
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (!TD.animacoesReduzidas) {
           janela.classList.add("revivendo");
           await Promise.allSettled(retrato.getAnimations({subtree:true}).map(a => a.finished));
         }
@@ -251,9 +261,7 @@ TD.Herois = (() => {
             estado.turno === turno && !estado.podeFazerCompra()) {
           estado.encerrarCompra(jogadorAtual.id);
         }
-      };
-      cancelar.before(botao);
-    }
+    };
     janela.onclose = () => janela.remove();
     document.body.append(janela);
     janela.showModal();
@@ -293,7 +301,7 @@ TD.Herois = (() => {
       voltar.disabled = evoluir.disabled = true;
       janela.oncancel = evento => evento.preventDefault();
       const selo = retrato.querySelector("svg");
-      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animar = !TD.animacoesReduzidas;
       if (animar) {
         retrato.animate([{transform:"scale(1)"},{transform:"scale(1.1)",filter:"brightness(1.6)"},{transform:"scale(1)"}], 680);
         await selo.animate([{transform:"rotateY(0)"},{transform:"rotateY(90deg)"}], 220).finished;

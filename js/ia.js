@@ -21,7 +21,7 @@ TD.IA = {
     return plano && { plano };
   },
 
-  acompanhar(estado, animarMovimento, { retomada = false } = {}) {
+  acompanhar(estado, animarMovimento, { retomada = false, mostrarAltar } = {}) {
     const agendar = () => {
       const jogador = estado.jogadorAtual;
       const fase = estado.fase;
@@ -33,7 +33,7 @@ TD.IA = {
         if (inicio) await inicio;
         if (estado.jogadorAtual !== jogador || estado.fase !== fase || estado.turno !== turno) return;
         switch (fase) {
-          case "movimento": this.mover(estado, animarMovimento); break;
+          case "movimento": this.mover(estado, animarMovimento, mostrarAltar); break;
           case "recolha": {
             const florestas = estado.cartasFase.florestasParaRevigorar(jogador.id);
             const alvo = florestas.find(id => estado.operariosEm(id).some(o => o.jogadorId === jogador.id));
@@ -148,14 +148,20 @@ TD.IA = {
     for (const id of estado.edificiosVoadoraConcluidos(jogador.id)) estado.treinarVoadora(jogador.id, id);
   },
 
-  async mover(estado, animarMovimento) {
+  async mover(estado, animarMovimento, mostrarAltar) {
     const { jogadorAtual: jogador, turno } = estado;
     const aindaNoMovimento = () => estado.fase === "movimento" && estado.jogadorAtual === jogador &&
       estado.turno === turno && !estado.combateEmResolucao;
     if (estado.altarDeChamas) {
       const valor = u => (u.territorioId === estado.altarDeChamas ? 10 : 0) + estado.perfilUnidade(u.tipo, u.jogadorId).forca;
       const alvo = estado.alvosDoAltar().sort((a, b) => valor(b) - valor(a))[0];
-      if (alvo) estado.tentarConversao(alvo)?.converter?.();
+      if (alvo) {
+        const resultado = estado.tentarConversao(alvo);
+        if (resultado && mostrarAltar) {
+          await mostrarAltar(alvo, resultado);
+          if (!aindaNoMovimento()) return;
+        } else resultado?.converter?.();
+      }
     }
     await this.moverOperarios(estado, animarMovimento, aindaNoMovimento);
     if (!aindaNoMovimento()) return;
