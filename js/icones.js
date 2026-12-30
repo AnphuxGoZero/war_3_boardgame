@@ -412,6 +412,63 @@ TD.ICONES_SVG = `
   <path d="M20 7L31 11Q31 24 20 32Z" fill="#5086d5"/>
   <path d="M20 10V28M12 18H28" stroke="#fff0bf" stroke-width="4"/>
 </symbol>
+<symbol id="ic-carta-frenesi" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="17" fill="#68203b" stroke="#c282fb" stroke-width="2"/>
+  <path d="M32 29C13 47 -5 13 15 7S42 29 22 30S10 12 21 14S24 25 19 21" stroke="#ffca64" stroke-width="4" fill="none"/>
+</symbol>
+<symbol id="ic-carta-possessao" viewBox="0 0 40 40">
+  <path d="M4 14L12 4H28L36 14L30 32L20 38L10 32Z" fill="#4a295f" stroke="#baa0fa" stroke-width="2"/>
+  <path d="M6 13L18 18L16 22L10 20ZM34 13L22 18L24 22L30 20ZM13 30L20 26L27 30Z" fill="#f7ebff"/>
+</symbol>
+<symbol id="ic-carta-doenca" viewBox="0 0 40 40">
+  <path d="M10 32C-1 30 1 18 8 16C7 5 22 2 27 11C39 8 41 27 32 30Z" fill="#57732b" stroke="#bdee72" stroke-width="2"/>
+  <path d="M10 19L18 21L16 26L11 24ZM31 18L22 21L24 26L29 24ZM18 28H22L24 31H16Z" fill="#161e10"/>
+</symbol>
+<symbol id="ic-carta-antimagia" viewBox="0 0 40 40">
+  <path d="M3 9L20 3L37 9Q34 30 20 37Q6 30 3 9Z" fill="#434f21" stroke="#dcf175" stroke-width="2"/>
+  <path d="M20 7L23 16L32 19L23 22L20 31L17 22L8 19L17 16Z" fill="#e7ff86"/>
+</symbol>
+<symbol id="ic-carta-maldicao" viewBox="0 0 40 40">
+  <path d="M6 33L31 4L36 4L35 10L9 36ZM5 19L21 35" stroke="#f2cf89" fill="#c5cee4" stroke-width="3"/>
+  <path d="M5 9Q31 2 32 35L26 29Q23 12 5 9Z" fill="#eaa1ff" stroke="#9946d1" stroke-width="2"/>
+</symbol>
+<symbol id="ic-carta-sopro" viewBox="0 0 40 40">
+  <path d="M20 2V38M4 11L36 29M4 29L36 11M14 6L20 12L26 6M14 34L20 28L26 34M5 17L12 16L10 8M30 32L28 24L35 23M5 23L12 24L10 32M30 8L28 16L35 17" stroke="#9ae5ff" stroke-width="3" fill="none"/>
+</symbol>
+<symbol id="ic-carta-sentinela" viewBox="0 0 40 40">
+  <path fill="#443567" stroke="#c2e5fa" stroke-width="2" d="M5 4L20 10L35 4L32 27L20 37L8 27Z"/>
+  <path fill="#ffe090" d="M15 21H25L20 29Z"/>
+  <g fill="#ffe27b" stroke="#131531" stroke-width="2"><circle cx="13" cy="17" r="5"/><circle cx="27" cy="17" r="5"/></g>
+  <path stroke="#352345" stroke-width="3" d="M14 15V19M26 15V19"/>
+</symbol>
+<symbol id="ic-carta-rugido" viewBox="0 0 40 40">
+  <path fill="#502033" stroke="#da9a47" stroke-width="3" d="M3 8Q20 1 37 8L31 30L20 37L9 30Z"/>
+  <path fill="#ffeec2" d="M5 9H15L12 25ZM25 9H35L28 25ZM13 29L17 21L19 32ZM21 32L23 21L27 29Z"/>
+</symbol>
+<symbol id="ic-carta-ciclone" viewBox="0 0 40 40">
+  <path d="M6 13C-5 4 38 1 37 9S10 19 9 13Q8 9 26 9M6 21Q23 22 33 16M11 28Q22 28 29 23M15 35L24 31" fill="none" stroke="#a7fbe6" stroke-linecap="round" stroke-width="3.5"/>
+</symbol>
+<symbol id="ic-carta-abolir" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="15" fill="#33405d" stroke="#abffbe" stroke-width="3"/>
+  <path fill="#e7c5ff" d="M20 6L24 16L33 20L24 24L20 34L16 24L7 20L16 16Z"/>
+  <path stroke="#274937" stroke-width="7" d="M7 33L33 7"/><path stroke="#abffbe" stroke-width="4" d="M7 33L33 7"/>
+</symbol>
+<symbol id="ic-carta-eletrico" viewBox="0 0 40 40">
+  <path fill="#53378b" stroke="#dbcdff" stroke-width="2" d="M5 8L20 3L35 8Q35 30 20 37Q5 30 5 8Z"/>
+  <path fill="#eefaff" d="M22 6L11 22H19L16 34L29 17H21L26 6Z"/>
+</symbol>
+<symbol id="ic-carta-tambores" viewBox="0 0 40 40">
+  <path fill="#9e321e" stroke="#ffda87" stroke-width="2" d="M5 12V29Q20 40 35 29V12M6 15L13 32L20 18L27 32L34 15"/>
+  <ellipse cx="20" cy="12" rx="16" ry="7" fill="#ffc777" stroke="#793714" stroke-width="2"/>
+</symbol>
+<symbol id="ic-carta-berserker" viewBox="0 0 40 40">
+  <path fill="#c53513" stroke="#ffcb71" stroke-width="2" d="M20 37Q1 36 5 12L13 18L19 3L26 18L35 10Q40 34 20 37Z"/>
+  <path fill="#fff2b0" d="M10 22L18 25V29L13 28ZM30 22L22 25V29L27 28Z"/>
+</symbol>
+<symbol id="ic-carta-expurgar" viewBox="0 0 40 40">
+  <circle cx="20" cy="20" r="14" fill="#383385" stroke="#bbdcff" stroke-width="2"/>
+  <path fill="#ecffff" d="M20 0L24 15L38 7L27 20L40 25L24 24L20 40L16 25L0 31L13 20L2 8L16 15Z"/>
+</symbol>
 <symbol id="ic-carta-nuvem" viewBox="0 0 40 40">
   <path d="M9 29A7 7 0 0 1 9 15A11 11 0 0 1 30 15A7 7 0 0 1 31 29Z" fill="#8698d9" stroke="#d6edff" stroke-width="2"/>
   <path d="M4 23H25Q32 23 28 18M10 33H30Q36 33 35 28" fill="none" stroke="#e7faff" stroke-width="2.5" stroke-linecap="round"/>

@@ -20,6 +20,8 @@ const terrenosParciais = {
 
 // A foto e a coluna/linha originais também identificam fichas de partidas salvas.
 TD.retratoCriatura = function (ficha) {
+  if (ficha.dragao && ficha.id === "filhote") return { nome: "Filhote de dragão", imagem: "assets/criaturas/filhote.svg" };
+  if (ficha.dragao && ficha.id === "mae") return { nome: "Mãe dragão", imagem: "assets/criaturas/mae.svg" };
   const nomes = [
     "Golem de carne", "Aranha", "Centauro", "Centauro arqueiro",
     "Ogro mago", "Golem de batalha", "Kobold geomante", "Ogro guerreiro",
@@ -1677,13 +1679,12 @@ TD.RenderTabuleiro = class RenderTabuleiro {
           "data-unidade": tipo, role: "button", tabindex: 0, "aria-label": rotulo
         }, grupo);
         this._el("title", {}, botao).textContent = rotulo;
-        this._el("rect", { x: 1, y: 1, width: lado - 2, height: lado - 2, rx: 7 }, botao);
-        this._el("use", { href: `#${TD.iconeDaMiniatura(tipo, nivel)}`,
-          x: 3, y: 3, width: lado - 6, height: lado - 6 }, botao);
-        if (fila.length > 1) {
-          this._el("circle", { cx: lado - 5, cy: 5, r: 6, fill: "#15202a" }, botao);
-          this._el("text", { x: lado - 5, y: 9, "text-anchor": "middle" }, botao).textContent = fila.length;
-        }
+        this._el("rect", { x: 1, y: 1, width: lado - 2, height: lado - 2, rx: 4 }, botao);
+        this._el("use", { href: `#${TD.iconeDaMiniatura(tipo, nivel, jogador.faccao)}`,
+          x: 2, y: 2, width: lado - 4, height: lado - 4 }, botao);
+        this._el("circle", { cx: lado - 5, cy: 5, r: 5.5 }, botao);
+        this._el("text", { x: lado - 5, y: 8.5, "text-anchor": "middle" }, botao).textContent =
+          fila.length > 1 ? fila.length : "+";
         const colocar = evento => {
           evento.stopPropagation();
           if (!botao.isConnected || estado.jogadorAtual !== jogador || !jogador.ehHumano) return;

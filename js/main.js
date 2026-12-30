@@ -238,6 +238,15 @@
     abrirSalvamentos(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }), botaoSalvar);
   });
 
+  estado.eventos.on("turno:apelo", oferta => {
+    oferta.espera = confirmarPartida(oferta.autor.nome + " · Usar Apelo às Armas?",
+      "Seus operários serão infantaria até o fim do turno e não poderão coletar recursos.", "Usar");
+  });
+  estado.eventos.on("compra:sopro", oferta => {
+    oferta.espera = confirmarPartida("Usar Sopro Congelante?",
+      oferta.autor.nome + " pode fazer " + oferta.alvo.nome + " pular a fase de Compra.", "Usar");
+  });
+
   function confirmarPartida(pergunta, aviso, acao) {
     const janela = document.getElementById("confirmar-partida");
     janela.querySelector("h3").textContent = pergunta;
@@ -290,6 +299,7 @@
     interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
     coleta.addEventListener("change", () => {
       interfaceJogo.coletaLocalAutomatica = coleta.value === "automatica";
+      interfaceJogo.atualizarTurno();
       try { localStorage.setItem(chave, coleta.value); } catch { /* Vale nesta partida. */ }
     });
   }
@@ -301,6 +311,11 @@
   }
   app.classList.remove("aguardando-cartas");
   app.inert = false;
+  if (!batalha && !partidaSalva) {
+    await new Promise(resolve => {
+      if (!estado.cartasFase.oferecerApeloDoTurno(resolve)) resolve();
+    });
+  }
   interfaceJogo.anunciarVez();
   TD.IA.acompanhar(estado, async (peca, caminho) => {
     const lenta = velocidadeIA.value === "lenta";

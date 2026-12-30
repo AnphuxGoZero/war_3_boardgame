@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+ <defs>
+  <radialGradient id="ember"><stop stop-color="#ffcd47"/><stop offset=".7" stop-color="#a52721"/><stop offset="1" stop-color="#290e28"/></radialGradient>
+  <linearGradient id="ruby" x2=".3" y2="1"><stop stop-color="#ff7639"/><stop offset=".5" stop-color="#c11630"/><stop offset="1" stop-color="#510e28"/></linearGradient>
+  <g id="wing" stroke="#2c0d20" stroke-width="3" stroke-linejoin="round">
+   <path fill="#ffb43e" d="M38 42L4 20L13 47L2 46L23 69L13 72L43 85Z"/>
+   <path fill="#81122c" stroke="none" d="M34 49L11 30L19 49L34 59L10 51L29 69L23 72L39 77Z"/>
+   <path fill="#ffefb6" d="M43 27Q23 24 15 5Q14 33 32 42Z"/>
+   <path fill="#da772e" stroke="none" d="M38 30L20 21L25 31L34 39Z"/>
+  </g>
+  <g id="eye">
+   <path fill="#2c0b26" d="M16 37L48 51L40 65L23 59Z"/>
+   <path fill="#fff64e" d="M24 46L43 54Q28 62 24 46"/>
+   <path fill="#290f22" d="M31 48L36 50L34 57Z"/>
+   <path fill="#ff9741" d="M13 29L44 43L48 51L23 40ZM17 61L37 66L29 73Z"/>
+  </g>
+ </defs>
+ <path fill="url(#ember)" d="M0 0H100V100H0Z"/>
+ <use href="#wing"/><use href="#wing" transform="translate(100) scale(-1 1)"/>
+ <path fill="url(#ruby)" stroke="#300c23" stroke-width="3" d="M50 2L61 25L71 21L68 34L87 29L77 53L84 61L69 76L61 92L50 99L39 92L31 76L16 61L23 53L13 29L32 34L29 21L39 25Z"/>
+ <use href="#eye"/><use href="#eye" transform="translate(100) scale(-1 1)"/>
+ <path fill="#ffba44" d="M50 10L57 29L50 38L43 29ZM43 36L50 42L57 36L50 56Z"/>
+ <path fill="#240c1c" d="M28 70L50 76L72 70L60 89L50 93L40 89Z"/>
+ <path fill="#fff2c3" d="M32 74L41 76L39 87ZM68 74L59 76L61 87Z"/>
+ <path fill="#ed4431" stroke="#450c25" stroke-width="2" d="M36 62L50 57L64 62L69 73L50 81L31 73Z"/>
+ <path fill="#410d21" d="M37 65L45 68L46 74L38 71ZM63 65L55 68L54 74L62 71Z"/>
+</svg>

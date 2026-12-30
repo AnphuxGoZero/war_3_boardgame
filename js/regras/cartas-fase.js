@@ -32,7 +32,7 @@ TD.CartasFase = class CartasFase {
       if (jogo.fase === "fim" || jogo.jogadoresEliminados.has(peca.jogadorId) ||
           !jogo.pecasEmJogo.includes(peca)) this.raizesPreparadas.delete(peca);
     }
-    this.armados.clear();
+    if (!jogo.tronoGelado) this.armados.clear();
     this.apelos.clear();
     this.portalSolicitadoPor = null;
     this.ultimoRegistroEncerrado = this.ultimoRegistro;
@@ -54,6 +54,21 @@ TD.CartasFase = class CartasFase {
     return true;
   }
 
+  adversariosDaSentinela(jogadorId) {
+    const jogo = this.estado;
+    if (jogo.fase !== "movimento" || jogo.jogadorAtual.id !== jogadorId || jogo.combateEmResolucao ||
+        jogo.movimentosDaVez.length || this.pendente || !this._tem(jogadorId, "Sentinela") ||
+        jogo.pecasEmJogo.some(u => u.jogadorId === jogadorId && u.moveu)) return [];
+    return jogo.jogadores.filter(j => !jogo.saoAliados(j.id, jogadorId) && !jogo.jogadoresEliminados.has(j.id));
+  }
+
+  usarSentinela(jogadorId, rival) {
+    if (!this.adversariosDaSentinela(jogadorId).some(j => j.id === rival)) return null;
+    const mao = [...this.estado.experiencia.get(rival).mao];
+    this._jogar(jogadorId, "Sentinela", this.estado.jogadores.find(j => j.id === rival).nome);
+    return mao;
+  }
+
   locaisDeRapidez(jogadorId) {
     return [...new Set(this._pecasParaRapidez(jogadorId).map(peca => peca.territorioId))];
   }
@@ -62,7 +77,8 @@ TD.CartasFase = class CartasFase {
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.jogadorAtual.id !== jogadorId || jogo.combateEmResolucao ||
         this.pendente || !this._tem(jogadorId, "Rapidez")) return [];
-    return jogo.pecasEmJogo.filter(peca => !peca.moveu && jogo.podeMover(peca) && !this.rapidas.has(peca));
+    return jogo.pecasEmJogo.filter(peca => !peca.moveu && jogo.podeMover(peca) &&
+      !this.rapidas.has(peca) && !(jogo.tronoGelado && jogo.origensDoMovimento.has(peca)));
   }
 
   usarRapidez(jogadorId, territorioId) {
@@ -91,6 +107,69 @@ TD.CartasFase = class CartasFase {
     return true;
   }
 
+  oferecerApeloDoTurno(continuar) {
+    const jogo = this.estado;
+    if (!jogo.tronoGelado || jogo.fase !== "movimento") return false;
+    const nome = "Apelo às Armas";
+    const autor = jogo.jogadoresAtivos.find(j => this._tem(j.id, nome));
+    if (!autor) return false;
+    const operarios = jogo.operariosNoTabuleiro.filter(o => o.jogadorId === autor.id);
+    if (!operarios.length) return false;
+    const decidir = usar => {
+      if (this.pendente?.continuar !== decidir) return;
+      this.pendente = null;
+      if (usar && this._tem(autor.id, nome)) {
+        for (const o of operarios) {
+          const tropa = { ...o, tipo: "infantaria", armado: o };
+          this.armados.set(o.id, tropa);
+          if (this.raizesPreparadas.has(o)) {
+            this.raizesPreparadas.set(tropa, this.raizesPreparadas.get(o));
+            this.raizesPreparadas.delete(o);
+          }
+        }
+        this._jogar(autor.id, nome, "Até o fim do turno");
+      }
+      continuar();
+    };
+    this.pendente = { tipo: "apelo-turno", jogadorId: autor.id, continuar: decidir };
+    if (autor.ehHumano) {
+      const oferta = { autor };
+      jogo.eventos.emit("turno:apelo", oferta);
+      if (oferta.espera) oferta.espera.then(decidir);
+      else decidir(false);
+    } else {
+      const tropas = [...jogo.unidadesDeCombate, ...operarios.map(o => ({ ...o, tipo: "infantaria" }))];
+      const inimigos = new Set(jogo.unidadesDeCombate.filter(u => u.jogadorId &&
+        !jogo.saoAliados(autor.id, u.jogadorId)).map(u => u.territorioId));
+      const ameaca = operarios.some(o => inimigos.has(o.territorioId) ||
+        jogo.tabuleiro.vizinhos(jogo.tabuleiro.obter(o.territorioId)).some(t => inimigos.has(t.id)));
+      decidir(ameaca && jogo.respeitaLotacao(tropas, autor.id));
+    }
+    return true;
+  }
+
+  oferecerSopro(continuar) {
+    const jogo = this.estado, alvo = jogo.jogadorAtual;
+    const autor = jogo.jogadoresAtivos.find(j => !jogo.saoAliados(j.id, alvo.id) && this._tem(j.id, "Sopro Congelante"));
+    if (!autor || jogo.fase !== "compra") return false;
+    const decidir = usar => {
+      if (this.pendente?.continuar !== decidir || jogo.jogadorAtual !== alvo || jogo.fase !== "compra") return;
+      this.pendente = null;
+      if (!usar) return continuar();
+      this._jogar(autor.id, "Sopro Congelante", alvo.nome);
+      jogo._avancarParticipacao("movimento");
+    };
+    this.pendente = { tipo: "sopro", jogadorId: autor.id, continuar: decidir };
+    if (!autor.ehHumano) decidir(true);
+    else {
+      const oferta = { autor, alvo };
+      jogo.eventos.emit("compra:sopro", oferta);
+      if (oferta.espera) oferta.espera.then(decidir);
+      else decidir(false);
+    }
+    return true;
+  }
+
   get ruinaAntecipada() {
     const humanos = this.estado.jogadores.filter(j => j.ehHumano);
     return humanos.length > 1 && humanos.some(j => j.faccao === "mortos-vivos");
@@ -113,12 +192,14 @@ TD.CartasFase = class CartasFase {
       if (jogo.fase === "fim" || jogo.combateEmResolucao || jogo.recolhaEmAndamento ||
           jogo.ganhosDaColetaAutomatica || this.pendente || jogo.jogadorAtual.id !== jogadorId ||
           jogo.jogadorAtual.faccao !== "mortos-vivos" || !this._tem(jogadorId, "Raiz da Ruína")) return [];
-      return [...new Set(jogo.pecasEmJogo.filter(p => !jogo.saoAliados(jogadorId, p.jogadorId)).map(p => p.territorioId))];
+      return [...new Set(jogo.pecasEmJogo.filter(p => !jogo.saoAliados(jogadorId, p.jogadorId) &&
+        (!jogo.tronoGelado || !this.raizesPreparadas.has(p))).map(p => p.territorioId))];
     }
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.saoAliados(jogo.jogadorAtual.id, jogadorId) || jogo.combateEmResolucao ||
         jogo.temDeslocamento || jogo.estruturasMovidas.size || !this._tem(jogadorId, "Raiz da Ruína")) return [];
-    return [...new Set(jogo.pecasEmJogo.filter(p => p.jogadorId === jogo.jogadorAtual.id).map(p => p.territorioId))];
+    return [...new Set(jogo.pecasEmJogo.filter(p => p.jogadorId === jogo.jogadorAtual.id &&
+      (!jogo.tronoGelado || !this.enraizadas.has(p))).map(p => p.territorioId))];
   }
 
   oferecerRuina() {
@@ -182,6 +263,7 @@ TD.CartasFase = class CartasFase {
   }
 
   aposMover(pecas, territorioId) {
+    if (this.estado.tronoGelado) return;
     this.revisarApelos();
     if (!pecas.some(p => p.tipo && p.moveu)) return;
     const atacante = this.estado.jogadorAtual.id;

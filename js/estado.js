@@ -5,7 +5,10 @@ window.TD = window.TD || {};
 
 TD.Estado = class Estado {
   #centroTeste;
+  #trono;
+  get tronoGelado() { return this.#trono; }
   constructor(config, mapa = TD.MAPAS[config.mapa], centroTeste = null) {
+    this.#trono = config.edicao === "trono";
     this.#centroTeste = centroTeste;
     this.eventos = new TD.Eventos();
     this.tabuleiro = new TD.Tabuleiro(mapa);
@@ -88,7 +91,7 @@ TD.Estado = class Estado {
 
   get jogadorLocal() {
     const batalha = this.batalhaAtual;
-    const decisao = batalha?.aura?.jogadorId ?? batalha?.vencedorId ?? batalha?.cartas?.pendente?.responde ?? batalha?.escolhaHabilidade?.jogadorId ??
+    const decisao = batalha?.aura?.jogadorId ?? (batalha?.encerrada ? batalha.vencedorId : null) ?? batalha?.cartas?.pendente?.responde ?? batalha?.escolhaHabilidade?.jogadorId ??
       batalha?.cartas?.janela?.vez ?? batalha?.vezDaBaixa ?? this.cartasFase?.pendente?.jogadorId;
     const locais = this.jogadores.filter(j => j.ehHumano);
     return locais.find(j => j.id === decisao) ??
@@ -345,7 +348,12 @@ TD.Estado = class Estado {
   }
 
   get operariosNoTabuleiro() {
-    return [...this.operarios, ...this.fortes.flatMap(f => f.operario ? [f.operario] : [])];
+    return [...this.operariosLivres, ...this.fortes.flatMap(f => f.operario &&
+      !(this.tronoGelado && this.cartasFase.armados.has(f.operario.id)) ? [f.operario] : [])];
+  }
+
+  get operariosLivres() {
+    return this.tronoGelado && this.cartasFase.armados.size ? this.operarios.filter(o => !this.cartasFase.armados.has(o.id)) : this.operarios;
   }
 
   posicionarHerois() {
@@ -368,15 +376,16 @@ TD.Estado = class Estado {
   }
 
   get pecasEmJogo() {
-    return [...this.operariosNoTabuleiro, ...this.unidadesDeCombate.filter(u => !u.armado)];
+    return [...this.operariosNoTabuleiro, ...this.unidadesDeCombate.filter(u => this.tronoGelado || !u.armado)];
   }
 
   operariosEm(territorioId) {
-    return this.operarios.filter(operario => operario.territorioId === territorioId);
+    return this.operariosLivres.filter(operario => operario.territorioId === territorioId);
   }
 
   podeMover(peca) {
     const inicio = this.origensDoMovimento.get(peca);
+    if (this.tronoGelado && this.cartasFase.enraizadas.has(peca)) return false;
     return this.fase === "movimento" && !this.evolucaoPendente && !this.combateEmResolucao && !this.cartasFase.pendente &&
       peca.jogadorId === this.jogadorAtual.id && (!peca.moveu || (this.jogadorAtual.ehHumano && inicio)) &&
       !this.cidadesComSaidaBloqueada.has(inicio?.origem ?? peca.territorioId);
@@ -442,6 +451,14 @@ TD.Estado = class Estado {
     for (const u of grupo) {
       u.territorioId = destino;
       u.moveu = true;
+      if (this.tronoGelado && u.armado) {
+        const forte = this.fortes.find(f => f.operario === u.armado);
+        if (forte) {
+          this.fortes.splice(this.fortes.indexOf(forte), 1);
+          this.operarios.push(u.armado);
+        }
+        Object.assign(u.armado, { territorioId: destino, moveu: true });
+      }
     }
     this._aposMoverPecas(grupo);
     return true;
@@ -514,6 +531,7 @@ TD.Estado = class Estado {
     const daOrigem = origem === peca.territorioId ? peca : { ...peca, territorioId: origem };
     const rapida = this.cartasFase.rapidas.has(peca);
     const reducao = this.cartasFase.enraizadas.get(peca) || 0;
+    if (reducao && this.tronoGelado) return [];
     const aura = this.herois.get(peca.jogadorId) === "cavaleiro" && this.fichasHerois.some(h =>
       h.jogadorId === peca.jogadorId && h.nivel >= 2 && (this.origensDoMovimento.get(h)?.origem ?? h.territorioId) === origem);
     if (peca.heroi && peca.nivel >= 2 && this.herois.get(peca.jogadorId) === "guardia") {
@@ -530,7 +548,7 @@ TD.Estado = class Estado {
     if (rapida || peca.heroi || (aura && peca.tipo)) destinos = TD.Movimento.destinosComRapidez(this.tabuleiro, daOrigem, this.pecasEmJogo, obstaculos, this.unidadesDeCombate, aliado);
     else if (peca.tipo === "voadora") destinos = TD.Movimento.destinosDaVoadora(this.tabuleiro, daOrigem, [...this.pecasEmJogo, ...obstaculos], aliado);
     else destinos = peca.tipo ? TD.Movimento.destinosDaInfantaria(this.tabuleiro, daOrigem)
-      : TD.Movimento.destinos(this.tabuleiro, this.operarios, daOrigem, this.unidadesDeCombate, obstaculos, aliado);
+      : TD.Movimento.destinos(this.tabuleiro, this.operariosLivres, daOrigem, this.unidadesDeCombate, obstaculos, aliado);
     if (this.criaturas.size || hostis) destinos = destinos.filter(d =>
       !d.caminho.slice(1, -1).some(t => this.criaturas.has(t.id) || (hostis && this.dragoesEm(t.id).length)));
     return reducao || aura || peca.heroi ? destinos.filter(destino => destino.passos <= alcance) : destinos;
@@ -616,7 +634,7 @@ TD.Estado = class Estado {
       const origem = peca.territorioId;
       const primeiroMovimento = !this.origensDoMovimento.has(peca);
       if (primeiroMovimento) {
-        this.origensDoMovimento.set(peca, { origem, forte: this.fortes.find(forte => forte.operario === peca) });
+        this.origensDoMovimento.set(peca, { origem, forte: this.fortes.find(forte => forte.operario === (peca.armado || peca)) });
       }
       this._posicionarPeca(peca, territorioId);
       return { peca, origem, primeiroMovimento };
@@ -653,14 +671,15 @@ TD.Estado = class Estado {
       const indiceDoForte = this.fortes.indexOf(forte);
       if (saiuDaOrigem && indiceDoForte >= 0) {
         this.fortes.splice(indiceDoForte, 1);
-        this.operarios.push(peca);
+        this.operarios.push(peca.armado || peca);
       } else if (!saiuDaOrigem && indiceDoForte < 0) {
-        this.operarios.splice(this.operarios.indexOf(peca), 1);
+        this.operarios.splice(this.operarios.indexOf(peca.armado || peca), 1);
         this.fortes.push(forte);
       }
     }
     peca.territorioId = territorioId;
     peca.moveu = saiuDaOrigem;
+    if (peca.armado) Object.assign(peca.armado, { territorioId, moveu: saiuDaOrigem });
   }
 
   _aposMoverPecas(pecas) {
@@ -735,14 +754,14 @@ TD.Estado = class Estado {
   podeEncerrarMovimento() {
     const jogadorId = this.jogadorAtual.id;
     return this.fase === "movimento" && !this.evolucaoPendente && !this.combateEmResolucao && !this.cartasFase.pendente &&
-      this.respeitaLotacao(this.operarios, jogadorId) && this.respeitaLotacao(this.unidadesDeCombate, jogadorId) &&
+      this.respeitaLotacao(this.operariosLivres, jogadorId) && this.respeitaLotacao(this.unidadesDeCombate, jogadorId) &&
       !this.temOperarioComRotaInvalida() &&
       (!this.camposDeBatalha().length || this.forcaDefinida());
   }
 
   temOperarioComRotaInvalida() {
     if (!this.jogadorAtual.ehHumano) return false;
-    return this.operarios.some(operario => {
+    return this.operariosLivres.some(operario => {
       const inicio = this.origensDoMovimento.get(operario);
       return inicio && operario.moveu && !this._destinosDesdeOrigem(operario, inicio.origem)
         .some(({ territorio }) => territorio.id === operario.territorioId);
@@ -1030,12 +1049,21 @@ TD.Estado = class Estado {
     return [criatura, criatura?.aliada].filter(c => c?.dados > 0);
   }
 
+  _ferirCriatura(u, quantidade, protegidos = 0) {
+    const expostos = Math.max(0, u.dados - protegidos);
+    if (!expostos || quantidade <= 0) return 0;
+    // O primeiro dano do filhote preserva seu único dado de ataque.
+    const extra = u.dragao && u.id === "filhote" && !u.ferido ? 1 : 0;
+    const dano = Math.min(quantidade, expostos + extra);
+    if (extra) u.ferido = true;
+    u.dados -= dano - extra;
+    return dano;
+  }
+
   ferirGuardioes(quantidade) {
     // A IA dos neutros preserva os dados mais fortes entre os alvos válidos.
     for (const u of this.alvosDaBaixa(0).sort((a,b) => a.forca - b.forca)) {
-      const dano = Math.min(quantidade, u.dados);
-      u.dados -= dano;
-      quantidade -= dano;
+      quantidade -= this._ferirCriatura(u, quantidade, this.batalhaAtual.cartas.ciclones.get(u.id) || 0);
       if (!quantidade) break;
     }
   }
@@ -1122,7 +1150,7 @@ TD.Estado = class Estado {
       batalha.cartas.avisarAcao(jogadorId, "Peçonha Lenta", "Ataca primeiro em todas as etapas");
       return true;
     }
-    const habilitadas = tropas.filter(u => !batalha.cartas.bloqueadas.has(u.id));
+    const habilitadas = tropas.filter(u => !batalha.cartas.bloqueadas.has(u.id) && !batalha.cartas.emCiclone(u));
     if (!habilitadas.length) return true;
     if (!this.jogadores.find(j => j.id === jogadorId).ehHumano) {
       const etapas = TD.Combate.ordemDosAtaques.filter(t => !batalha.cartas.nuvem || t !== "distancia");
@@ -1152,10 +1180,12 @@ TD.Estado = class Estado {
   unidadesParaAtaque(jogadorId, tipo, onda = null) {
     const batalha = this.batalhaAtual;
     const { peconha } = batalha;
-    const tropas = this.participantesDaBatalha().filter(u => u.jogadorId === jogadorId && !batalha.cartas.banidas?.has(u.id) && (jogadorId === 0 || !batalha.cartas.bloqueadas.has(u.id)) && !batalha.cartas.silenciadas?.has(u.id));
+    const preso = tipo === "voadora" && batalha.cartas.enredados.has(jogadorId);
+    const tropas = this.participantesDaBatalha().filter(u => u.jogadorId === jogadorId &&
+      !(preso && u.tipo === "voadora") && (jogadorId === 0 || !batalha.cartas.ciclones.has(u.id)) && !batalha.cartas.banidas?.has(u.id) && (jogadorId === 0 || !batalha.cartas.bloqueadas.has(u.id)) && !batalha.cartas.silenciadas?.has(u.id));
     const naFase = u => this.faseDaUnidade(u, peconha?.rodada ?? batalha.rodada) === tipo;
     if (jogadorId === 0) return onda === "prioridade" ? [] : tropas.filter(naFase)
-      .flatMap(u => Array(Math.max(0, u.dados - (batalha.cartas.transformadasPorCriatura.get(u.id) || 0))).fill(u));
+      .flatMap(u => Array(Math.max(0, u.dados - (batalha.cartas.ciclones.get(u.id) || 0) - (batalha.cartas.transformadasPorCriatura.get(u.id) || 0))).fill(u));
     if (onda === "prioridade") {
       if (!peconha.lados.has(jogadorId)) return [];
       return tropas.filter(u => peconha.completas.has(jogadorId) ? naFase(u) : peconha.etapas.get(u.id) === tipo);
@@ -1193,7 +1223,8 @@ TD.Estado = class Estado {
   alvosDaBaixa(jogadorId) {
     const batalha = this.batalhaAtual;
     const protegeVoadoras = !batalha?.reacaoMagia && !batalha?.martelo && batalha?.tipoAtaque === "infantaria" && !batalha.cartas.presas.has(jogadorId);
-    return this.participantesDaBatalha().filter(u => u.jogadorId === jogadorId && !batalha.cartas.escudos?.has(u.id) && (!protegeVoadoras || u.tipo !== "voadora"));
+    return this.participantesDaBatalha().filter(u => u.jogadorId === jogadorId && !batalha.cartas.escudos?.has(u.id) &&
+      !batalha.cartas.emCiclone(u) && (!protegeVoadoras || u.tipo !== "voadora"));
   }
 
   habilidadesDeApoio(jogadorId, participantes) {
@@ -1236,7 +1267,11 @@ TD.Estado = class Estado {
       const heroi = grupo.find(u => u.heroi);
       const unidades = grupo.filter(u => !u.heroi && !u.invocador);
       const perfilAtaque = unidades[0]?.tipo || tipo;
-      const { forca, ataqueDeArea } = jogadorId === 0 && unidades.length ? unidades[0] : this.perfilUnidade(perfilAtaque, jogadorId);
+      const tambores = batalha.cartas.tambores.has(jogadorId);
+      const furia = (tipo === "infantaria" && batalha.cartas.furia.has(jogadorId)) ||
+        (tipo === "distancia" && batalha.cartas.frenesi.has(jogadorId));
+      const { forca, ataqueDeArea: areaOriginal } = jogadorId === 0 && unidades.length ? unidades[0] : this.perfilUnidade(perfilAtaque, jogadorId);
+      const ataqueDeArea = tambores || areaOriginal;
       const mesmoPerfil = u => u.tipo === perfilAtaque && (jogadorId !== 0 || u.forca === forca);
       const { cura, devocao, sedeDeSangue, erguerCaidos } = this.habilidadesDeApoio(jogadorId, participantes);
       const extraTauren = !unidades.length && heroi && ((this.elementos && sedeDeSangue) || (heroi.nivel >= 2 && this.herois.get(jogadorId) === "tauren"));
@@ -1258,7 +1293,7 @@ TD.Estado = class Estado {
       const principais = unidades.filter(mesmoPerfil);
       const martelos = tipo === "voadora" && batalha.cartas.martelos.has(jogadorId);
       const extrasAereos = martelos ? principais.filter(u => u.tipo === "voadora").length : 0;
-      const quantidade = ajustarDados(principais.length + extrasAereos + Number(dadoExtra), 0);
+      const quantidade = ajustarDados(principais.length + extrasAereos + Number(dadoExtra) + (furia ? principais.filter(u => u.tipo === tipo).length : 0), 0);
       const ataque = TD.Combate.atacar(Array(quantidade), forca, rolarDado, ataqueDeArea, false,
         batalha.cartas.rerrolagens.has(jogadorId), reducao);
       if (extrasAereos) ataque.indicesMartelos = Array.from({ length: extrasAereos }, (_, i) => principais.length + i).filter(i => i < quantidade);
@@ -1270,12 +1305,14 @@ TD.Estado = class Estado {
         .flatMap((u, i) => u.armado ? [i] : []);
       // Nova Congelante reúne classes diferentes sem alterar a força de cada ficha.
       for (const u of unidades.filter(u => !mesmoPerfil(u))) {
-        if (!ajustarDados(1, ataque.dados.length)) continue;
+        const total = ajustarDados(furia && u.tipo === tipo ? 2 : 1, ataque.dados.length);
+        if (!total) continue;
         const perfil = jogadorId === 0 ? {forca:u.forca} : this.perfilUnidade(u.tipo, jogadorId);
-        const golpe = TD.Combate.atacar([u], perfil.forca, rolarDado, perfil.ataqueDeArea, false,
+        const golpe = TD.Combate.atacar(Array(total), perfil.forca, rolarDado, tambores || perfil.ataqueDeArea, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
         ataque.perfisPorDado ??= {};
-        ataque.perfisPorDado[ataque.dados.length] = { ...perfil, tipo: u.tipo };
+        for (let i = 0; i < total; i++)
+          ataque.perfisPorDado[ataque.dados.length + i] = { ...perfil, tipo: u.tipo, ataqueDeArea: tambores || perfil.ataqueDeArea };
         if (u.armado) ataque.indicesArmados.push(ataque.dados.length);
         ataque.dados.push(...golpe.dados);
         if (golpe.dadosIniciais) ataque.dadosIniciais.push(...golpe.dadosIniciais);
@@ -1283,9 +1320,10 @@ TD.Estado = class Estado {
         ataque.baixas += golpe.baixas;
       }
       if (heroi) {
-        ataque.areaHeroi = TD.Herois.areaDoHeroi(this.herois.get(jogadorId), heroi.nivel);
+        ataque.areaHeroi = TD.Herois.areaDoHeroi(this.herois.get(jogadorId), heroi.nivel) ||
+          batalha.cartas.tambores.get(jogadorId);
         const flechas = batalha.cartas.flechas?.has(heroi.id);
-        const baseHeroi = heroi.metamorfose ? 4 : flechas ? 3 : extraTauren || heroi.avatar ? 2 : 1;
+        const baseHeroi = heroi.metamorfose ? 4 : flechas ? 3 : extraTauren || heroi.avatar || furia ? 2 : 1;
         ataque.dadosHeroi = ajustarDados(baseHeroi, ataque.dados.length);
         ataque.flechasAtivas = baseHeroi === 3;
         if (extraTauren && ataque.dadosHeroi >= 2) ataque.indiceExtra = ataque.dados.length + 1;
@@ -1299,10 +1337,10 @@ TD.Estado = class Estado {
         ataque.baixas += golpe.baixas;
       }
       for (const ficha of grupo.filter(u => u.invocador)) {
-        const dupla = martelos && ficha.tipo === "voadora";
+        const dupla = (martelos || furia) && ficha.tipo === tipo;
         const totalFicha = ajustarDados(dupla ? 2 : ficha.dados, ataque.dados.length);
-        if (dupla && totalFicha >= 2) (ataque.indicesMartelos ??= []).push(ataque.dados.length + 1);
-        const golpe = TD.Combate.atacar(Array(totalFicha), ficha.forca, rolarDado, false, false,
+        if (martelos && dupla && totalFicha >= 2) (ataque.indicesMartelos ??= []).push(ataque.dados.length + 1);
+        const golpe = TD.Combate.atacar(Array(totalFicha), ficha.forca, rolarDado, tambores, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
         ataque.dadosInvocados ??= {};
         for (const valor of golpe.dados) {
@@ -1323,7 +1361,7 @@ TD.Estado = class Estado {
         ataque.acertos += defesa.acertos;
         ataque.baixas += defesa.baixas;
       }
-      return { jogadorId, forca, ataqueDeArea, cura, devocao, dadoExtra: dadoExtra || Boolean(extraTauren), erguerCaidos, reducao, tocas, ...ataque };
+      return { jogadorId, forca, ataqueDeArea, tambores, cura, devocao, dadoExtra: dadoExtra || Boolean(extraTauren), erguerCaidos, reducao, tocas, ...ataque };
     });
     batalha.tipoAtaque = tipo;
     batalha.rodada = rodada;
@@ -1361,11 +1399,18 @@ TD.Estado = class Estado {
   rolarGumeLunar(jogadorId) {
     const { ataques, rolarDadoDaEtapa } = this.batalhaAtual;
     const ataque = ataques.find(a => a.jogadorId === jogadorId);
-    const { forca, reducao, ataqueDeArea } = ataque;
+    const { reducao } = ataque;
+    const forca = this.tronoGelado ? 2 : ataque.forca;
     const alvos = ataques.filter(a => !this.saoAliados(a.jogadorId, jogadorId))
       .reduce((total, a) => total + this.capacidadeDeBaixas(a.jogadorId), 0);
     ataque.baixasAntesDoGumeLunar ??= ataque.baixas;
-    const extra = TD.Combate.atacar(Array(Math.min(alvos, ataque.baixasAntesDoGumeLunar)), forca, rolarDadoDaEtapa, ataqueDeArea, false, false, reducao);
+    ataque.acertosAntesDoGumeLunar ??= ataque.acertos;
+    const quantidade = this.tronoGelado ? ataque.acertosAntesDoGumeLunar : Math.min(alvos, ataque.baixasAntesDoGumeLunar);
+    const extra = TD.Combate.atacar(Array(quantidade), forca, rolarDadoDaEtapa, !this.tronoGelado && ataque.ataqueDeArea, false, false, reducao);
+    if (this.tronoGelado) {
+      ataque.perfisPorDado ??= {};
+      for (let i = 0; i < quantidade; i++) ataque.perfisPorDado[ataque.dados.length + i] = { forca, ataqueDeArea: false };
+    }
     ataque.inicioGumeLunar ??= ataque.dados.length;
     ataque.dados.push(...extra.dados);
     ataque.acertos += extra.acertos;
@@ -1392,24 +1437,38 @@ TD.Estado = class Estado {
       .map(([tipo]) => tipo);
   }
 
+  _colocarDaReserva(jogadorId, tipo, territorioId) {
+    const regra = { infantaria: TD.Infantaria, distancia: TD.Distancia, voadora: TD.Voadora }[tipo];
+    const numeros = new Set(this[tipo].filter(u => u.jogadorId === jogadorId).map(u => u.numero));
+    let numero = 1;
+    while (numeros.has(numero)) numero++;
+    const unidade = regra.criar(jogadorId, numero, territorioId);
+    unidade.moveu = true;
+    this[tipo].push(unidade);
+    this.batalhaAtual.invocadas.push(unidade);
+    return unidade;
+  }
+
+  possuirUnidade(jogadorId, alvo) {
+    const { tipo, territorioId } = alvo;
+    if (alvo.jogadorId === 0) alvo.dados--;
+    else this._registrarBaixaDaBatalha(alvo);
+    if (this.reservasParaInvocar(jogadorId).includes(tipo))
+      this._colocarDaReserva(jogadorId, tipo, territorioId);
+    this._encerrarBatalhaSemConfronto("Possessão");
+  }
+
   escolherInvocacao(jogadorId, tipo) {
     const batalha = this.batalhaAtual;
     const escolha = batalha?.escolhaHabilidade;
     if (escolha?.tipo !== "erguerCaidos" || escolha.jogadorId !== jogadorId) return false;
     if (tipo) {
       if (!this.reservasParaInvocar(jogadorId).includes(tipo)) return false;
-      const regra = { infantaria: TD.Infantaria, distancia: TD.Distancia, voadora: TD.Voadora }[tipo];
-      const numeros = new Set(this[tipo].filter(u => u.jogadorId === jogadorId).map(u => u.numero));
-      let numero = 1;
-      while (numeros.has(numero)) numero++;
-      const unidade = regra.criar(jogadorId, numero, batalha.campoId);
-      unidade.moveu = true;
-      this[tipo].push(unidade);
+      this._colocarDaReserva(jogadorId, tipo, batalha.campoId);
       if (!escolha.avisada) {
         escolha.avisada = true;
         batalha.cartas.avisarAcao(jogadorId, "Erguer os Caídos", "Reforços no campo de batalha");
       }
-      batalha.invocadas.push(unidade);
       escolha.restantes--;
     }
     if (!tipo || !escolha.restantes || !this.reservasParaInvocar(jogadorId).length) {
@@ -1448,6 +1507,10 @@ TD.Estado = class Estado {
       for (const a of receptores) a.acertosRecebidos = Math.min(acertos, a.baixasSofridas);
     }
     for (const ataque of ataques) {
+      if (batalha.tipoAtaque === "infantaria" && !batalha.segundaOnda && batalha.cartas.furia.has(ataque.jogadorId))
+        ataque.baixasSofridas += 2;
+      if (batalha.tipoAtaque === "distancia" && !batalha.martelo && !batalha.segundaOnda && batalha.cartas.frenesi.has(ataque.jogadorId))
+        ataque.baixasSofridas++;
       const podeCurar = ataque.cura && ataque.dados.includes(1) && ataque.baixasSofridas > 0 &&
         !batalha.cartas.curasUsadas.has(ataque.jogadorId);
       ataque.baixasEvitadas = Number(Boolean(podeCurar));
@@ -1599,12 +1662,20 @@ TD.Estado = class Estado {
     batalha.cartas.preparar();
   }
 
-  _encerrarBatalhaSemConfronto(causa = null) {
+  _encerrarBatalhaSemConfronto(causa = null, aposNuvem = false) {
     const batalha = this.batalhaAtual;
     const participantes = this.participantesDaBatalha();
     const unidadesNoCampo = participantes.filter(u => u.territorioId === batalha.campoId);
     if (new Set(unidadesNoCampo.map(u => this.equipeDe(u.jogadorId))).size > 1) return false;
 
+    // A Nuvem pode retirar o último sobrevivente, mas não muda o resultado já decidido.
+    if (!aposNuvem && batalha.cartas.janela?.tipo === "fim-batalha") return false;
+    if (!aposNuvem) batalha.vencedorId = unidadesNoCampo[0]?.jogadorId ?? null;
+    if (!aposNuvem && batalha.ids?.some(id => this.experiencia.get(id)?.mao.includes("Nuvem de Doença") &&
+        participantes.some(u => !this.saoAliados(id, u.jogadorId)))) {
+      batalha.cartas.abrir("fim-batalha", null, () => this._encerrarBatalhaSemConfronto(causa, true));
+      return true;
+    }
     batalha.encerrada = true;
     for (const h of this.fichasHerois || []) {
       if (h.metamorfose) {
@@ -1623,7 +1694,6 @@ TD.Estado = class Estado {
     for (const id of batalha.cartas.sifoes?.keys() ?? []) batalha.cartas.descartarSifao(id);
     batalha.causaDoEncerramento = causa;
     batalha.cartas.janela = null;
-    batalha.vencedorId = unidadesNoCampo[0]?.jogadorId ?? null;
     for (const [id, { unidade, jogadorId }] of batalha.cartas.devoradas) {
       if (batalha.vencedorId === null || this.saoAliados(batalha.vencedorId, jogadorId)) this._registrarBaixaDaBatalha(unidade);
       else batalha.cartas.devoradas.delete(id);
@@ -1631,16 +1701,19 @@ TD.Estado = class Estado {
     batalha.temporarias = [];
     for (const unidade of [...batalha.invocadas].reverse()) {
       if (!this[unidade.tipo].includes(unidade)) continue;
-      const total = this.unidadesDeCombate.filter(u => !u.heroi && this.saoAliados(u.jogadorId, unidade.jogadorId) && u.territorioId === batalha.campoId).length;
+      const total = this.unidadesDeCombate.filter(u => !u.heroi && this.saoAliados(u.jogadorId, unidade.jogadorId) && u.territorioId === unidade.territorioId).length;
       if (total > 3) {
         this._retirarUnidade(unidade);
       }
     }
+    const concederXp = pontos => {
+      for (const h of unidadesNoCampo) {
+        if (h.heroi && h.nivel < 3 && batalha.atacantes.includes(h.jogadorId)) h.xp += pontos;
+      }
+    };
     if (batalha.criatura?.aliada) {
       const vivas = this.guardioes(batalha.criatura);
-      for (const h of participantes) {
-        if (h.heroi && h.nivel < 3 && batalha.atacantes.includes(h.jogadorId)) h.xp += 2 - vivas.length;
-      }
+      concederXp(2 - vivas.length);
       for (const u of vivas) u.dados = u.maxDados;
       if (vivas.length === 1) {
         delete vivas[0].aliada;
@@ -1648,15 +1721,16 @@ TD.Estado = class Estado {
       } else if (!vivas.length) this.criaturas.delete(batalha.campoId);
     } else if (batalha.criatura) {
       if (!batalha.criatura.dados) {
-        for (const h of participantes) {
-          if (h.heroi && h.nivel < 3 && batalha.atacantes.includes(h.jogadorId)) h.xp += batalha.criatura.pontos;
-        }
+        concederXp(batalha.criatura.pontos);
         if (batalha.criatura.dragao) {
           this.dragoes.vencedora = "azul";
           this.dragoes.motivo = batalha.criatura.id === "mae" ? "Dragão derrotado" : "Filhote derrotado";
         } else this.criaturas.delete(batalha.campoId);
       }
-      else batalha.criatura.dados = batalha.criatura.maxDados;
+      else {
+        batalha.criatura.dados = batalha.criatura.maxDados;
+        if (batalha.criatura.dragao) delete batalha.criatura.ferido;
+      }
     }
     if (batalha.vencedorId !== null) {
       const compra = !this.pesquisas && this._comprarCartaDaBatalha(batalha.vencedorId, batalha.cartasCompradas);
@@ -1671,17 +1745,18 @@ TD.Estado = class Estado {
     // A IA pode resolver a magia antes da primeira apresentação do mapa.
     const formacaoAnterior = this.participantesDaBatalha().map(u => ({ ...u }));
     if (poder.decomposicao) {
-      this.operarios = this.operarios.filter(o => o.territorioId !== alvo.id);
+      this.operarios = this.operarios.filter(o => o.territorioId !== alvo.id || (this.tronoGelado && this.cartasFase.armados.has(o.id)));
       for (const forte of this.fortes) if (forte.territorioId === alvo.id) forte.operario = null;
       for (const o of alvo.operarios) this.cartasFase.armados.delete(o.id);
-      alvo.fichas = alvo.fichas.filter(u => !u.armado);
+      if (!this.tronoGelado) alvo.fichas = alvo.fichas.filter(u => !u.armado);
     }
     // Definir todos os resultados antes de retirar invocações ou seus heróis.
     const resultados = alvo.fichas.map(unidade => ({ unidade, dado: TD.Combate.rolarDado() }));
     const acertos = resultados.filter(r => r.dado <= (poder.acerto ?? 2) && !batalha.cartas.escudos.has(r.unidade.id) &&
+      !batalha.cartas.emCiclone(r.unidade) &&
       !(r.evitada = this._evadir(r.unidade, TD.Combate.rolarDado)));
     for (const { unidade } of acertos) {
-      if (unidade.jogadorId === 0) unidade.dados--;
+      if (unidade.jogadorId === 0) this._ferirCriatura(unidade, 1);
       else if (!unidade.heroi) this._registrarBaixaDaBatalha(unidade);
     }
     const resolverHerois = inicio => {
@@ -1729,7 +1804,7 @@ TD.Estado = class Estado {
       alvos: resultados.map(({ unidade, evitada, reencarnou }) => ({
         id: unidade.id, nome: unidade.nome || this.rotuloDaTropa(unidade),
         dano: reencarnou ? "Reencarnação" : evitada ? (batalha.cartas.tranquilidade.has(unidade.jogadorId) ? "Tranquilidade" : batalha.cartas.vodu.has(unidade.jogadorId) ? "Grande Vodu" : "Evasão") :
-          batalha.cartas.escudos.has(unidade.id) ? "Escudo" : batalha.registroDeBaixas.some(b => b.unidade === unidade) ? "Baixa" :
+          batalha.cartas.emCiclone(unidade) ? "Ciclone" : batalha.cartas.escudos.has(unidade.id) ? "Escudo" : batalha.registroDeBaixas.some(b => b.unidade === unidade) ? "Baixa" :
           unidade.heroi ? "−1 vida" : unidade.jogadorId === 0 ? "−1 dado" : "Baixa"
       }))
     });
@@ -1894,7 +1969,8 @@ TD.Estado = class Estado {
     }
     if (unidade.heroi) {
       const b = this.batalhaAtual;
-      b.temporarias = (b.temporarias || []).filter(u => u.ente || u.ateFimDaBatalha || u.invocador !== unidade.id);
+      b.temporarias = (b.temporarias || []).filter(u => u.invocador !== unidade.id);
+      if (b.cartas.vinganca?.heroi === unidade) b.cartas.vinganca = null;
       for (const [id, alvo] of b.cartas.devoradas) {
         if (alvo.unidade.invocador === unidade.id) b.cartas.devoradas.delete(id);
       }
@@ -1989,7 +2065,7 @@ TD.Estado = class Estado {
     if (this.evolucaoPendente) return;
     this.combateEmResolucao = false;
     this.cidadesComSaidaBloqueada.clear();
-    this.cartasFase.armados.clear();
+    if (!this.tronoGelado) this.cartasFase.armados.clear();
     this.#filaEvolucao = this.fichasHerois.filter(h => this.heroiAptoAEvoluir(h));
     this._oferecerEvolucao();
   }
@@ -2046,6 +2122,9 @@ TD.Estado = class Estado {
     if (!this.jogadoresEliminados.size) return false;
     const continua = peca => !this.jogadoresEliminados.has(peca.jogadorId);
     this.operarios = this.operarios.filter(continua);
+    if (this.tronoGelado) {
+      for (const [id, u] of this.cartasFase.armados) if (!continua(u)) this.cartasFase.armados.delete(id);
+    }
     this.infantaria = this.infantaria.filter(continua);
     for (const h of this.fichasHerois) if (!continua(h)) h.territorioId = null;
     this.distancia = this.distancia.filter(continua);
@@ -2078,7 +2157,7 @@ TD.Estado = class Estado {
 
   territoriosParaRecolher() {
     if (this.fase !== "recolha") return [];
-    const operarios = this.operarios.filter(o => o.jogadorId === this.jogadorAtual.id);
+    const operarios = this.operariosLivres.filter(o => o.jogadorId === this.jogadorAtual.id);
     const trios = new Set();
     if (this.habilidadeRacial("mortos-vivos")) {
       const grupos = new Map();
@@ -2517,7 +2596,7 @@ TD.Estado = class Estado {
     const limite = fortes.length >= TD.Construcoes.limiteFortes;
     if (limite && !jogador.ehHumano) return [];
     const territorioDaCidade = this._cidadeDoJogador(jogador)?.territorio;
-    return this.operarios.filter(o => o.jogadorId === id && !this.construtoresUsados.has(o.id) && o.territorioId !== territorioDaCidade &&
+    return this.operariosLivres.filter(o => o.jogadorId === id && !this.construtoresUsados.has(o.id) && o.territorioId !== territorioDaCidade &&
       (!limite || this.fortesParaSubstituir(o.territorioId).length) &&
       this.tabuleiro.obter(o.territorioId).tipo !== "montanha");
   }
@@ -2969,12 +3048,15 @@ TD.Estado = class Estado {
           return;
         }
         this.elementos?.poderes.clear();
+        for (const u of this.cartasFase.armados.values()) u.armado.territorioId = u.territorioId;
+        this.cartasFase.armados.clear();
         this.turno++;
         do {
           this.indicePrimeiroJogador = avancar(this.indicePrimeiroJogador);
         } while (this.jogadoresEliminados.has(this.jogadores[this.indicePrimeiroJogador].id));
         this.indiceJogador = this.indicePrimeiroJogador;
         for (const peca of this.pecasEmJogo) peca.moveu = false;
+        if (this.cartasFase.oferecerApeloDoTurno(() => this._anunciarParticipacao())) return;
       }
       if (this.fase !== "fim" && this.jogadoresEliminados.has(this.jogadorAtual.id)) {
         // A fase recomeça no próximo jogador que ainda está em jogo.
@@ -3029,7 +3111,10 @@ TD.Estado = class Estado {
     this.territoriosRecolhidos.clear();
     this.ganhosDaColetaAutomatica = null;
     if (this.fase === "colocar-em-jogo") this._entregarPesquisas();
-    this.eventos.emit("turno:mudou", { turno: this.turno, jogador: this.jogadorAtual, fase: this.fase });
-    this._emitirSelecao();
+    const anunciar = () => {
+      this.eventos.emit("turno:mudou", { turno: this.turno, jogador: this.jogadorAtual, fase: this.fase });
+      this._emitirSelecao();
+    };
+    if (this.fase !== "compra" || !this.cartasFase.oferecerSopro(anunciar)) anunciar();
   }
 };

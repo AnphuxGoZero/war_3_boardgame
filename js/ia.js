@@ -13,7 +13,13 @@ TD.IA = {
       }, 0);
       return saldo > 0;
     };
+    if (estado.tronoGelado) opcoes = opcoes.map(o => o.nome === "Invisibilidade"
+      ? { ...o, alvos: o.alvos.filter(a => estado.saoAliados(a.jogadorId, jogador.id)) } : o)
+      .filter(o => o.nome !== "Invisibilidade" || o.alvos.length);
     const carta = opcoes.find(opcao => !janela.jogadas.includes(opcao.nome) &&
+      (opcao.nome !== "Ciclone" || !estado.saoAliados(jogador.id, opcao.alvos[0].jogadorId)) &&
+      (opcao.nome !== "Frenesi Profano" || estado.unidadesParaAtaque(jogador.id, "distancia").length >= 2) &&
+      (opcao.nome !== "Força Berserker" || estado.unidadesParaAtaque(jogador.id, "infantaria").length >= 3) &&
       (opcao.nome !== "Nuvem" || favoreceNuvem()));
     if (!carta) return null;
     const alvo = carta.nome === "Devorar"
@@ -220,7 +226,7 @@ TD.IA = {
 
   async moverOperarios(estado, animarMovimento, aindaNoMovimento) {
     const jogador = estado.jogadorAtual;
-    const operarios = estado.operarios.filter(o => o.jogadorId === jogador.id);
+    const operarios = estado.operariosLivres.filter(o => o.jogadorId === jogador.id);
     const comTrabalhador = estado.cartasFase.locaisDeRapidez(jogador.id).find(id => operarios.some(o => o.territorioId === id &&
       !["mina", "floresta"].includes(estado.tabuleiro.obter(id).tipo)));
     if (comTrabalhador) estado.cartasFase.usarRapidez(jogador.id, comTrabalhador);

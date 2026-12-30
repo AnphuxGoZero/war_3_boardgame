@@ -1,11 +1,12 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "2.52f";
+const versao = "2.57k";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
 const inicio = new URL("index.html", raiz).href;
 const faccoes = ["azul", "rubra", "elfos", "mortos-vivos"];
 const imagens = [
+  "criaturas/filhote.svg", "criaturas/mae.svg",
   ...[
     "BTNMetamorphosis", "BTNTranquility", "BTNStarFall", "BTNSpiritOfVengeance",
     "BTNInfernal", "BTNAnimateDead", "BTNDeathAndDecay", "BTNLocustSwarm",
