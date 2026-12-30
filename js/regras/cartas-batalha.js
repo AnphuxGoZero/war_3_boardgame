@@ -45,8 +45,8 @@ TD.CartasBatalha = class CartasBatalha {
     this.estado.eventos.emit("combate:acao", { jogadorId, nome, detalhe, carta });
   }
 
-  avisarMagia(jogadorId, nome, detalhe, alvoId, defesa) {
-    this.estado.eventos.emit("combate:acao", { jogadorId, nome, detalhe, alvoId, magia: true, defesa });
+  avisarMagia(jogadorId, nome, detalhe, alvoId, defesa, poder) {
+    this.estado.eventos.emit("combate:acao", { jogadorId, nome, detalhe, alvoId, magia: true, defesa, poder });
   }
 
   iniciar() {
@@ -107,7 +107,10 @@ TD.CartasBatalha = class CartasBatalha {
     const b = this.estado.experiencia.get(decisao.alvo);
     const [carta] = b.mao.splice(indice, 1);
     if (decisao.sifao) this.sifoes.set(decisao.autor, { carta, dono: decisao.alvo });
-    else b.descarte.push(carta);
+    else {
+      b.descarte.push(carta);
+      this.estado.eventos.emit("combate:descarte-mana", {});
+    }
   }
 
   descartarSifao(id) {
@@ -522,7 +525,7 @@ TD.CartasBatalha = class CartasBatalha {
       ? `Invocação · ${poder.invocacao.dados} dados de força ${poder.invocacao.forca}`
       : poder.sono ? alvo.texto + " dorme nesta rodada e não pode atacar nem usar habilidades."
       : nome === "Hex" ? "Uma tropa não ataca nesta rodada"
-      : poder.heroi.nome, alvoId);
+      : poder.heroi.nome, alvoId, undefined, poder);
     if (poder.martelo) {
       this.janela = null;
       this.estado.atacarComMartelo(poder.heroi);
@@ -667,7 +670,7 @@ TD.CartasBatalha = class CartasBatalha {
     if (this.pendente?.responde !== jogadorId) return false;
     const resposta = this.resposta;
     if (dispersar && !TD.Experiencia.descartar(this.estado.experiencia.get(jogadorId), resposta)) return false;
-    if (dispersar) this.estado.eventos.emit("carta:jogada", { jogadorId, nome: resposta });
+    if (dispersar) this.estado.eventos.emit("carta:jogada", { jogadorId, nome: resposta, anulada: this.pendente.nome, autorAnulada: this.pendente.jogadorId });
     if (!dispersar && this.pendente.proximos?.length) {
       this.pendente.responde = this.pendente.proximos.shift();
       this._reagirIA();

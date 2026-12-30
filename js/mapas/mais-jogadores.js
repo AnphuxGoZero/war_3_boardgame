@@ -13,6 +13,21 @@ TD.MAPAS = TD.MAPAS || {};
     TD.MAPAS[id] = { id, nome, formato, jogadores: lados.length, pecas };
   }
 
+  // Portal Élfico · três acessos simétricos e um anel central.
+  TD.PECAS.PORTAL = { nome: "Portal Élfico", territorios: [
+    { q: 0, r: 0, tipo: "objetivo" },
+    ...Array.from({length: 6}, (_, i) => ({ ...TD.Hex.rotacionar(1, 0, i),
+      tipo: i % 2 ? "vazio" : "objetivo" }))
+  ] };
+  TD.PECAS.VIA_PORTAL = { nome: "Via do Portal", territorios: TD.PECAS.MARCHA.territorios.map(t =>
+    ({ ...t, tipo: t.tipo === "objetivo" ? "vazio" : t.tipo })) };
+  registrarMapa("portal-elfico", "Portal Élfico", "livre", 5, "PORTAL",
+    [[0, "azul"], [2, "rubra"], [4, "mortos-vivos"]]);
+  const portal = TD.MAPAS["portal-elfico"];
+  for (const p of portal.pecas) if (p.cidade) p.molde = "VIA_PORTAL";
+  portal.portal = "T01-1";
+  portal.regraPortal = "Ocupe o objetivo central de valor 2 ao fim da rodada com menos de 3 inimigos nas casas vizinhas, incluindo guardiões. Ou elimine os dois rivais.";
+
   registrarMapa("tres-horizontes", "Três Horizontes", "livre", 5, "CENTRO_TRES_HORIZONTES",
     [[0, "azul"], [2, "rubra"], [4, "elfos"]]);
   registrarMapa("fronteiras-pareadas", "Fronteiras Pareadas", "equipes", 5, "FRONTEIRA",

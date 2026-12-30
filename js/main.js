@@ -110,7 +110,7 @@
       for (const nivel of [1, 2]) pilhas[nivel] = pilhas[nivel].filter(f => f.tipo !== "voadora");
     }
     if (estado.elementos) estado.prepararGuardioes(parametros.get("herois") === "1");
-    else estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos, pilhas);
+    else if (!mapa.portal) estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos, pilhas);
   }
   let artesSalvas;
   if (partidaSalva) {
@@ -238,10 +238,6 @@
     abrirSalvamentos(salvamento.resumo({ mapa: mapa.nome, modo, turno: estado.turno, fase: estado.fase }), botaoSalvar);
   });
 
-  estado.eventos.on("turno:apelo", oferta => {
-    oferta.espera = confirmarPartida(oferta.autor.nome + " · Usar Apelo às Armas?",
-      "Seus operários serão infantaria até o fim do turno e não poderão coletar recursos.", "Usar");
-  });
   estado.eventos.on("compra:sopro", oferta => {
     oferta.espera = confirmarPartida("Usar Sopro Congelante?",
       oferta.autor.nome + " pode fazer " + oferta.alvo.nome + " pular a fase de Compra.", "Usar");
@@ -320,7 +316,7 @@
   TD.IA.acompanhar(estado, async (peca, caminho) => {
     const lenta = velocidadeIA.value === "lenta";
     if (lenta && estado.movimentosDaVez.length) {
-      await new Promise(resolve => setTimeout(resolve, 450));
+      await new Promise(resolve => TD.relogio.agendar(resolve, 450));
     }
     return render.animarMovimento(peca, caminho, lenta ? 500 : 300);
   }, {
@@ -376,7 +372,7 @@
         return;
       }
       if (!salvar) {
-        if (gravar && !await confirmarPartida(`Carregar o espaço ${espaco}?`, "O progresso não salvo da partida atual será perdido.", "Carregar")) return;
+        if (gravar && !await confirmarPartida(`Carregar ${partida.mapa}?`, "O progresso não salvo da partida atual será perdido.", "Carregar")) return;
         window.location.assign(`?modo=carregar&espaco=${espaco}#iniciar`);
         return;
       }
@@ -396,7 +392,7 @@
         resumoEspacos = salvamento.listar().map(({ partida, ...info }) => {
           if (!partida) return info;
           const { mapa, modo, turno, fase, salvoEm } = partida;
-          return { ...info, partida: { mapa, modo, turno, fase, salvoEm } };
+          return { ...info, partida: { mapa, modo, turno, fase, salvoEm, herois: salvamento.heroisDaPartida(partida) } };
         });
       }
       const espacos = resumoEspacos ?? salvamento.listar();
@@ -417,11 +413,29 @@
         const resumo = document.createElement("p");
         const botaoEspaco = document.createElement("button");
         const falhouAoCarregar = Boolean(mensagemDaTela) && espaco === espacoSolicitado && partida;
-        nome.textContent = `Espaço ${espaco}`;
+        const carregar = !salvar && partida;
+        nome.textContent = salvar ? `Espaço ${espaco}` : partida?.mapa || (ocupado ? "Indisponível" : "Vazio");
         resumo.id = `resumo-salvamento-${espaco}`;
         resumo.textContent = falhouAoCarregar ? "Não foi possível carregar este salvamento."
-          : partida ? salvamento.resumo(partida) : aviso || "Vazio";
+          : partida ? salvamento.resumo(partida, !carregar) : aviso || (salvar ? "Vazio" : "");
         detalhes.append(nome, resumo);
+        if (carregar) {
+          const herois = partida.herois ?? salvamento.heroisDaPartida(partida);
+          if (herois.length) {
+            const grupo = document.createElement("div");
+            grupo.className = "herois-salvos";
+            for (const heroi of herois) {
+              const retrato = document.createElement("span");
+              retrato.className = "retrato-heroi";
+              retrato.style.backgroundPosition = TD.Herois.posicaoRetrato(heroi.id);
+              retrato.setAttribute("role", "img");
+              retrato.setAttribute("aria-label", heroi.nome);
+              retrato.title = heroi.nome;
+              grupo.append(retrato);
+            }
+            detalhes.append(grupo);
+          }
+        }
         const data = new Date(partida?.salvoEm);
         if (Number.isFinite(data.getTime())) {
           const horario = document.createElement("time");
@@ -434,7 +448,7 @@
         botaoEspaco.className = "btn-salvar-partida";
         botaoEspaco.dataset.espaco = espaco;
         botaoEspaco.textContent = rotulo;
-        botaoEspaco.setAttribute("aria-label", salvar ? `${rotulo} no espaço ${espaco}` : `Carregar espaço ${espaco}`);
+        botaoEspaco.setAttribute("aria-label", salvar ? `${rotulo} no espaço ${espaco}` : `Carregar ${nome.textContent}, espaço ${espaco}`);
         botaoEspaco.setAttribute("aria-describedby", resumo.id);
         botaoEspaco.disabled = bloqueado || (!salvar && (!partida || falhouAoCarregar));
         botaoEspaco.addEventListener("click", () => escolher(espaco));
@@ -780,7 +794,7 @@
       if (mapa) {
         const equipe = mapa.formato === "equipes";
         const meta = equipe ? (estrategico.checked ? 20 : 30) : mapa.jogadores === 2 ? 12 : TD.Pontuacao.meta;
-        document.getElementById("regra-mapa").textContent = mapa.elementos
+        document.getElementById("regra-mapa").textContent = mapa.portal ? mapa.regraPortal : mapa.elementos
           ? "Controle 3 elementos ao fim do turno ou vença quando o jogador à sua esquerda perder a cidade."
           : mapa.dragoes
           ? "Orcs e Mortos-Vivos escoltam o filhote até B. Humanos e Elfos caçam os dragões. Eliminar um rival também vence."

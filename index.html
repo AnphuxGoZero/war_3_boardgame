@@ -18,7 +18,7 @@
     try { preferenciaAnimacoes = localStorage.getItem("td.animacoes"); } catch { /* Mantém o padrão. */ }
     TD.aplicarAnimacoes(preferenciaAnimacoes);
   </script>
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.57k">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.58k">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -646,7 +646,7 @@
 
   <template id="scripts-jogo">
   <!-- Ordem importa: cada arquivo registra suas peças no namespace global "TD". -->
-  <script data-configurar src="js/config.js?v=2.50a"></script>
+  <script data-configurar src="js/config.js?v=2.58k"></script>
   <script src="js/eventos.js"></script>
   <script data-configurar src="js/hex.js"></script>
   <!-- dados do tabuleiro (sem regras) -->
@@ -654,7 +654,7 @@
   <script data-configurar src="js/dados/pecas.js"></script>
   <script data-configurar src="js/mapas/dois-jogadores.js?v=2.21a"></script>
   <script data-configurar src="js/mapas/variantes.js?v=2.49a"></script>
-  <script data-configurar src="js/mapas/mais-jogadores.js?v=2.51a"></script>
+  <script data-configurar src="js/mapas/mais-jogadores.js?v=2.58k"></script>
   <!-- modelo -->
   <script data-configurar src="js/conexoes.js?v=2.49a"></script>
   <script data-configurar src="js/tabuleiro.js?v=2.21a"></script>
@@ -668,21 +668,21 @@
   <script src="js/regras/recolha.js"></script>
   <script src="js/regras/combate.js?v=2.48bh"></script>
   <script src="js/regras/experiencia.js?v=2.55a"></script>
-  <script src="js/regras/cartas-batalha.js?v=2.57k"></script>
-  <script src="js/regras/cartas-fase.js?v=2.57a"></script>
+  <script src="js/regras/cartas-batalha.js?v=2.57y"></script>
+  <script src="js/regras/cartas-fase.js?v=2.58k"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script src="js/regras/herois.js?v=2.48bh"></script>
-  <script src="js/estado.js?v=2.57k"></script>
-  <script data-menu src="js/salvamento.js?v=2.51a"></script>
+  <script data-menu src="js/regras/herois.js?v=2.48bh"></script>
+  <script src="js/estado.js?v=2.58k"></script>
+  <script data-menu src="js/salvamento.js?v=2.58k"></script>
   <script src="js/dados/cenario-batalha.js"></script>
-  <script src="js/ia-movimento.js?v=2.51a"></script>
-  <script src="js/ia.js?v=2.57a"></script>
+  <script src="js/ia-movimento.js?v=2.58k"></script>
+  <script src="js/ia.js?v=2.57q"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.55a"></script>
-  <script data-configurar src="js/render.js?v=2.57k"></script>
+  <script data-configurar src="js/icones.js?v=2.57y"></script>
+  <script data-configurar src="js/render.js?v=2.58k"></script>
   <script src="js/som-da-partida.js?v=2.50i"></script>
-  <script src="js/ui.js?v=2.57k"></script>
-  <script data-menu src="js/main.js?v=2.57b"></script>
+  <script src="js/ui.js?v=2.58k"></script>
+  <script data-menu src="js/main.js?v=2.58k"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

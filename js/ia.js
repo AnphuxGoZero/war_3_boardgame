@@ -45,7 +45,7 @@ TD.IA = {
       const inicio = fase === "movimento" ? estado.cartasFase.oferecerRuina() : null;
       if (jogador.ehHumano || fase === "fim") return;
       // Dá tempo à interface para exibir quem está jogando.
-      setTimeout(async () => {
+      (TD.relogio?.agendar ?? setTimeout)(async () => {
         if (inicio) await inicio;
         if (estado.jogadorAtual !== jogador || estado.fase !== fase || estado.turno !== turno) return;
         switch (fase) {
@@ -101,7 +101,7 @@ TD.IA = {
       if (estado.combateAutomatico && (batalha || !estado.camposDeBatalha().length)) {
         if (aguardandoCombate) return;
         aguardandoCombate = true;
-        setTimeout(() => {
+        (TD.relogio?.agendar ?? setTimeout)(() => {
           aguardandoCombate = false;
           if (!estado.combateAutomatico || estado.batalhaAtual !== batalha || estado.jogadorAtual !== jogador ||
               estado.turno !== turno) return;
@@ -114,7 +114,7 @@ TD.IA = {
       if (aguardandoCampo || jogador.ehHumano || !estado.combateEmResolucao || estado.batalhaAtual ||
           !estado.camposDeBatalha().length) return;
       aguardandoCampo = true;
-      setTimeout(() => {
+      (TD.relogio?.agendar ?? setTimeout)(() => {
         aguardandoCampo = false;
         if (estado.jogadorAtual !== jogador || estado.turno !== turno || !estado.combateEmResolucao || estado.batalhaAtual) return;
         const campos = estado.camposDeBatalha();

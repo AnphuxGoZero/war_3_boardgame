@@ -107,44 +107,48 @@ TD.CartasFase = class CartasFase {
     return true;
   }
 
+  podeUsarApeloDoTurno(id) {
+    const jogo = this.estado;
+    return jogo.tronoGelado && jogo.fase === "movimento" && jogo.jogadorAtual.id === id &&
+      !this.pendente && !jogo.combateEmResolucao && !jogo.temDeslocamento && !jogo.estruturasMovidas.size &&
+      !this.armados.size && this._tem(id, "Apelo às Armas") &&
+      jogo.operariosNoTabuleiro.some(o => o.jogadorId === id);
+  }
+
+  usarApeloDoTurno(id) {
+    if (!this.podeUsarApeloDoTurno(id)) return false;
+    this._armarOperarios(id, this.estado.operariosNoTabuleiro.filter(o => o.jogadorId === id));
+    return true;
+  }
+
+  _armarOperarios(id, operarios) {
+    for (const o of operarios) {
+      const tropa = { ...o, tipo: "infantaria", armado: o };
+      this.armados.set(o.id, tropa);
+      for (const raizes of [this.raizesPreparadas, this.enraizadas]) {
+        if (raizes.has(o)) {
+          raizes.set(tropa, raizes.get(o));
+          raizes.delete(o);
+        }
+      }
+    }
+    this._jogar(id, "Apelo às Armas", "Até o fim do turno");
+  }
+
   oferecerApeloDoTurno(continuar) {
     const jogo = this.estado;
     if (!jogo.tronoGelado || jogo.fase !== "movimento") return false;
-    const nome = "Apelo às Armas";
-    const autor = jogo.jogadoresAtivos.find(j => this._tem(j.id, nome));
+    const autor = jogo.jogadoresAtivos.find(j => !j.ehHumano && this._tem(j.id, "Apelo às Armas"));
     if (!autor) return false;
     const operarios = jogo.operariosNoTabuleiro.filter(o => o.jogadorId === autor.id);
     if (!operarios.length) return false;
-    const decidir = usar => {
-      if (this.pendente?.continuar !== decidir) return;
-      this.pendente = null;
-      if (usar && this._tem(autor.id, nome)) {
-        for (const o of operarios) {
-          const tropa = { ...o, tipo: "infantaria", armado: o };
-          this.armados.set(o.id, tropa);
-          if (this.raizesPreparadas.has(o)) {
-            this.raizesPreparadas.set(tropa, this.raizesPreparadas.get(o));
-            this.raizesPreparadas.delete(o);
-          }
-        }
-        this._jogar(autor.id, nome, "Até o fim do turno");
-      }
-      continuar();
-    };
-    this.pendente = { tipo: "apelo-turno", jogadorId: autor.id, continuar: decidir };
-    if (autor.ehHumano) {
-      const oferta = { autor };
-      jogo.eventos.emit("turno:apelo", oferta);
-      if (oferta.espera) oferta.espera.then(decidir);
-      else decidir(false);
-    } else {
-      const tropas = [...jogo.unidadesDeCombate, ...operarios.map(o => ({ ...o, tipo: "infantaria" }))];
-      const inimigos = new Set(jogo.unidadesDeCombate.filter(u => u.jogadorId &&
-        !jogo.saoAliados(autor.id, u.jogadorId)).map(u => u.territorioId));
-      const ameaca = operarios.some(o => inimigos.has(o.territorioId) ||
-        jogo.tabuleiro.vizinhos(jogo.tabuleiro.obter(o.territorioId)).some(t => inimigos.has(t.id)));
-      decidir(ameaca && jogo.respeitaLotacao(tropas, autor.id));
-    }
+    const tropas = [...jogo.unidadesDeCombate, ...operarios.map(o => ({ ...o, tipo: "infantaria" }))];
+    const inimigos = new Set(jogo.unidadesDeCombate.filter(u => u.jogadorId &&
+      !jogo.saoAliados(autor.id, u.jogadorId)).map(u => u.territorioId));
+    const ameaca = operarios.some(o => inimigos.has(o.territorioId) ||
+      jogo.tabuleiro.vizinhos(jogo.tabuleiro.obter(o.territorioId)).some(t => inimigos.has(t.id)));
+    if (ameaca && jogo.respeitaLotacao(tropas, autor.id)) this._armarOperarios(autor.id, operarios);
+    continuar();
     return true;
   }
 

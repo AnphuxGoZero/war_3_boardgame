@@ -13,6 +13,10 @@
  */
 window.TD = window.TD || {};
 
+// A configuração de mapas também usa o renderizador, antes de carregar a partida.
+const tempoDoMapa = () => TD.relogio ? TD.relogio.agora() : performance.now();
+const quadroDoMapa = acao => TD.relogio ? TD.relogio.quadro(acao) : requestAnimationFrame(acao);
+
 const terrenosParciais = {
   floresta: { curto: "Floresta pela metade", cor: "#83ad62", icone: "ic-floresta-parcial" },
   mina: { curto: "Mina de ouro pela metade", cor: "#c1aa76", icone: "ic-mina-parcial" }
@@ -231,6 +235,13 @@ TD.miniaturaDoMapa = function (mapa) {
   svg.setAttribute("viewBox", [minX - margem, minY - margem,
     maxX - minX + 2 * margem, maxY - minY + 2 * margem].join(" "));
   return svg;
+};
+
+TD.simbolosElementos = {
+  Fogo: ["#ff8534","M0 -8 Q9 0 5 5 Q0 10 -5 5 Q-8 2 -5 -3 L-3 0 Z"],
+  Água: ["#4ddcff","M0 -8 Q-11 6 0 7 Q11 6 0 -8"],
+  Terra: ["#e9bc78","M-8 5 L-2 -6 L1 -1 L4 -4 L8 5 Z"],
+  Ar: ["#daffeb","M-7 -2 H3 C9 -2 6 -9 2 -6 L3 -4 Q6 -5 4 -4 H-7 Z M-7 0 H4 Q10 2 5 6 H2 V4 H5 Q7 2 4 2 H-7 Z"]
 };
 
 TD.RenderTabuleiro = class RenderTabuleiro {
@@ -508,10 +519,11 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     const duracao = Math.min(limiteMs, 220 + distancia * .45);
     return new Promise(resolve => {
-      const inicio = performance.now();
+      const inicio = tempoDoMapa();
       let quadro;
       const finalizar = () => {
-        cancelAnimationFrame(quadro);
+        if (TD.relogio) TD.relogio.cancelar(quadro);
+        else cancelAnimationFrame(quadro);
         this.cancelarCamera = null;
         resolve();
       };
@@ -519,11 +531,11 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         const t = Math.max(0, Math.min(1, (agora - inicio) / duracao));
         const progresso = t * t * (3 - 2 * t);
         area.scrollTo(x + dx * progresso, y + dy * progresso);
-        if (t < 1) quadro = requestAnimationFrame(mover);
+        if (t < 1) quadro = quadroDoMapa(mover);
         else finalizar();
       };
       this.cancelarCamera = finalizar;
-      quadro = requestAnimationFrame(mover);
+      quadro = quadroDoMapa(mover);
     });
   }
 
@@ -745,28 +757,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
           "font-size": r*.72, "font-weight": "bold" }, grupo).textContent = d === filhote ? "A" : "B";
       }
     }
-    const elementos = this.estado.elementos;
-    if (elementos) {
-      const simbolos = {
-        Fogo: ["#ff8534","M0 -8 Q9 0 5 5 Q0 10 -5 5 Q-8 2 -5 -3 L-3 0 Z"],
-        Água: ["#4ddcff","M0 -8 Q-11 6 0 7 Q11 6 0 -8"],
-        Terra: ["#e9bc78","M-8 5 L-2 -6 L1 -1 L4 -4 L8 5 Z"],
-        Ar: ["#daffeb","M-7 -2 H3 C9 -2 6 -9 2 -6 L3 -4 Q6 -5 4 -4 H-7 Z M-7 0 H4 Q10 2 5 6 H2 V4 H5 Q7 2 4 2 H-7 Z"]
-      };
-      for (const local of new Set(Object.values(elementos.casas))) {
-        const {x,y} = this._centro(this.estado.tabuleiro.obter(local));
-        const nomes = this.estado.elementosEm(local);
-        nomes.forEach((nome,i) => {
-          const [cor,d] = simbolos[nome];
-          const r = this.raio;
-          const grupo = this._el("g", {class:"elemento-cenario", "data-elemento":nome,
-            transform:"translate(" + (x+(i-(nomes.length-1)/2)*r*.39) + " " + (y+r*.52) + ") scale(" + r*.021 + ")",
-            "pointer-events":"none"}, this.camCombate);
-          this._el("circle",{r:10,fill:"#191722",stroke:"#e5bd71","stroke-width":1.2},grupo);
-          this._el("path",{d,fill:cor},grupo);
-        });
-      }
-    }
+    const centros = new Map();
     for (const ficha of this.estado.criaturas.values()) {
       if (ficha.revelada) continue;
       const { x, y } = this._centro(this.estado.tabuleiro.obter(ficha.territorioId));
@@ -812,7 +803,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         const centroX = x + dx * this.raio;
         const centroY = y + dy * this.raio;
         const largura = tamanho * this.raio;
-        if (indice < tropas.length) this._desenharFichaCombate(peca, centroX, centroY, largura);
+        if (indice < tropas.length) {
+          if (this.estado.elementos) centros.set(peca, {peca, centroX, centroY, largura});
+          this._desenharFichaCombate(peca, centroX, centroY, largura);
+        }
         else if (indice < tropas.length + operarios.length) {
           const livre = livres.indexOf(peca);
           if (livre >= 0) {
@@ -824,6 +818,55 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         } else if (this.estado.obraEmAndamento(peca) && quantidade === 1) {
           this._desenharFichaForte(peca, x, y, this.raio);
         } else this._desenharFichaForte(peca, centroX, centroY, largura);
+      }
+    }
+    const elementos = this.estado.elementos;
+    if (elementos) {
+      const simbolos = TD.simbolosElementos;
+      for (const local of new Set(Object.values(elementos.casas))) {
+        const {x,y} = this._centro(this.estado.tabuleiro.obter(local));
+        const tropas = unidades.filter(u => u.territorioId === local);
+        const nomes = this.estado.elementosEm(local);
+        const grupos = new Map();
+        for (const nome of nomes) {
+          const id = elementos.vinculos?.[nome];
+          const dono = id === null ? null : tropas.find(u => u.id === id) ||
+            this.estado.portadorElemento(nome) || tropas.find(u => u.heroi) || tropas[0];
+          const ficha = centros.get(dono);
+          if (!grupos.has(ficha)) grupos.set(ficha, []);
+          grupos.get(ficha).push(nome);
+        }
+        for (const [ficha, lista] of grupos) lista.forEach((nome,i) => {
+          const [cor,d] = simbolos[nome];
+          const r = this.raio;
+          const portador = ficha?.peca;
+          const raio = ficha ? ficha.largura * .30 : r * .18;
+          const par = Math.min(2, lista.length - 2 * Math.floor(i / 2));
+          const cx = ficha ? ficha.centroX + (i % 2 - (par-1)/2) * raio * 2.15
+            : x + (i-(lista.length-1)/2)*r*.39;
+          const cy = ficha ? ficha.centroY + (i < 2 ? 1 : -1) * ficha.largura * .48 : y+r*.52;
+          const ativo = !this.alvosDaCarta && !this.estado.combateEmResolucao &&
+            !this.escolhendoForte && this.estado.jogadorAtual.ehHumano;
+          const grupo = this._el("g", {class:"elemento-cenario", "data-elemento":nome,
+            transform:"translate(" + cx + " " + cy + ") scale(" + raio/10 + ")",
+            "pointer-events":ativo ? "all" : "none"}, this.camCombate);
+          if (ativo) {
+            grupo.style.cursor = "pointer";
+            grupo.setAttribute("role", "button");
+            grupo.setAttribute("tabindex", "0");
+            grupo.setAttribute("aria-label", nome + " · " + TD.poderesElementos[nome].nome);
+            const abrir = ev => {
+              ev.stopPropagation();
+              this._consultarElemento(nome, cor);
+            };
+            grupo.onclick = abrir;
+            grupo.onkeydown = ev => {
+              if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(ev); }
+            };
+          }
+          this._el("circle",{r:10,fill:"#191722",stroke:portador ? "#ffcf63" : "#ccc","stroke-dasharray":ativo && !portador ? "3 2" : "none","stroke-width":1.2},grupo);
+          this._el("path",{d,fill:cor},grupo);
+        });
       }
     }
   }
@@ -1013,7 +1056,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         y: Number(ficha.getAttribute("y")) + tamanho / 2, tamanho };
     };
     const origem = posicao(fichaEmObra);
-    const inicio = performance.now();
+    const inicio = tempoDoMapa();
     let ficha;
     let transformacao;
     const quadro = agora => {
@@ -1035,7 +1078,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       const escala = 1 + (origem.tamanho / destino.tamanho - 1) * restante;
       ficha.setAttribute("transform", `translate(${x} ${y}) translate(${destino.x} ${destino.y}) ` +
         `scale(${escala}) translate(${-destino.x} ${-destino.y}) ${transformacao}`);
-      requestAnimationFrame(quadro);
+      quadroDoMapa(quadro);
     };
     quadro(inicio);
   }
@@ -1073,8 +1116,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
           if (deslocamento) {
             // A peça só começa o trecho depois de entrar no enquadramento.
             deslocamento.then(() => {
-              inicio += performance.now() - agora;
-              requestAnimationFrame(quadro);
+              inicio += tempoDoMapa() - agora;
+              quadroDoMapa(quadro);
             });
             return;
           }
@@ -1088,10 +1131,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         const dy = de.y - origem.y + (para.y - de.y) * suavizado;
         ficha.setAttribute("transform", `translate(${dx} ${dy}) ${rotacao}`);
 
-        if (progresso < passos) requestAnimationFrame(quadro);
+        if (progresso < passos) quadroDoMapa(quadro);
         else concluir();
       };
-      requestAnimationFrame(quadro);
+      quadroDoMapa(quadro);
     });
   }
 
@@ -1149,30 +1192,49 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.estado.eventos.emit("forte:operario-consultado", { operarioId, focarAcao });
   }
 
+  _consultarElemento(nome, cor) {
+    const { estado } = this;
+    const portador = estado.portadorElemento(nome);
+    const poder = TD.poderesElementos[nome];
+    const painel = document.createElement("dialog");
+    painel.className = "escolha-lista escolta-dragao transporte-elementos";
+    const editar = estado.fase === "movimento" && !estado.cartasFase.pendente &&
+      (portador || estado.candidatoElemento(nome));
+    painel.style.setProperty("--elemento", cor);
+    painel.innerHTML = '<h2></h2><figure><svg viewBox="0 0 40 40" aria-hidden="true">' +
+      '<use href="#ic-habilidade-' + poder.icone + '"/></svg></figure>' +
+      '<p></p><p></p><section><button></button><button>Cancelar</button></section>';
+    painel.querySelector("h2").textContent = nome + " · " + poder.nome;
+    painel.querySelector("p").textContent = poder.descricao;
+    const [acao, cancelar] = painel.querySelectorAll("button");
+    if (!editar) {
+      painel.querySelector("p:last-of-type").remove();
+      cancelar.remove();
+      acao.textContent = "Fechar";
+      acao.onclick = () => painel.close();
+    } else {
+      painel.querySelector("p:last-of-type").textContent = portador
+        ? "Ao soltar, o elemento fica nesta casa até o próximo Movimento."
+        : "Vincule a esta unidade ou selecione outra no mapa.";
+      acao.textContent = portador ? "Soltar" : "Vincular";
+      acao.onclick = () => {
+        painel.close();
+        if (estado.alternarElemento(nome)) {
+          this._desenharFichas();
+          estado.eventos.emit("elemento:mudou");
+        }
+      };
+      cancelar.onclick = () => painel.close();
+    }
+    painel.onclose = () => painel.remove();
+    document.body.append(painel);
+    painel.showModal();
+  }
+
   _solicitarMovimento(id, aoMover) {
     const { estado } = this;
     const { jogadorAtual, turno, pecasSelecionadas } = estado;
     const mover = () => {
-      const disponiveis = estado.elementosDisponiveis(pecasSelecionadas);
-      if (disponiveis.length && estado.destinosDaSelecao().some(d => d.territorio.id === id)) {
-        const painel = document.createElement("dialog");
-        painel.className = "escolha-lista escolta-dragao transporte-elementos";
-        const poderes = {Fogo:"Sede de Sangue", Água:"Cura", Terra:"Erguer Caídos", Ar:"Peçonha Lenta"};
-        painel.innerHTML = '<h2>Levar elementos?</h2>' + disponiveis.map(e =>
-          '<label><input type="checkbox" checked value="'+e+'"> '+e+' · '+poderes[e]+'</label>').join("") +
-          '<section><button>Levar</button><button>Deixar todos</button><button>Cancelar</button></section>';
-        painel.querySelectorAll("button").forEach((b,i) => b.onclick = () => {
-          const nomes = [...painel.querySelectorAll("input:checked")].map(c => c.value);
-          painel.close();
-          if (i === 2 || jogadorAtual !== estado.jogadorAtual || estado.turno !== turno ||
-              !pecasSelecionadas.every(p => estado.pecasSelecionadas.includes(p))) return;
-          if (estado.moverSelecao(id, i ? [] : nomes)) aoMover?.();
-        });
-        painel.onclose = () => painel.remove();
-        document.body.append(painel);
-        painel.showModal();
-        return true;
-      }
       if (estado.podeEscoltar(pecasSelecionadas) && estado.destinosDaSelecao().some(d => d.territorio.id === id)) {
         const painel = document.createElement("dialog");
         painel.className = "painel-raios escolta-dragao";
@@ -1466,8 +1528,9 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         return;
       }
       const ids = new Set(this.estado.pecasSelecionadas.map(peca => peca.id));
-      arraste.fichas = [...this.svg.querySelectorAll(".ficha-movel")]
-        .filter(ficha => ids.has(this._idDaFicha(ficha)))
+      const elementos = this.estado.elementosDisponiveis(this.estado.pecasSelecionadas);
+      arraste.fichas = [...this.svg.querySelectorAll(".ficha-movel, .elemento-cenario")]
+        .filter(ficha => ficha.dataset.elemento ? elementos.includes(ficha.dataset.elemento) : ids.has(this._idDaFicha(ficha)))
         .map(ficha => ({ ficha, transformacao: ficha.getAttribute("transform") || "" }));
       this.svg.setPointerCapture(e.pointerId);
       this.svg.classList.add("arrastando-ficha");

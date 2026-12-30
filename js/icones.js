@@ -215,10 +215,10 @@ TD.ICONES_SVG = `
   <path fill="#a02022" d="M10 16L17 19V22L11 20ZM30 16L23 19V22L29 20Z"/>
 </symbol>
 <symbol id="ic-metamorfose" viewBox="0 0 40 40">
- <path fill="#472969" stroke="#e8cdff" stroke-width="1.6" d="M16 12L10 2L9 13L2 10L8 25L12 23L15 34L20 38L25 34L28 23L32 25L38 10L31 13L30 2L24 12Z"/>
- <path fill="#ff5317" d="M18 24L10 19L5 5L15 16L13 8L19 18Z M22 24L30 19L35 5L25 16L27 8L21 18Z"/>
+ <path fill="#17442c" stroke="#ceff98" stroke-width="1.6" d="M16 12L10 2L9 13L2 10L8 25L12 23L15 34L20 38L25 34L28 23L32 25L38 10L31 13L30 2L24 12Z"/>
+ <path fill="#78ce39" d="M18 24L10 19L5 5L15 16L13 8L19 18Z M22 24L30 19L35 5L25 16L27 8L21 18Z"/>
  <path fill="#fff785" d="M11 17L19 20L18 23L14 22Z M29 17L21 20L22 23L26 22Z"/>
- <path fill="#c5a0e8" d="M15 29L20 26L25 29L20 28Z M17 31H23L20 35Z"/>
+ <path fill="#bcfc7d" d="M15 29L20 26L25 29L20 28Z M17 31H23L20 35Z"/>
 </symbol>
 <symbol id="ic-avatar" viewBox="0 0 40 40">
   <path d="M20 1L38 7V21Q35 33 20 39Q5 33 2 21V7Z" fill="#103049" stroke="#99fcff" stroke-width="2"/>

@@ -74,6 +74,7 @@ TD.Estado = class Estado {
     this.jogadoresEliminados = new Set();
     this.valoresDosObjetivos = config.pontosDosObjetivos?.[config.mapa] || {};
     this.vitoriaPorPontos = null;
+    if (this.tabuleiro.mapa.portal) this.criaturas = TD.Combate.sortearCriaturas(this.valoresDosObjetivos);
     if (this.elementos) this.prepararGuardioes(false);
     this.movimentosDaVez = [];
     this.origensDoMovimento = new Map();
@@ -125,11 +126,38 @@ TD.Estado = class Estado {
     return Object.keys(this.elementos?.casas || {}).filter(e => this.elementos.casas[e] === id);
   }
 
+
+  portadorElemento(nome) {
+    const local = this.elementos.casas[nome];
+    const tropas = this.unidadesDeCombate.filter(u => u.territorioId === local &&
+      u.jogadorId === this.jogadorAtual.id);
+    const vinculo = this.elementos.vinculos?.[nome];
+    if (vinculo === null) return null;
+    return tropas.find(u => u.id === vinculo) || tropas.find(u => u.heroi) || tropas[0];
+  }
+
   elementosDisponiveis(pecas) {
-    const p = pecas.find(u => u.tipo && u.jogadorId === this.jogadorAtual.id);
-    if (!this.elementos || !p) return [];
-    const origem = this.origensDoMovimento.get(p)?.origem ?? p.territorioId;
-    return this.elementosEm(p.territorioId).filter(e => this.origemElemento(e) === origem);
+    if (!this.elementos) return [];
+    return Object.keys(this.elementos.casas).filter(nome => {
+      const u = this.portadorElemento(nome);
+      return u && pecas.includes(u) &&
+        this.origemElemento(nome) === (this.origensDoMovimento.get(u)?.origem ?? u.territorioId);
+    });
+  }
+
+  candidatoElemento(nome) {
+    const tropas = this.unidadesDeCombate.filter(u => u.jogadorId === this.jogadorAtual.id &&
+      u.territorioId === this.elementos.casas[nome]);
+    return tropas.find(u => this.pecasSelecionadas.includes(u)) || tropas.find(u => u.heroi) || tropas[0];
+  }
+
+  alternarElemento(nome) {
+    if (!this.elementos || this.fase !== "movimento" || this.combateEmResolucao ||
+        this.cartasFase.pendente || !this.jogadorAtual.ehHumano) return false;
+    const escolhido = this.candidatoElemento(nome);
+    if (!escolhido) return false;
+    (this.elementos.vinculos ??= {})[nome] = this.portadorElemento(nome) ? null : escolhido.id;
+    return true;
   }
 
   origemElemento(e) {
@@ -625,11 +653,12 @@ TD.Estado = class Estado {
   }
 
   _moverPecas(pecas, territorioId, escoltar) {
-    const levados = Array.isArray(escoltar) ? escoltar : [];
+    const levados = Array.isArray(escoltar) ? escoltar : this.elementosDisponiveis(pecas);
     if (levados.some(e => !this.elementosDisponiveis(pecas).includes(e))) return false;
     if (escoltar === true && !this.podeEscoltar(pecas)) return false;
     const guardiao = this.criaturas.get(territorioId);
     if (guardiao?.aliada) guardiao.revelada = guardiao.aliada.revelada = true;
+    const portadores = levados.map(nome => this.portadorElemento(nome));
     const movimentos = pecas.map(peca => {
       const origem = peca.territorioId;
       const primeiroMovimento = !this.origensDoMovimento.has(peca);
@@ -641,7 +670,10 @@ TD.Estado = class Estado {
     });
     if (levados.length) {
       movimentos[0].levados = [...levados];
-      for (const e of levados) this.elementos.casas[e] = territorioId;
+      for (const e of levados) {
+        this.elementos.casas[e] = territorioId;
+        (this.elementos.vinculos ??= {})[e] = portadores[levados.indexOf(e)].id;
+      }
     }
     if (escoltar === true) {
       movimentos[0].origemFilhote = this.dragoes.filhote.territorioId;
@@ -1268,8 +1300,9 @@ TD.Estado = class Estado {
       const unidades = grupo.filter(u => !u.heroi && !u.invocador);
       const perfilAtaque = unidades[0]?.tipo || tipo;
       const tambores = batalha.cartas.tambores.has(jogadorId);
+      const frenesi = tipo === "distancia" && batalha.cartas.frenesi.has(jogadorId);
       const furia = (tipo === "infantaria" && batalha.cartas.furia.has(jogadorId)) ||
-        (tipo === "distancia" && batalha.cartas.frenesi.has(jogadorId));
+        frenesi;
       const { forca, ataqueDeArea: areaOriginal } = jogadorId === 0 && unidades.length ? unidades[0] : this.perfilUnidade(perfilAtaque, jogadorId);
       const ataqueDeArea = tambores || areaOriginal;
       const mesmoPerfil = u => u.tipo === perfilAtaque && (jogadorId !== 0 || u.forca === forca);
@@ -1293,9 +1326,12 @@ TD.Estado = class Estado {
       const principais = unidades.filter(mesmoPerfil);
       const martelos = tipo === "voadora" && batalha.cartas.martelos.has(jogadorId);
       const extrasAereos = martelos ? principais.filter(u => u.tipo === "voadora").length : 0;
-      const quantidade = ajustarDados(principais.length + extrasAereos + Number(dadoExtra) + (furia ? principais.filter(u => u.tipo === tipo).length : 0), 0);
+      const inicioDuplos = principais.length + extrasAereos + Number(dadoExtra);
+      const duplos = furia ? principais.filter(u => u.tipo === tipo).length : 0;
+      const quantidade = ajustarDados(inicioDuplos + duplos, 0);
       const ataque = TD.Combate.atacar(Array(quantidade), forca, rolarDado, ataqueDeArea, false,
         batalha.cartas.rerrolagens.has(jogadorId), reducao);
+      if (frenesi) ataque.indicesFrenesi = Array.from({ length: duplos }, (_, i) => inicioDuplos + i).filter(i => i < quantidade);
       if (extrasAereos) ataque.indicesMartelos = Array.from({ length: extrasAereos }, (_, i) => principais.length + i).filter(i => i < quantidade);
       if (dadoExtra && quantidade > principais.length + extrasAereos) ataque.indiceExtra = principais.length + extrasAereos;
       if (batalha.cartas.fogoInterior.has(jogadorId)) ataque.indicesFogo = indicesFogo;
@@ -1307,6 +1343,7 @@ TD.Estado = class Estado {
       for (const u of unidades.filter(u => !mesmoPerfil(u))) {
         const total = ajustarDados(furia && u.tipo === tipo ? 2 : 1, ataque.dados.length);
         if (!total) continue;
+        if (frenesi && u.tipo === tipo && total >= 2) ataque.indicesFrenesi.push(ataque.dados.length + 1);
         const perfil = jogadorId === 0 ? {forca:u.forca} : this.perfilUnidade(u.tipo, jogadorId);
         const golpe = TD.Combate.atacar(Array(total), perfil.forca, rolarDado, tambores || perfil.ataqueDeArea, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
@@ -1339,6 +1376,7 @@ TD.Estado = class Estado {
       for (const ficha of grupo.filter(u => u.invocador)) {
         const dupla = (martelos || furia) && ficha.tipo === tipo;
         const totalFicha = ajustarDados(dupla ? 2 : ficha.dados, ataque.dados.length);
+        if (frenesi && dupla && totalFicha >= 2) ataque.indicesFrenesi.push(ataque.dados.length + 1);
         if (martelos && dupla && totalFicha >= 2) (ataque.indicesMartelos ??= []).push(ataque.dados.length + 1);
         const golpe = TD.Combate.atacar(Array(totalFicha), ficha.forca, rolarDado, tambores, false,
           batalha.cartas.rerrolagens.has(jogadorId), reducao);
@@ -1462,9 +1500,11 @@ TD.Estado = class Estado {
     const batalha = this.batalhaAtual;
     const escolha = batalha?.escolhaHabilidade;
     if (escolha?.tipo !== "erguerCaidos" || escolha.jogadorId !== jogadorId) return false;
+    if (!tipo && this.reservasParaInvocar(jogadorId).length) return false;
+    let erguida;
     if (tipo) {
       if (!this.reservasParaInvocar(jogadorId).includes(tipo)) return false;
-      this._colocarDaReserva(jogadorId, tipo, batalha.campoId);
+      erguida = this._colocarDaReserva(jogadorId, tipo, batalha.campoId);
       if (!escolha.avisada) {
         escolha.avisada = true;
         batalha.cartas.avisarAcao(jogadorId, "Erguer os Caídos", "Reforços no campo de batalha");
@@ -1476,6 +1516,7 @@ TD.Estado = class Estado {
       this._resolverDefesa(batalha, batalha.ataques);
     }
     this.eventos.emit("combate:mudou");
+    if (erguida) this.eventos.emit("combate:ergueu", erguida);
     return true;
   }
 
@@ -1855,16 +1896,17 @@ TD.Estado = class Estado {
 
   // Magias de área já têm um alvo definido. As baixas de ataque chegam protegidas à seleção.
   _evadir(unidade, rolar) {
-    return !this._protegerBaixas(unidade.jogadorId, 1, null, rolar) || this._evadirHeroi(unidade, rolar);
+    return !this._protegerBaixas(unidade.jogadorId, 1, null, rolar) || this._evadirHeroi(unidade, rolar, null);
   }
 
-  _evadirHeroi(unidade, rolar) {
+  _evadirHeroi(unidade, rolar, ataques = this.batalhaAtual.ataques) {
     const cartas = this.batalhaAtual.cartas;
     if (!unidade.heroi || unidade.nivel < 2 || this.herois.get(unidade.jogadorId) !== "demonios" ||
         cartas.silenciadas.has(unidade.id)) return false;
     const dado = rolar();
     cartas.avisarMagia(unidade.jogadorId, "Evasão", "Dado " + dado +
-      (dado === 1 ? " · Baixa evitada" : " · Sem efeito"), null, { jogadorId: unidade.jogadorId, dados: [dado] });
+      (dado === 1 ? " · Baixa evitada" : " · Sem efeito"), null, { jogadorId: unidade.jogadorId, dados: [dado],
+        ataques: this.batalhaAtual.reacaoMagia || this.batalhaAtual.resolvendoEspinhos ? null : ataques });
     return dado === 1;
   }
 
@@ -3048,6 +3090,11 @@ TD.Estado = class Estado {
           return;
         }
         this.elementos?.poderes.clear();
+        if (this.elementos) {
+          for (const [nome, id] of Object.entries(this.elementos.vinculos || {})) {
+            if (id === null) delete this.elementos.vinculos[nome];
+          }
+        }
         for (const u of this.cartasFase.armados.values()) u.armado.territorioId = u.territorioId;
         this.cartasFase.armados.clear();
         this.turno++;
@@ -3067,7 +3114,26 @@ TD.Estado = class Estado {
     this._anunciarParticipacao();
   }
 
+  situacaoPortal(id) {
+    const centro = this.tabuleiro.mapa.portal;
+    const vizinhos = this.tabuleiro.vizinhos(this.tabuleiro.obter(centro));
+    const tropas = this.unidadesDeCombate;
+    const ocupa = !this.criaturas.has(centro) && tropas.some(u => u.jogadorId === id && u.territorioId === centro);
+    let inimigos = tropas.filter(u => u.jogadorId !== id && vizinhos.some(t => t.id === u.territorioId)).length;
+    for (const t of vizinhos) for (const c of this.guardioes(this.criaturas.get(t.id))) inimigos += c.dados;
+    return { ocupa, inimigos };
+  }
+
   _resolverVitoriaPorPontos() {
+    if (this.tabuleiro.mapa.portal) {
+      const jogador = this.jogadoresAtivos.find(j => {
+        const { ocupa, inimigos } = this.situacaoPortal(j.id);
+        return ocupa && inimigos < 3;
+      });
+      if (!jogador) return false;
+      this.vitoriaPorPontos = { jogador, motivo: "Controle do Portal Élfico" };
+      return true;
+    }
     if (this.elementos) {
       const vencedor = this.jogadoresAtivos.find(j => this.elementosControlados(j.id).length >= 3);
       if (!vencedor) return false;

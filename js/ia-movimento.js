@@ -112,7 +112,7 @@ TD.MovimentoIA = class MovimentoIA {
       nota = (this.guarnicaoAlvo > 1 ? 14 : 7) * ganho(this.casa) + (id === this.casa ? 12 : 0);
     }
     for (const objetivo of this.objetivos) {
-      if (objetivo.id === this.tabuleiro.mapa.santuario) {
+      if (objetivo.id === this.tabuleiro.mapa.santuario || objetivo.id === this.tabuleiro.mapa.portal) {
         if (unidade.tipo !== "voadora") continue;
         const passos = ganho(objetivo.id);
         if (passos > 0) nota = Math.max(nota, passos * 9 + (id === objetivo.id ? 18 : 0));

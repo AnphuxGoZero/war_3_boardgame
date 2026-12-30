@@ -112,9 +112,22 @@ window.TD = window.TD || {};
       }
     },
 
-    resumo({ mapa, modo, turno, fase }) {
+    heroisDaPartida({ estado }) {
+      // No menu, leia apenas as escolhas, sem reconstruir jogadores e histórico.
+      try {
+        const campo = (indice, chave) => estado[indice][1].find(([nome]) => nome === chave)?.[1]?.[0];
+        const indice = campo(campo(0, "dados"), "herois");
+        if (estado[indice]?.[0] !== "mapa") return [];
+        const cartas = Object.values(TD.Herois.cartas).flat();
+        return estado[indice][1].map(([, id]) => cartas.find(c => c.id === id)).filter(Boolean);
+      } catch {
+        return [];
+      }
+    },
+
+    resumo({ mapa, modo, turno, fase }, incluirMapa = true) {
       const cenario = modo === "batalha" ? "Batalha teste" : mapa;
-      return `${cenario} · Turno ${turno} · ${fases[fase]}`;
+      return `${incluirMapa ? cenario + " · " : ""}Turno ${turno} · ${fases[fase]}`;
     },
 
     podeSalvar(estado) {
