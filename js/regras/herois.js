@@ -209,7 +209,7 @@ TD.Herois = (() => {
     });
   }
 
-  function escolherRetorno(estado) {
+  function escolherRetorno(estado, mostrarAltar) {
     const h = estado.altarDoJogador();
     const janela = document.createElement("dialog");
     janela.className = "painel-herois decisao-heroi evolucao-heroi retorno-heroi";
@@ -256,9 +256,13 @@ TD.Herois = (() => {
           janela.classList.add("revivendo");
           await Promise.allSettled(retrato.getAnimations({subtree:true}).map(a => a.finished));
         }
+        const origem = retrato.getBoundingClientRect();
         janela.close();
+        if (mostrarAltar && estado.jogadorAtual === jogadorAtual && estado.turno === turno && estado.fase === "compra") {
+          await mostrarAltar(jogadorAtual, origem);
+        }
         if (estado.fase === "compra" && estado.jogadorAtual === jogadorAtual &&
-            estado.turno === turno && !estado.podeFazerCompra()) {
+            estado.turno === turno) {
           estado.encerrarCompra(jogadorAtual.id);
         }
     };
@@ -307,8 +311,15 @@ TD.Herois = (() => {
         await selo.animate([{transform:"rotateY(0)"},{transform:"rotateY(90deg)"}], 220).finished;
       }
       selo.querySelector("use").setAttribute("href", emblema(proximo.nivel));
-      janela.querySelector("small").textContent = "Nível " + proximo.nivel + " alcançado";
-      if (animar) await selo.animate([{transform:"rotateY(-90deg)"},{transform:"scale(1.35)",filter:"drop-shadow(0 0 6px gold)"},{transform:"scale(1)"}], 600).finished;
+      const destaque = janela.querySelector("small");
+      destaque.classList.add("nivel-alcancado");
+      destaque.textContent = "Nível " + proximo.nivel;
+      janela.querySelector("header span").textContent = "Evolução concluída";
+      if (animar) {
+        selo.animate([{transform:"rotateY(-90deg)"},{transform:"scale(1.35)",filter:"drop-shadow(0 0 6px gold)"},{transform:"scale(1)"}], 600);
+        destaque.animate([{transform:"scale(.8)"},{transform:"scale(1.08)"},{transform:"scale(1)"}], 420);
+      }
+      await new Promise(resolve => TD.relogio.agendar(resolve, 1200));
       janela.close("evoluir");
     };
     document.body.append(janela);
@@ -370,5 +381,5 @@ TD.Herois = (() => {
     for (const h of estado.fichasHerois) Object.assign(h, estado.atributosHeroi(h, nivel), { territorioId: centro });
   }
 
-  return { vidaVisual, cartas, carta, escolherParaTeste, prepararTeste, posicaoRetrato, poderes, areaDoHeroi, atributos, escolher, revelar, oferecerNivel, escolherRetorno };
+  return { centroRetrato: id => centros[id], vidaVisual, cartas, carta, escolherParaTeste, prepararTeste, posicaoRetrato, poderes, areaDoHeroi, atributos, escolher, revelar, oferecerNivel, escolherRetorno };
 })();

@@ -14,11 +14,13 @@
       TD.animacoesReduzidas = valor === "reduzidas";
       document.documentElement.classList.toggle("movimento-reduzido", TD.animacoesReduzidas);
     };
+    TD.usarFiguras = false;
+    try { TD.usarFiguras = localStorage.getItem("td.miniaturas") === "figuras"; } catch { /* Mantém os ícones. */ }
     let preferenciaAnimacoes;
     try { preferenciaAnimacoes = localStorage.getItem("td.animacoes"); } catch { /* Mantém o padrão. */ }
     TD.aplicarAnimacoes(preferenciaAnimacoes);
   </script>
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.62d">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.62n">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -44,6 +46,7 @@
       <header><h3 id="titulo-opcoes-iniciais">Opções</h3><button type="button" aria-label="Voltar ao menu">×</button></header>
       <div>
         <button type="button" data-chave="tabuleiro-digital.coleta-local">Coleta<strong data-valor="automatica">Automática</strong><strong data-valor="manual" hidden>Manual</strong></button>
+        <button type="button" data-chave="td.miniaturas">Miniaturas em campo<strong data-valor="icones">Ícones</strong><strong data-valor="figuras" hidden>Figuras</strong></button>
         <button type="button" data-chave="td.animacoes">Animações<strong data-valor="completas">Completas</strong><strong data-valor="reduzidas" hidden>Reduzidas</strong></button>
         <button type="button" data-chave="td.som-dos-dados">Sons da partida<strong data-valor="ligado">Ligados</strong><strong data-valor="desligado" hidden>Desligados</strong></button>
         <button type="button" data-chave="tabuleiro-digital.seguir-ia">Seguir movimentos da IA<strong data-valor="true">Sim</strong><strong data-valor="false" hidden>Não</strong></button>
@@ -138,6 +141,7 @@
             try {
               localStorage.setItem(campo.dataset.chave, valor);
               if (campo.dataset.chave === "td.animacoes") TD.aplicarAnimacoes(valor);
+              if (campo.dataset.chave === "td.miniaturas") TD.usarFiguras = valor === "figuras";
               exibir(campo, valor);
               erro.textContent = "";
             } catch { erro.textContent = "Não foi possível salvar o ajuste."; }
@@ -507,6 +511,7 @@
       </svg>
     </button>
     <button id="coleta-local" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="automatica" hidden></button>
+    <button id="miniaturas-partida" type="button" class="btn-salvar-partida">Miniaturas em campo · Ícones</button>
     <button id="animacoes-partida" type="button" class="btn-salvar-partida">Animações completas</button>
     <button id="velocidade-ia" type="button" class="btn-salvar-partida" aria-haspopup="dialog" value="normal" title="Velocidade dos movimentos da IA">IA · Normal</button>
     <button class="btn-som-partida" type="button" data-som-partida aria-label="Sons da partida" aria-pressed="true" hidden>
@@ -698,17 +703,17 @@
   <script src="js/regras/cartas-batalha.js?v=2.57y"></script>
   <script src="js/regras/cartas-fase.js?v=2.58k"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
-  <script data-menu src="js/regras/herois.js?v=2.48bh"></script>
+  <script data-menu src="js/regras/herois.js?v=2.62l"></script>
   <script src="js/estado.js?v=2.62b"></script>
   <script data-menu src="js/salvamento.js?v=2.62b"></script>
   <script src="js/dados/cenario-batalha.js"></script>
   <script src="js/ia-movimento.js?v=2.62b"></script>
   <script src="js/ia.js?v=2.61g"></script>
   <!-- visual -->
-  <script data-configurar src="js/icones.js?v=2.57y"></script>
-  <script data-configurar src="js/render.js?v=2.62d"></script>
+  <script data-configurar src="js/icones.js?v=2.62l"></script>
+  <script data-configurar src="js/render.js?v=2.62n"></script>
   <script src="js/som-da-partida.js?v=2.61g"></script>
-  <script src="js/ui.js?v=2.62c"></script>
+  <script src="js/ui.js?v=2.62n"></script>
   <script data-menu src="js/main.js?v=2.62b"></script>
   </template>
   <script>

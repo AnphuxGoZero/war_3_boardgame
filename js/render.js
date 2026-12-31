@@ -22,6 +22,16 @@ const terrenosParciais = {
   mina: { curto: "Mina de ouro pela metade", cor: "#c1aa76", icone: "ic-mina-parcial" }
 };
 
+TD.figuraEmCampo = function (estado, unidade, jogador, nivel, icone) {
+  if (unidade.metamorfose || unidade.avatar) return icone;
+  if (unidade.heroi) {
+    const id = estado.herois.get(unidade.jogadorId);
+    return id ? `#campo-heroi-${id}-${unidade.nivel}` : icone;
+  }
+  const retrato = TD.iconeDaMiniatura(unidade.armado ? "operario" : unidade.tipo, unidade.armado ? 1 : nivel, jogador.faccao);
+  return retrato.startsWith("retrato-") ? "#" + retrato.replace("retrato-", "campo-") : icone;
+};
+
 // A foto e a coluna/linha originais também identificam fichas de partidas salvas.
 TD.retratoCriatura = function (ficha) {
   if (ficha.dragao && ficha.id === "filhote") return { nome: "Filhote de dragão", imagem: "assets/criaturas/filhote.svg" };
@@ -967,8 +977,9 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const rotulo = `${acao} ${this.estado.rotuloDaTropa(unidade, nivel)} · ${faccao}${efeito ? ` · ${efeito}` : ""}`;
     const besouros = unidade.heroi ? unidade.fenix ? 1 : unidade.besouros || 0 : 0;
     const href = unidade.metamorfose ? "#ic-metamorfose" : unidade.avatar ? "#ic-avatar" : "#" + (unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel));
+    const arte = this._arteEmCampo(href, TD.figuraEmCampo(this.estado, unidade, jogador, nivel, href));
     const ficha = this._el(besouros ? "g" : "use", {
-      ...(besouros ? { transform: `translate(${x - tamanho / 2} ${y - tamanho / 2}) scale(${tamanho / 40})` } : { href }),
+      ...(besouros ? { transform: `translate(${x - tamanho / 2} ${y - tamanho / 2}) scale(${tamanho / 40})` } : arte),
       class: `ficha-combate ficha-${unidade.tipo}${movel ? " ficha-movel" : ""}`,
       "data-unidade-id": unidade.id,
       [`data-${unidade.tipo}-id`]: unidade.id,
@@ -979,7 +990,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       color: jogador.cor
     }, this.camCombate);
     if (besouros) {
-      this._el("use", { href, width: 40, height: 40 }, ficha);
+      this._el("use", { ...arte, width: 40, height: 40 }, ficha);
       // A própria ficha leva os acompanhantes durante o arraste e o movimento.
       for (let i = 0; i < besouros; i++) {
         this._el("use", { href: unidade.fenix ? "#ic-inv-fenix" : "#ic-inv-besouro", class: "besouro-mapa",
@@ -988,6 +999,10 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       }
     }
     if (efeito === "Raiz da Ruína") this._desenharRaizes(this.camCombate, x, y, tamanho, unidade.armado || unidade);
+  }
+
+  _arteEmCampo(icone, figura) {
+    return { href: TD.usarFiguras ? figura : icone, "data-icone-campo": icone, "data-figura-campo": figura };
   }
 
   _desenharRaizes(camada, x, y, tamanho, peca) {
@@ -1142,7 +1157,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const cartas = this.estado.cartasFase;
     const efeito = (cartas.enraizadas.has(operario) || cartas.raizesPreparadas.has(operario)) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
     this._el("use", {
-      href: operario.necromante ? "#retrato-necromante" : "#ic-operario",
+      ...(operario.necromante ? { href: "#retrato-necromante" }
+        : this._arteEmCampo("#ic-operario", "#" + TD.iconeDaMiniatura("operario", 1, jogador.faccao))),
       ...(selecionando ? { "aria-pressed": "false" } : {}),
       class: `ficha-operario${movel ? " ficha-movel" : ""}${emObra ? " operario-em-obra" : ""}${construtor ? " ficha-construtora" : ""}`,
       ...(efeito ? { "data-efeito-carta": efeito } : {}),
@@ -1151,7 +1167,9 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       "data-operario-id": operario.id,
       "data-territorio-id": operario.territorioId,
       x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
-      transform: `rotate(${operario.necromante ? 0 : angulo} ${x} ${y})`, color: jogador.cor
+      ...(!operario.necromante && angulo ? { "data-rotacao-icone": `rotate(${angulo} ${x} ${y})` } : {}),
+      transform: operario.necromante ? `rotate(0 ${x} ${y})` : TD.usarFiguras ? "rotate(0)" : `rotate(${angulo} ${x} ${y})`,
+      color: jogador.cor
     }, this.camOperarios);
     if (efeito === "Raiz da Ruína") this._desenharRaizes(this.camOperarios, x, y, tamanho, operario);
   }

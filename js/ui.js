@@ -1008,7 +1008,8 @@ TD.Interface = class Interface {
       this.atualizarJogadores();
     });
     this.altar.onclick = () => {
-      if (estado.fase === "compra") return TD.Herois.escolherRetorno(estado);
+      if (estado.fase === "compra") return TD.Herois.escolherRetorno(estado,
+        (jogador, origem) => this.apresentarRetornoAoAltar(jogador, origem));
       this.escolherCasaDoHeroi(estado.locaisDoHeroi());
     };
     this.ancientes.onclick = () => this.movendoEstrutura ? this.cancelarEstrutura() : this.escolherEstrutura();
@@ -1372,7 +1373,10 @@ TD.Interface = class Interface {
       else if (vagaTreino) this.alternarVagaDeTreino(tipoVaga, vagaTreino, Number(botao.dataset.pesquisa) || undefined);
       else if (colocarReforco) {
         const reforco = { tipo: tipoVaga, id: colocarReforco };
-        if (this.cartao.destinosDosFortes.hidden) {
+        const locais = tipoVaga === "heroi" ? estado.locaisDoHeroi() : [];
+        if (locais.length === 1) {
+          this.colocarReforcoDaPlanta(reforco, locais[0]);
+        } else if (this.cartao.destinosDosFortes.hidden) {
           this.colocarReforcoDaPlanta(reforco, this.cidadeAberta.cidade.territorio);
         } else {
           const selecionado = this.reforcoSelecionadoNaCidade;
@@ -1426,6 +1430,8 @@ TD.Interface = class Interface {
     });
     this.cartao.dialogo.addEventListener("close", () => {
       if (this.cartao.dialogo.open) return;
+      this.cartao.tropas.classList.remove("recebendo-heroi");
+      if (this.retornoDoAltar) void this.mostrarRetornoDoAltar();
       this.encerrarArrasteDoReforco();
       this.reforcoSelecionadoNaCidade = null;
       this.vagasDeTreinoSelecionadas.clear();
@@ -1798,6 +1804,10 @@ TD.Interface = class Interface {
     estado.eventos.on("treino:mudou", () => {
       this.atualizarTurno();
       this.atualizarJogadores();
+      if (document.querySelector(".retorno-heroi[open]")) {
+        TD.relogio.cancelar(this.temporizadorFimDaFase);
+        return;
+      }
       this.agendarFimDaFase();
     });
     estado.eventos.on("selecao:mudou", ({ territorio }) => {
@@ -1869,6 +1879,11 @@ TD.Interface = class Interface {
       case "recolha": return !this.estado.ganhosDaColetaAutomatica && this.estado.encerrarRecolha(jogadorAtual.id);
       case "colocar-em-jogo":
         if (this.pesquisaPendente) return false;
+        if (this.retornoDoAltar) {
+          this.retornoDoAltar.passar = true;
+          if (this.cartao.dialogo.open) this.cartao.dialogo.close();
+          return false;
+        }
         return this.estado.encerrarColocacao(jogadorAtual.id);
       case "compra": return this.estado.encerrarCompra(jogadorAtual.id);
       default: return false;
@@ -3475,9 +3490,11 @@ TD.Interface = class Interface {
         const dadosFicha = (protecao ? `data-magia-ativa="${protecao}" ` : "") + `data-unidade="${unidade.id}"` +
           (unidade.heroi ? ` data-ferimentos="${unidade.ferimentos || 0}"` : "") + (pendente ? ` data-hex-pendente="${unidade.id}"` : "");
         const icone = sapo ? "ic-sapo" : unidade.invocador && !transformada ? `ic-inv-${arteInvocacao[unidade.nome]}`
-          : unidade.metamorfose ? "ic-metamorfose" : unidade.avatar ? "ic-avatar" : unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : id === 0 ? "ic-ovelha" : matchMedia("(max-width: 760px)").matches && !transformada
-          ? TD.iconeDaMiniatura(unidade.armado ? "operario" : unidade.tipo, nivel)
-          : this.iconeDaTropa(unidade, jogador, nivel, transformada);
+          : unidade.metamorfose ? "ic-metamorfose" : unidade.avatar ? "ic-avatar" : unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : id === 0 || transformada ? "ic-ovelha"
+          : TD.iconeDaMiniatura(unidade.armado ? "operario" : unidade.tipo, nivel);
+        const alternavel = id !== 0 && !sapo && !transformada && !unidade.invocador && !unidade.avatar && !unidade.metamorfose;
+        const figura = alternavel ? TD.figuraEmCampo(this.estado, unidade, jogador, nivel, "#" + icone) : null;
+        const estilos = figura ? `data-icone-campo="#${icone}" data-figura-campo="${figura}"` : "";
         const aguardaForma = (unidade.avatar || unidade.metamorfose) && !sapo &&
           this.formasPendentes?.get(unidade.id)?.batalha === batalha;
         const efeito = (!pendente && !batalha.encerrada && batalha.cartas.silenciadas?.get(unidade.id)) || (transformada ? "Polimorfo" : unidade.armado ? "Apelo às Armas" : "");
@@ -3505,7 +3522,7 @@ TD.Interface = class Interface {
           <text text-anchor="middle" y="1.9" fill="white" font-weight="bold" font-size="${quantidade > 9 ? 5 : 5.6}">${quantidade}</text></g>` : "";
         return ajustar(`<g ${atributos} ${dadosFicha} ${quantidade ? `data-pilha="${pilha.join(" ")}"` : ""}><title>${nome}</title>
           <circle cx="${x}" cy="${y}" r="${baixa || alvoDeCarta ? 8.5 : 7.5}"/>
-          <use href="#${aguardaForma ? TD.iconeDaMiniatura("heroi", unidade.nivel) : icone}" ${aguardaForma ? `data-nova-forma="#${icone}"` : ""}
+          <use ${estilos} href="${aguardaForma ? "#" + TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.usarFiguras && figura ? figura : "#" + icone}" ${aguardaForma ? `data-nova-forma="#${icone}"` : ""}
             x="${x - 7.5}" y="${y - 7.5}" width="15" height="15" color="${jogador?.cor || "#b5ca75"}"
             ${efeito ? `data-efeito-carta="${efeito}"` : ""}/>
           ${sono}${raizes}${realce}${contador}
@@ -5184,6 +5201,7 @@ TD.Interface = class Interface {
     const jogador = this.cidadeAberta?.jogador;
     if (!jogador?.ehHumano || jogador !== this.estado.jogadorAtual || !this.cartao.dialogo.open) return false;
     const destino = localDoReforco ?? this.cidadeAberta.cidade.territorio;
+    if (acao === "colocarHeroi") return this.colocarHeroiDoAltar(destino);
     if (acao === "colocarOperario") return this.estado.colocarOperario(jogador.id, destino);
     if (acao === "colocarInfantaria") return this.estado.colocarInfantaria(jogador.id, quartelId, destino);
     if (acao === "colocarDistancia") return this.estado.colocarDistancia(jogador.id, quartelId, destino);
@@ -5192,6 +5210,7 @@ TD.Interface = class Interface {
   }
 
   locaisDoReforcoNaCidade(tipo, id) {
+    if (tipo === "heroi") return this.estado.locaisDoHeroi();
     if (tipo === "operarios") return this.estado.locaisParaColocarOperario();
     return this.estado[`locaisParaColocar${EDIFICIOS_DA_CIDADE[tipo].classe}`](id);
   }
@@ -5218,7 +5237,7 @@ TD.Interface = class Interface {
   colocarReforcoDaPlanta(reforco, territorioId) {
     if (!reforco || !this.locaisDoReforcoNaCidade(reforco.tipo, reforco.id).includes(territorioId)) return false;
     const { tipo, id } = reforco;
-    const acao = tipo === "operarios" ? "colocarOperario" : `colocar${EDIFICIOS_DA_CIDADE[tipo].classe}`;
+    const acao = tipo === "heroi" ? "colocarHeroi" : tipo === "operarios" ? "colocarOperario" : `colocar${EDIFICIOS_DA_CIDADE[tipo].classe}`;
     this.reforcoSelecionadoNaCidade = null;
     return this.acaoDaCidade(acao, id, territorioId);
   }
@@ -5690,8 +5709,9 @@ TD.Interface = class Interface {
   }
 
   destinosDisponiveis(jogadorId) {
-    const tipos = ["operarios", ...Object.keys(EDIFICIOS_DA_CIDADE)];
+    const tipos = ["heroi", "operarios", ...Object.keys(EDIFICIOS_DA_CIDADE)];
     return new Set(tipos.flatMap(classe => {
+      if (classe === "heroi") return jogadorId === this.estado.jogadorAtual.id ? this.estado.locaisDoHeroi() : [];
       if (classe === "operarios") return this.estado.locaisParaColocarOperario();
       const edificio = EDIFICIOS_DA_CIDADE[classe];
       return this.estado[edificio.listarProntos](jogadorId).flatMap(id => this.estado[`locaisParaColocar${edificio.classe}`](id));
@@ -5766,7 +5786,7 @@ TD.Interface = class Interface {
       const dono = this.estado.jogadores.find(jogador => jogador.id === unidade.jogadorId);
       const { nivel } = this.estado.perfilUnidade(unidade.tipo, dono.id);
       const rotulo = `${this.estado.rotuloDaTropa(unidade, nivel)} · ${this.nomeDoJogador(dono.id)}`;
-      return `<li title="${rotulo}" style="color: ${dono.cor}">
+      return `<li ${unidade.heroi ? 'data-heroi="' + dono.id + '"' : ""} title="${rotulo}" style="color: ${dono.cor}">
         <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#${unidade.heroi ? TD.iconeDaMiniatura("heroi", unidade.nivel) : TD.iconeDaMiniatura(unidade.tipo, nivel)}"/></svg>
         <span class="somente-leitor">${rotulo}</span>
       </li>`;
@@ -5804,11 +5824,89 @@ TD.Interface = class Interface {
     edificios.innerHTML = capital + construcoes + this.miniaturaAltar(jogador, "li");
   }
 
+  colocarHeroiDoAltar(destino) {
+    const { dialogo, edificiosPorTipo, tropas, destinosDosFortes } = this.cartao;
+    const ficha = edificiosPorTipo.querySelector(".heroi-no-altar");
+    const origem = ficha?.getBoundingClientRect();
+    const id = this.estado.jogadorAtual.id;
+    if (!this.estado.colocarHeroi(destino)) return false;
+    this.retornoDoAltar = { heroi: this.estado.altarDoJogador(), destino, turno: this.estado.turno };
+    const naCidade = destino === this.cidadeAberta.cidade.territorio;
+    if (naCidade) tropas.classList.add("recebendo-heroi");
+    if (TD.animacoesReduzidas || !origem?.width) return true;
+    const alvo = naCidade ? tropas.querySelector(`[data-heroi="${id}"]`)
+      : destinosDosFortes.querySelector(`[data-destino-colocacao="${destino}"] svg`);
+    if (!alvo) return true;
+    alvo.scrollIntoView({block:"nearest", inline:"nearest", behavior:"instant"});
+    const fim = alvo.getBoundingClientRect();
+    if (!fim.width) return true;
+    const voo = ficha.cloneNode(false);
+    Object.assign(voo.style, {position:"fixed", left:origem.left+"px", top:origem.top+"px",
+      width:origem.width+"px", height:origem.height+"px", zIndex:100});
+    dialogo.append(voo);
+    const x = fim.left - origem.left + (fim.width - origem.width) / 2;
+    const y = fim.top - origem.top + (fim.height - origem.height) / 2;
+    if (naCidade) alvo.animate([{opacity:0}, {opacity:0, offset:.8}, {opacity:1}], 600);
+    voo.animate([
+      {transform:"none"},
+      {transform:`translate(${x/2}px,${y/2 + 20}px) scale(1.1)`, filter:"brightness(1.35)"},
+      {transform:`translate(${x}px,${y}px) scale(${fim.width/origem.width})`, opacity:0}
+    ], {duration:600, easing:"ease-in-out", id:"saida-do-altar"}).finished.then(() => voo.remove(), () => voo.remove());
+    return true;
+  }
+
+  async apresentarRetornoAoAltar(jogador, origem) {
+    const { dialogo, edificiosPorTipo } = this.cartao;
+    this.abrirCidade(this.estado._cidadeDoJogador(jogador).id);
+    if (!dialogo.open) return;
+    this.cartao.acoesPlanta.hidden = true;
+    this.cartao.orientacao.querySelector("p").textContent = "Herói revivido · Retorna no próximo turno";
+    const impedirFechamento = evento => evento.preventDefault();
+    dialogo.addEventListener("cancel", impedirFechamento);
+    dialogo.inert = true;
+    try {
+      const ficha = edificiosPorTipo.querySelector(".heroi-no-altar");
+      if (!ficha) return;
+      if (!TD.animacoesReduzidas) {
+        const alvo = ficha.getBoundingClientRect();
+        const x = origem.left - alvo.left + (origem.width - alvo.width) / 2;
+        const y = origem.top - alvo.top + (origem.height - alvo.height) / 2;
+        const voo = ficha.cloneNode(true);
+        voo.querySelector(".cidade-vaga-progresso").remove();
+        Object.assign(voo.style, {position:"fixed", left:alvo.left+"px", top:alvo.top+"px",
+          width:alvo.width+"px", height:alvo.height+"px", zIndex:100});
+        dialogo.append(voo);
+        ficha.style.visibility = "hidden";
+        try {
+          await voo.animate([
+            {transform:`translate(${x}px,${y}px) scale(${origem.width / alvo.width})`, filter:"brightness(1.5)"},
+            {transform:"none", filter:"brightness(1)"}
+          ], {duration:720, easing:"ease-in-out", id:"retorno-ao-altar"}).finished.catch(() => {});
+        } finally {
+          voo.remove();
+          ficha.style.visibility = "";
+        }
+      }
+      await new Promise(resolve => TD.relogio.agendar(resolve, 850));
+    } finally {
+      dialogo.removeEventListener("cancel", impedirFechamento);
+      dialogo.inert = false;
+      dialogo.close();
+    }
+  }
+
   miniaturaAltar(jogador, tag = "div") {
     const heroi = this.estado.altarDoJogador(jogador);
     if (!heroi) return "";
     const estado = heroi.turnoDisponivel ? "em treino" : heroi.territorioId == null ? "derrotado" : "em campo";
-    return `<${tag} class="cidade-altar" role="img" aria-label="Altar · ${heroi.nome} ${estado}">
+    const colocar = tag === "div" && jogador === this.estado.jogadorAtual &&
+      this.estado.fase === "colocar-em-jogo" && this.cidadeAberta?.acao !== "obras" && this.estado.locaisDoHeroi().length > 0;
+    const ficha = heroi.turnoDisponivel ? `<div class="cidade-vaga retrato-heroi heroi-no-altar"
+      data-estado="${colocar ? "pronta" : "em-treino"}" style="background-position:${TD.Herois.posicaoRetrato(this.estado.herois.get(jogador.id))}">
+      <span class="cidade-vaga-progresso" aria-hidden="true">${this.simboloDoProgresso(colocar ? "pronto" : "treino")}</span></div>` : "";
+    if (colocar) tag = "button";
+    const atributos = colocar ? 'type="button" data-colocar-reforco="heroi" data-tipo-vaga="heroi"' : 'role="img"';
+    return `<${tag} class="cidade-altar" ${atributos} aria-label="${colocar ? "Colocar herói" : "Altar"} · ${heroi.nome} ${estado}">
       <svg viewBox="0 0 100 86" aria-hidden="true">
         <ellipse cx="50" cy="68" rx="48" ry="15" fill="#171609" opacity=".55"/>
         <g stroke="#34231a" stroke-width="2" stroke-linejoin="round">
@@ -5830,7 +5928,7 @@ TD.Interface = class Interface {
           <path fill="#fff9c1" stroke="none" d="M50 10 50 25 36 21 46 20Z"/>
           <path fill="var(--cor-cidade)" stroke="#ffe394" d="M50 52 56 58 50 65 44 58Z"/>
         </g>
-      </svg><span>Altar</span>
+      </svg><span>Altar</span>${ficha}
     </${tag}>`;
   }
 
@@ -6534,24 +6632,22 @@ TD.Interface = class Interface {
   }
 
   async apresentarFimDaPartida(resultado, vencedores, motivo) {
-    const painel = document.createElement("div");
+    const painel = document.createElement("dialog");
     painel.className = "carta-no-tabuleiro fim-partida fim-" + resultado;
-    painel.setAttribute("aria-hidden", "true");
+    painel.setAttribute("aria-label", "Fim de partida");
     const emblema = resultado === "vitoria"
       ? '<use href="#ic-pontos-vitoria" width="40" height="40"/>'
       : '<path d="M20 3 35 8v10q0 11-15 19Q5 29 5 18V8Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m23 4-8 14h9l-7 17" fill="none" stroke="currentColor" stroke-width="3"/>';
     painel.innerHTML = `<small>Fim de partida</small><svg viewBox="0 0 40 40">${emblema}</svg>
-      <strong>${resultado === "vitoria" ? "Vitória!" : "Derrota"}</strong><b></b><span></span>`;
+      <strong>${resultado === "vitoria" ? "Vitória!" : "Derrota"}</strong><b></b><span></span>
+      <form method="dialog"><button>Ver mapa</button><a href="index.html">Voltar ao menu</a></form>`;
     painel.querySelector("b").textContent = (resultado === "vitoria" ? "" : "Vitória de ") + vencedores;
     painel.querySelector("span").textContent = motivo;
     document.body.append(painel);
     try {
-      if (painel.showPopover) {
-        painel.popover = "manual";
-        painel.showPopover();
-      }
+      painel.showModal();
       this.somDaPartida.efeito("fim-" + resultado);
-      await new Promise(resolve => TD.relogio.agendar(resolve, 3400));
+      await new Promise(resolve => painel.addEventListener("close", resolve, { once: true }));
     } finally {
       painel.remove();
     }
@@ -6809,10 +6905,74 @@ TD.Interface = class Interface {
     }
   }
 
+  async mostrarRetornoDoAltar() {
+    const retorno = this.retornoDoAltar;
+    if (retorno.animando) return;
+    const { heroi, destino, turno } = retorno;
+    const mesmaVez = () => this.estado.turno === turno && this.estado.fase === "colocar-em-jogo" &&
+      this.estado.altarDoJogador() === heroi && heroi.territorioId === destino;
+    retorno.animando = true;
+    try {
+      if (mesmaVez()) await this.ressurgirNoMapa(heroi, destino);
+    } finally {
+      if (this.retornoDoAltar === retorno) {
+        this.retornoDoAltar = null;
+        if (retorno.passar && mesmaVez()) {
+          TD.relogio.cancelar(this.temporizadorFimDaFase);
+          this.encerrarParticipacao();
+        }
+      }
+    }
+  }
+
+  async ressurgirNoMapa(heroi, destino) {
+    const r = this.renderTabuleiro;
+    r.enquadrarTerritorio(destino, r.zoom);
+    if (TD.animacoesReduzidas) return;
+    const ficha = r.svg.querySelector(`.ficha-combate[data-unidade-id="${heroi.id}"]`);
+    if (!ficha) return;
+    const { jogadorAtual, turno } = this.estado;
+    TD.relogio.cancelar(this.temporizadorFimDaFase);
+    const { x, y, width, height } = ficha.getBBox();
+    const luz = document.createElementNS(r.svg.namespaceURI, "g");
+    luz.setAttribute("transform", `translate(${x + width/2} ${y + height/2}) scale(${width/40})`);
+    luz.setAttribute("pointer-events", "none");
+    luz.setAttribute("aria-hidden", "true");
+    luz.innerHTML = `<defs><linearGradient id="luz-retorno-cidade" x2="0" y2="1">
+      <stop stop-color="#ffdb74" stop-opacity="0"/><stop offset="1" stop-color="#fff7bd"/>
+      </linearGradient></defs>
+      <ellipse cy="15" rx="24" ry="8" fill="#ffcd5466" stroke="#fff5ac" stroke-width="2"/>
+      <path d="M-22 -96H22L13 15H-13Z M-6 -96H6L4 15H-4Z" fill="url(#luz-retorno-cidade)"/>
+      <g fill="#fff9ce"><path d="M-21 -16l2 6 4 2-4 1-2 6-1-6-5-1 5-2Z M18 -32l2 7 5 2-5 1-2 7-2-7-5-1 5-2Z"/></g>`;
+    r.svg.append(luz);
+    const tempo = {duration:1150, easing:"ease-in-out"};
+    luz.animate([{opacity:0},{opacity:1,offset:.32},{opacity:0}],tempo);
+    luz.querySelector("ellipse").animate([
+      {scale:"0", transformOrigin:"0px 15px"}, {scale:"1.45", transformOrigin:"0px 15px"}
+    ],tempo);
+    luz.querySelector("g").animate([{translate:"0 24px"},{translate:"0 -25px"}],tempo);
+    try {
+      await ficha.animate([
+        {opacity:0, translate:"0 10px", filter:"brightness(4)"},
+        {opacity:1, translate:"0 -4px", filter:"brightness(2) drop-shadow(0 0 5px gold)", offset:.56},
+        {opacity:1, translate:"0 0", filter:"brightness(1)"}
+      ], {...tempo, id:"ressurreicao-na-cidade"}).finished.catch(() => {});
+    } finally {
+      luz.remove();
+      if (this.estado.fase === "colocar-em-jogo" && this.estado.jogadorAtual === jogadorAtual &&
+          this.estado.turno === turno) this.agendarFimDaFase();
+    }
+  }
+
   escolherCasaDoHeroi(locais) {
     if (!locais.length) return;
     const e = this.estado, h = e.altarDoJogador();
     const cidade = e._cidadeDoJogador(e.jogadorAtual)?.territorio;
+    if (locais.length === 1) {
+      if (!e.colocarHeroi(locais[0])) return false;
+      void this.ressurgirNoMapa(h, locais[0]);
+      return true;
+    }
     const destinos = locais.map(id => ({ id, nome: id === cidade ? "Cidade" : "Forte " + id }));
     const painel = document.createElement("dialog");
     painel.className = "painel-herois painel-teleporte mapa-retorno";
@@ -6861,6 +7021,7 @@ TD.Interface = class Interface {
     confirmar.onclick = () => {
       if (!escolha || !e.colocarHeroi(escolha.id)) return;
       painel.close();
+      void this.ressurgirNoMapa(h, escolha.id);
       if (!TD.animacoesReduzidas) {
         this.renderTabuleiro.svg.animate([
           { clipPath: "inset(0 44% round 14px)", opacity: .65 },
@@ -8096,6 +8257,20 @@ TD.Interface = class Interface {
     const ajustes = document.getElementById("ajustes-partida");
     document.getElementById("abrir-opcoes").onclick = () => ajustes.showModal();
     ajustes.querySelector("header button").onclick = () => ajustes.close();
+    const miniaturas = document.getElementById("miniaturas-partida");
+    const mostrarMiniaturas = () => {
+      miniaturas.textContent = "Miniaturas em campo · " + (TD.usarFiguras ? "Figuras" : "Ícones");
+    };
+    mostrarMiniaturas();
+    miniaturas.onclick = () => {
+      TD.usarFiguras = !TD.usarFiguras;
+      mostrarMiniaturas();
+      for (const ficha of document.querySelectorAll("[data-icone-campo]")) {
+        ficha.setAttribute("href", TD.usarFiguras ? ficha.dataset.figuraCampo : ficha.dataset.iconeCampo);
+        if (ficha.dataset.rotacaoIcone) ficha.setAttribute("transform", TD.usarFiguras ? "rotate(0)" : ficha.dataset.rotacaoIcone);
+      }
+      try { localStorage.setItem("td.miniaturas", TD.usarFiguras ? "figuras" : "icones"); } catch { /* Vale nesta partida. */ }
+    };
     const animacoes = document.getElementById("animacoes-partida");
     const mostrarAnimacoes = () => {
       animacoes.textContent = TD.animacoesReduzidas ? "Animações reduzidas" : "Animações completas";

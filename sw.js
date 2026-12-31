@@ -1,5 +1,5 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "2.62d";
+const versao = "2.62n";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;

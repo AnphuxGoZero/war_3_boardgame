@@ -679,6 +679,24 @@ TD.instalarIcones = function () {
       <use href="#ic-heroi" x="2" y="4" width="36" height="36"/>
       <use href="#divisa-${nivel}" width="40" height="40"/>
     </symbol>`).join("");
-  svg.innerHTML = TD.ICONES_SVG + marcas + miniaturas + herois + simbolosDeRetratos();
+  const figuras = [];
+  function figura(id, arte, nivel) {
+    const marca = nivel > 1 ? `<use href="#divisa-retrato-${nivel}" width="40" height="40"/>` : "";
+    figuras.push(`<symbol id="campo-${id}" viewBox="0 0 40 40">${arte}${marca}</symbol>`);
+  }
+  for (const tipos of Object.values(retratosPorFaccao)) {
+    for (const nomes of Object.values(tipos)) nomes.forEach((nome, i) => {
+      if (nome) figura(nome, `<use href="#retrato-${nome}" width="40" height="40"/>`, i + 1);
+    });
+  }
+  for (const { id } of Object.values(TD.Herois.cartas).flat()) {
+    const [x, y] = TD.Herois.centroRetrato(id);
+    for (const nivel of [1, 2, 3]) figura(`heroi-${id}-${nivel}`, `
+      <rect width="40" height="40" rx="5" fill="currentColor" stroke="#ffd456" stroke-width="2"/>
+      <svg x="3" y="3" width="34" height="34" overflow="hidden" viewBox="${x-40} ${y-40} 80 80">
+        <image href="assets/herois/retratos.webp" width="855" height="465"/>
+      </svg>`, nivel);
+  }
+  svg.innerHTML = TD.ICONES_SVG + marcas + miniaturas + herois + simbolosDeRetratos() + figuras.join("");
   document.body.prepend(svg);
 };
