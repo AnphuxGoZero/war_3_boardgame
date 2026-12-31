@@ -49,8 +49,8 @@
   }
   config = { ...config, mapa: batalha ? TD.CENARIO_BATALHA.mapa : idMapa ?? config.mapa };
   let mapa = TD.MAPAS[config.mapa];
-  const racaJogador = parametros.get("jogador");
-  const racaAdversario = parametros.get("adversario");
+  const racaJogador = parametros.get("jogador") ?? (mapa.rituais || mapa.prisioneiros || mapa.regraOuro ? mapa.racasFixas[0] : null);
+  const racaAdversario = parametros.get("adversario") ?? (mapa.rituais || mapa.prisioneiros || mapa.regraOuro ? mapa.racasFixas.find(r => r !== racaJogador) : null);
   if (mapa.jogadores > 2) {
     const humano = racaJogador ?? "azul";
     if (!Object.hasOwn(config.faccoes, humano)) {
@@ -63,7 +63,7 @@
       id: i + 1, nome: config.faccoes[faccao].nome, faccao, cor: config.faccoes[faccao].cor,
       tipo: faccao === humano ? "humano" : "computador", recursos: reserva,
       equipe: mapa.formato === "equipes"
-        ? Object.keys(config.equipes).find(id => config.equipes[id].includes(faccao)) : undefined
+        ? Object.keys(mapa.equipes || config.equipes).find(id => (mapa.equipes || config.equipes)[id].includes(faccao)) : undefined
     }));
     mapa = { ...mapa, pecas: mapa.pecas.map(peca => peca.cidade
       ? { ...peca, faccao: porLado.get(peca.faccao), cidade: { ...peca.cidade, nome: config.faccoes[porLado.get(peca.faccao)].cidade } }
@@ -98,11 +98,11 @@
   }
   const edicao = parametros.get("edicao") ?? (parametros.get("herois") === "1" ? "trono" : "reino");
   const estado = new TD.Estado({ ...config, edicao }, mapa, testePilhas ? TD.CENARIO_BATALHA.lados.humano.infantaria[0] : null);
-  estado.estrategico = !batalha && estado.porEquipes && !mapa.dragoes && mapa.jogadores === 4 &&
+  estado.estrategico = !batalha && estado.porEquipes && !mapa.bosque && !mapa.dragoes && mapa.jogadores === 4 &&
     parametros.get("estrategico") === "1";
   if (!batalha && !partidaSalva && parametros.get("pesquisa") === "1") estado.pesquisas = new Map();
   const coleta = parametros.get("reservas");
-  if (!batalha && !partidaSalva && ["1", "ocultas"].includes(coleta)) estado.iniciarReservasNaturais(coleta === "ocultas");
+  if (!mapa.bosque && !batalha && !partidaSalva && ["1", "ocultas"].includes(coleta)) estado.iniciarReservasNaturais(coleta === "ocultas");
   estado.raciais = !batalha && parametros.get("raciais") === "1";
   if (!batalha && !partidaSalva && (parametros.get("criaturas") === "1" || parametros.get("herois") === "1")) {
     const pilhas = TD.Combate.pilhasDeCriaturas();
@@ -320,6 +320,7 @@
     }
     return render.animarMovimento(peca, caminho, lenta ? 500 : 300);
   }, {
+    aguardarDestruicoes: () => render.exibindoDestruicoes,
     retomada: Boolean(partidaSalva),
     mostrarRaios: () => interfaceJogo.oferecerRaios(),
     mostrarAltar: (alvo, resultado) => interfaceJogo.oferecerAltarDeChamas(alvo, resultado)
@@ -376,7 +377,7 @@
         window.location.assign(`?modo=carregar&espaco=${espaco}#iniciar`);
         return;
       }
-      if (ocupado && !await confirmarPartida(`Substituir o salvamento do espaço ${espaco}?`, "A partida salva nesse espaço será apagada.", "Substituir")) return;
+      if (ocupado && !await confirmarPartida(`Substituir ${partida?.mapa || "o salvamento"} no espaço ${espaco}?`, "A partida salva nesse espaço será apagada.", "Substituir")) return;
       try {
         const erro = salvar(espaco);
         if (erro) avisar(erro);
@@ -413,13 +414,12 @@
         const resumo = document.createElement("p");
         const botaoEspaco = document.createElement("button");
         const falhouAoCarregar = Boolean(mensagemDaTela) && espaco === espacoSolicitado && partida;
-        const carregar = !salvar && partida;
-        nome.textContent = salvar ? `Espaço ${espaco}` : partida?.mapa || (ocupado ? "Indisponível" : "Vazio");
+        nome.textContent = partida?.mapa || (ocupado ? "Indisponível" : "Vazio");
         resumo.id = `resumo-salvamento-${espaco}`;
         resumo.textContent = falhouAoCarregar ? "Não foi possível carregar este salvamento."
-          : partida ? salvamento.resumo(partida, !carregar) : aviso || (salvar ? "Vazio" : "");
+          : partida ? salvamento.resumo(partida, false) : aviso || "";
         detalhes.append(nome, resumo);
-        if (carregar) {
+        if (partida) {
           const herois = partida.herois ?? salvamento.heroisDaPartida(partida);
           if (herois.length) {
             const grupo = document.createElement("div");
@@ -448,7 +448,7 @@
         botaoEspaco.className = "btn-salvar-partida";
         botaoEspaco.dataset.espaco = espaco;
         botaoEspaco.textContent = rotulo;
-        botaoEspaco.setAttribute("aria-label", salvar ? `${rotulo} no espaço ${espaco}` : `Carregar ${nome.textContent}, espaço ${espaco}`);
+        botaoEspaco.setAttribute("aria-label", partida ? `${rotulo} ${nome.textContent}, espaço ${espaco}` : `${rotulo} no espaço ${espaco}`);
         botaoEspaco.setAttribute("aria-describedby", resumo.id);
         botaoEspaco.disabled = bloqueado || (!salvar && (!partida || falhouAoCarregar));
         botaoEspaco.addEventListener("click", () => escolher(espaco));
@@ -626,6 +626,27 @@
       const mapasDoMenu = mapasDisponiveis.filter(([id]) => id !== "dois-jogadores");
       const selecionado = mapasDoMenu.some(([id]) => id === idMapa) ? idMapa : mapasDoMenu[0][0];
       TD.instalarIcones();
+      const faixa = document.createElement("div");
+      faixa.className = "faixa-mapas";
+      opcoesMapa.append(faixa);
+      // No toque, a rolagem nativa preserva a inércia.
+      let gesto;
+      faixa.addEventListener("pointerdown", e => {
+        if (e.pointerType !== "mouse" || e.button !== 0 || !e.target.closest(".opcao-mapa")) return;
+        gesto = { id: e.pointerId, x: e.clientX, inicio: faixa.scrollLeft };
+      });
+      faixa.addEventListener("pointermove", e => {
+        if (gesto?.id !== e.pointerId || !(e.buttons & 1)) return;
+        const dx = e.clientX - gesto.x;
+        if (!faixa.hasPointerCapture(e.pointerId)) {
+          if (Math.abs(dx) < 6) return;
+          faixa.setPointerCapture(e.pointerId);
+        }
+        faixa.scrollLeft = gesto.inicio - dx;
+      });
+      for (const tipo of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        faixa.addEventListener(tipo, () => { gesto = null; });
+      }
       for (const [id, mapa] of mapasDoMenu) {
         const cartao = document.createElement("label");
         const radio = document.createElement("input");
@@ -637,10 +658,10 @@
         radio.required = true;
         radio.checked = id === selecionado;
         nome.textContent = mapa.jogadores > 2
-          ? `${mapa.nome} · ${mapa.formato === "equipes" ? "2×2" : `${mapa.jogadores} livres`}`
+          ? `${mapa.nome} · ${mapa.bosque ? "3×1" : mapa.formato === "equipes" ? "2×2" : `${mapa.jogadores} livres`}`
           : mapa.nome;
         cartao.append(radio, TD.miniaturaDoMapa(mapa), nome);
-        opcoesMapa.append(cartao);
+        faixa.append(cartao);
       }
       const regra = document.createElement("div");
       regra.id = "regra-mapa";
@@ -663,6 +684,10 @@
         }
         const proximo = ultimos.get(quantidade) ?? opcoesMapa.querySelector("input[name=mapa]:enabled");
         proximo.checked = true;
+        requestAnimationFrame(() => {
+          const cartao = proximo.parentElement;
+          faixa.scrollLeft = cartao.offsetLeft - (faixa.clientWidth - cartao.offsetWidth) / 2;
+        });
       }
       for (const botao of filtros) {
         botao.addEventListener("click", () => {
@@ -744,7 +769,7 @@
         const abrir = cartao.querySelector("button[aria-haspopup]");
         if (abrir) abrir.setAttribute("aria-label", `${abrir.dataset.rotulo} · ${nome}`);
         if (batalha) return;
-        const lugar = lista === cartoesSeuLado ? "aliado" : indice;
+        const lugar = lista === cartoesSeuLado ? "aliado" + indice : indice;
         let controle = cartao.querySelector(".controle-local");
         if (!controle) {
           controle = document.createElement("button");
@@ -788,13 +813,25 @@
         adversario.value = mapa.racasFixas.find(id => id !== jogador.value);
       }
       const multiplayer = mapa?.jogadores > 2;
+      const reservas = formulario.querySelector("#opcao-reservas");
+      if (reservas && !batalha) {
+        let aviso = formulario.querySelector(".aviso-bosque");
+        if (!aviso) {
+          aviso = document.createElement("div");
+          aviso.className = "aviso-bosque";
+          aviso.textContent = "Sem coleta nem compras. As tropas começam no nível máximo. Mortos-Vivos retornam às bases com vagas.";
+          reservas.after(aviso);
+        }
+        reservas.inert = !!mapa?.bosque;
+        aviso.hidden = !mapa?.bosque;
+      }
       const estrategico = formulario.elements.estrategico;
-      estrategico.parentElement.hidden = estrategico.disabled =
-        mapa?.formato !== "equipes" || mapa.jogadores !== 4 || !!mapa.dragoes;
+      estrategico.disabled =
+        mapa?.formato !== "equipes" || mapa.jogadores !== 4 || !!mapa.dragoes || !!mapa.bosque;
       if (mapa) {
         const equipe = mapa.formato === "equipes";
-        const meta = equipe ? (estrategico.checked ? 20 : 30) : mapa.jogadores === 2 ? 12 : TD.Pontuacao.meta;
-        document.getElementById("regra-mapa").textContent = mapa.portal ? mapa.regraPortal : mapa.elementos
+        const meta = equipe ? (estrategico.checked && !estrategico.disabled ? 20 : 30) : mapa.jogadores === 2 ? 12 : TD.Pontuacao.meta;
+        document.getElementById("regra-mapa").textContent = mapa.bosque ? mapa.regraBosque : mapa.rituais ? mapa.regraMarcha : mapa.regraOuro ? mapa.regraOuro : mapa.prisioneiros ? mapa.regraResgate : mapa.portal ? mapa.regraPortal : mapa.elementos
           ? "Controle 3 elementos ao fim do turno ou vença quando o jogador à sua esquerda perder a cidade."
           : mapa.dragoes
           ? "Orcs e Mortos-Vivos escoltam o filhote até B. Humanos e Elfos caçam os dragões. Eliminar um rival também vence."
@@ -812,15 +849,15 @@
       }
       const faccoes = multiplayer ? [...faccoesPorLado(mapa, jogador.value).values()] : [jogador.value, adversario.value];
       const equipe = mapa?.formato === "equipes"
-        ? Object.values(config.equipes).find(grupo => grupo.includes(jogador.value)) : null;
+        ? Object.values(mapa.equipes || config.equipes).find(grupo => grupo.includes(jogador.value)) : null;
       const aliados = faccoes.filter(id => id !== jogador.value && equipe?.includes(id));
       const rivais = faccoes.filter(id => id !== jogador.value && !equipe?.includes(id));
-      const quatroLivres = rivais.length === 3;
+      const quatroLivres = rivais.length === 3 || !!mapa?.bosque;
       formulario.querySelector(".lados-partida").classList.toggle("quatro-livres", quatroLivres);
-      tituloSeuLado.textContent = quatroLivres ? "Cada um por si" : equipe ? "Sua equipe" : "Você";
+      tituloSeuLado.textContent = mapa?.bosque ? "Três aliados contra Mortos-Vivos" : quatroLivres ? "Cada um por si" : equipe ? "Sua equipe" : "Você";
       tituloOutroLado.textContent = equipe ? "Equipe rival" : rivais.length > 1 ? "Adversários" : "Adversário";
       const locais = [jogador.value, ...rivais.filter((_, i) => pessoasPorLugar.has(i))];
-      if (pessoasPorLugar.has("aliado")) locais.push(...aliados);
+      locais.push(...aliados.filter((_, i) => pessoasPorLugar.has("aliado" + (i+1))));
       formulario.elements.pessoas.value = locais.length;
       formulario.elements.locais.value = locais.join(",");
       atualizarCartoes(cartoesSeuLado, [jogador.value, ...aliados], locais);

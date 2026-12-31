@@ -9,6 +9,7 @@ TD.CONFIG = {
   equipes: { azul: ["azul", "elfos"], rubra: ["rubra", "mortos-vivos"] },
 
   pontosDosObjetivos: {
+    "corrida-do-ouro": { "T01-3": 1, "T02-3": 1, "T01-10": 2, "T02-10": 2, "T03-1": 2 },
     "portal-elfico": { "T01-1": 2, "T01-2": 1, "T01-4": 1, "T01-6": 1 },
     "ascensao-dos-dragoes": {
       "T05-2": 2, "T09-2": 2, "T06-1": 1, "T08-1": 1, "T04-1": 1, "T11-1": 1,

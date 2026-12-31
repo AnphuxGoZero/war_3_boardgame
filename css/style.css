@@ -9,7 +9,8 @@
   --raio: 8px;
 }
 
-* { box-sizing: border-box; }
+/* Evita zoom nativo por toque duplo sem bloquear rolagem ou pinça. */
+* { box-sizing: border-box; touch-action: manipulation; }
 
 html, body {
   margin: 0;
@@ -503,18 +504,16 @@ html, body {
 }
 .tela-inicial:has(#escolha-mapa:not([hidden])) { padding: 10px; }
 .configurar-partida:has(#escolha-mapa:not([hidden])) { padding: 10px; gap: 10px; }
-/* Em uma coluna, cada linha a menos de rivais libera espaço para os mapas. */
 .configurar-partida { --linha-raca: 34px; }
-.configurar-partida:has(#cartoes-outro-lado > :only-child) {
-  --folga-mapas: calc(2 * (var(--linha-raca) + 4px));
-}
-.configurar-partida:has(#cartoes-outro-lado > :nth-child(2)) {
-  --folga-mapas: calc(var(--linha-raca) + 4px);
+@media (max-width: 559px), (min-height: 451px) {
+  /* Reserve a segunda linha mesmo no duelo. */
+  .configurar-partida:has(#escolha-mapa:not([hidden])) .lados-partida:not(.quatro-livres):has(#cartoes-outro-lado > :only-child) {
+    padding-bottom: calc(12px + var(--linha-raca));
+  }
 }
 .opcoes-mapa {
   display: grid;
-  /* Reserve duas linhas mesmo quando o filtro mostra apenas um mapa. */
-  min-height: calc(320px + var(--folga-mapas, 0px));
+  min-height: 0;
   align-content: start;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -524,6 +523,9 @@ html, body {
 }
 .opcoes-expansao { grid-column: 1 / -1; display: flex; justify-content: space-evenly; }
 .opcoes-expansao label { flex: 1; }
+.opcoes-expansao:has(.aviso-bosque:not([hidden])) { position: relative; }
+#opcao-reservas[inert] { opacity: 0; pointer-events: none; }
+.aviso-bosque { position: absolute; inset: 0; align-content: center; color: #bed2c4; text-align: center; font-size: .82rem; padding: 4px; }
 .modo-estrategico:not([hidden]) {
   grid-column: 1 / -1;
   display: flex;
@@ -565,12 +567,10 @@ html, body {
 }
 @media (max-height: 800px) {
   .inicio-conteudo:has(#escolha-mapa:not([hidden])) #titulo-inicial { display: none; }
-  .opcoes-mapa { min-height: calc(255px + var(--folga-mapas, 0px)); }
   .opcao-mapa .miniatura-mapa { height: 48px; }
   .acoes-partida { gap: 4px; font-size: .85rem; }
 }
 @media (max-width: 480px), (max-height: 450px) {
-  .opcoes-mapa { min-height: calc(266px + var(--folga-mapas, 0px)); }
   .configurar-partida:has(#escolha-mapa:not([hidden])) { gap: 6px; padding: 7px; }
   .opcao-mapa {
     position: relative;
@@ -588,7 +588,7 @@ html, body {
     grid-auto-rows: var(--linha-raca);
   }
   .configurar-partida { --linha-raca: 28px; }
-  .opcoes-mapa { min-height: calc(222px + var(--folga-mapas, 0px)); gap: 4px; }
+  .opcoes-mapa { gap: 4px; }
   .opcoes-mapa .modo-estrategico:not([hidden]) {
     font-size: .75rem;
     padding: 2px 4px;
@@ -598,7 +598,7 @@ html, body {
 }
 @media (min-width: 560px) and (max-height: 450px) {
   .tela-inicial:has(#escolha-mapa:not([hidden])) { padding-block: 3px; }
-  .opcoes-mapa { min-height: 220px; row-gap: 3px; }
+  .opcoes-mapa { row-gap: 3px; }
   #configurar-partida .lados-partida ul { min-height: 34px; }
   .configurar-partida:has(#escolha-mapa:not([hidden])) {
     display: grid;
@@ -836,7 +836,7 @@ html, body {
   text-wrap: pretty;
 }
 .regua-fases .aviso-fase { color: #c0ccdb; font-size: .8rem; }
-/* Mensagens flutuantes não alteram o tamanho nem interceptam o toque no mapa. */
+/* Toque para fechar o aviso flutuante de movimento. */
 .regua-fases:has([data-fase="movimento"]) { position: relative; }
 .regua-fases:has([data-fase="movimento"]) .aviso-fase {
   position: absolute;
@@ -846,7 +846,8 @@ html, body {
   padding: 5px 9px;
   border-radius: 8px;
   background: #101e19eb;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 #app:has(#tabuleiro.arrastando-ficha) :is(#painel-territorio, .aviso-fase) {
   visibility: hidden;
@@ -2631,6 +2632,28 @@ button.cidade-vaga[data-estado="pronta"] .cidade-vaga-progresso { border-color: 
   font-size: 15px;
   pointer-events: none;
 }
+.aviso-resgate {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 1500;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(21rem, 92vw);
+  height: fit-content;
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  padding: .85rem;
+  text-align: center;
+  color: #fff3da;
+  background: radial-gradient(ellipse at top, #49351c, #171411 80%);
+  border: 2px solid #d5a653;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 3px #23180c, 0 5px 22px #000b;
+}
+.aviso-resgate svg { width: 42px; color: #ffda79; }
+.aviso-resgate strong { color: #ffdc88; font: bold clamp(1.15rem, 5vw, 1.45rem) Georgia, serif; }
 .vez-no-centro {
   grid-area: tabuleiro;
   place-self: center;
@@ -5592,7 +5615,7 @@ html:not(.movimento-reduzido) .descarte-mana i {
   width: min(154px, 41vw, 40dvh);
   max-height: none; pointer-events: auto; animation-duration: 1s;
 }
-#aviso-ruina::backdrop { background: #09061166; }
+#aviso-ruina::backdrop { pointer-events: auto; background: #09061166; }
 #aviso-ruina button { width: 100%; cursor: pointer; }
 
 .carta-no-tabuleiro.defesa-selo {
@@ -6185,6 +6208,10 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
 }
 
 #regra-mapa {
+  height: 5lh;
+  overflow-y: auto;
+  align-content: safe center;
+  scrollbar-width: thin;
   grid-column: 1 / -1;
   font-size: clamp(12px, 1.65dvh, 15px);
   line-height: 1.25;
@@ -6261,16 +6288,13 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
   #escolha-mapa .miniatura-mapa { height: 26px; }
 }
 @media (min-height: 451px) {
-  #opcoes-mapa:has(input[value="altar-de-chamas"]:enabled) .miniatura-mapa { height: var(--altura-previa, 64px); }
+  #opcoes-mapa .miniatura-mapa { height: var(--altura-previa, 44px); }
 }
-@media (max-width: 480px) { #opcoes-mapa { --altura-previa: 48px; } }
-@media (max-height: 800px) { #opcoes-mapa { --altura-previa: 34px; } }
+@media (max-width: 480px) { #opcoes-mapa { --altura-previa: 38px; } }
+@media (max-height: 800px) { #opcoes-mapa { --altura-previa: 30px; } }
 @media (max-height: 640px) and (max-width: 559px) { #opcoes-mapa { --altura-previa: 24px; } }
 @media (max-width: 559px) and (max-height: 640px) {
   #opcoes-mapa .opcao-mapa { padding-block: 2px; gap: 1px; }
-}
-@media (min-width: 560px) and (max-height: 380px) {
-  #opcoes-mapa { min-height: 247px; }
 }
 
 .altar-decisao footer[hidden] { display: none; }
@@ -6398,18 +6422,59 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
   }
 }
 
-#opcoes-mapa:has(input[value="ascensao-dos-dragoes"]:enabled) {
-  grid-template-columns: repeat(3,minmax(0,1fr));
+.faixa-mapas {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 1fr);
+  grid-auto-columns: minmax(clamp(126px, 40%, 166px), 1fr);
+  gap: 6px 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #e8cb8d55 transparent;
+  user-select: none;
 }
-#opcoes-mapa:has(input[value="cranio-das-tempestades"]:enabled) {
-  grid-template-columns: repeat(4,minmax(0,1fr));
+.faixa-mapas .opcao-mapa {
+  padding-block: 3px;
+  gap: 2px;
+  min-width: 0;
+  grid-template-rows: auto 1fr;
+  text-wrap: balance;
+  padding-inline: 4px;
 }
-#opcoes-mapa:has(input[value="cranio-das-tempestades"]:enabled) .opcao-mapa {
-  min-width: 0; padding-inline: 1px; overflow-wrap: anywhere;
+@media (max-height: 640px) {
+  #regra-mapa { height: 4lh; }
 }
-#opcoes-mapa .opcao-mapa:has(input[value="cranio-das-tempestades"]:enabled) {
-  grid-column: span 2;
+@media (min-height: 641px) {
+  .faixa-mapas { min-height: 164px; }
 }
+@media (min-height: 801px) {
+  .faixa-mapas { min-height: 190px; }
+}
+.faixa-mapas:not(:has(.opcao-mapa:not([hidden]) ~ .opcao-mapa:not([hidden]))) {
+  grid-template-rows: auto;
+}
+@media (max-height: 640px) {
+  #opcoes-mapa .faixa-mapas .opcao-mapa {
+    grid-template-columns: 32% 1fr;
+    grid-template-rows: auto;
+    padding: 2px;
+    gap: 3px;
+    min-height: 49px;
+  }
+  #opcoes-mapa .faixa-mapas .miniatura-mapa { grid-area: 1 / 1; height: 38px; }
+}
+@media (max-height: 380px) {
+  .faixa-mapas { row-gap: 3px; }
+  #opcoes-mapa .faixa-mapas .opcao-mapa { min-height: 42px; font-size: 11px; }
+  #opcoes-mapa .faixa-mapas .miniatura-mapa { height: 34px; }
+}
+.faixa-mapas .opcao-mapa:has(input:focus-visible) { outline-offset: -3px; }
+.faixa-mapas input { cursor: grab; }
+.faixa-mapas input:active { cursor: grabbing; }
 .escolha-no-mapa .territorio.alvo-raio > polygon:last-of-type,
 .escolha-no-mapa .territorio.raio-selecionado > polygon:last-of-type {
   fill: #ffb32b26; stroke: #ffe497; stroke-width: 3px; cursor: pointer;
@@ -6426,23 +6491,6 @@ body:has(.tela-inicial:not([hidden]) .modos-jogo:not([hidden])) { height: auto; 
 .painel-raios[open] > div { align-content: flex-start; gap: 6px; }
 
 .painel-raios footer:empty { display: none; }
-
-/* Quatro cenários de quatro jogadores, com duas prévias por linha. */
-#opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) {
-  grid-template-columns: repeat(2,minmax(0,1fr));
-}
-@media (max-height: 690px), (max-width: 480px) {
-  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .opcao-mapa {
-    grid-template-columns: 32% 1fr; grid-template-rows:auto;
-    padding: 3px; gap: 3px; min-height: 46px;
-  }
-  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .opcao-mapa span {
-    grid-area: 1 / 2;
-  }
-  #opcoes-mapa:has(input[value="batalha-dos-elementos"]:enabled) .miniatura-mapa {
-    grid-area: 1 / 1; width: 100%; height: clamp(38px, 8vh, 62px);
-  }
-}
 
 .resposta-batalha {
   position: fixed; inset: 0; z-index: 100;

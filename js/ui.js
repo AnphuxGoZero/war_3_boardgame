@@ -969,6 +969,12 @@ TD.Interface = class Interface {
       edificiosPorTipo: document.getElementById("cidade-edificios-por-tipo")
     };
 
+    this.el.avisoFase.addEventListener("click", evento => {
+      if (this.estado.fase !== "movimento") return;
+      evento.stopPropagation();
+      this.avisoMovimentoFechado = this.el.avisoFase.textContent;
+      this.el.avisoFase.hidden = true;
+    });
     this.el.botao.addEventListener("click", () => this.movendoEstrutura ? this.confirmarEstrutura() : this.encerrarParticipacao());
     this.ancientes = document.getElementById("btn-ancientes");
     this.altar = document.getElementById("btn-altar");
@@ -1094,6 +1100,7 @@ TD.Interface = class Interface {
       if (this.cartaoAdversario.dialogo.open) this.atualizarCidade();
     });
     estado.eventos.on("experiencia:comprada", compra => this.apresentarCompraDeBatalha(compra));
+    estado.eventos.on("prisioneiro:encontrado", jogador => this.anunciarResgate(jogador));
     estado.eventos.on("portal:recuo-ia", ({ jogador, quantidade }) => {
       const aviso = document.getElementById("aviso-portal-ia");
       const tropas = quantidade === 1 ? "1 unidade" : quantidade + " unidades";
@@ -1753,8 +1760,17 @@ TD.Interface = class Interface {
       const hex = this.el.tabuleiro.querySelector(`.territorio[data-id="${id}"]`);
       const altar = id === estado.altarDeChamas;
       const cranio = id === estado.tabuleiro.mapa.santuario;
-      reserva.classList.toggle("info-altar", altar || cranio);
-      if (cranio) {
+      const arvore = id === estado.tabuleiro.mapa.bosque?.arvore;
+      const especial = altar || cranio || arvore;
+      reserva.classList.toggle("info-altar", especial);
+      if (arvore) {
+        const { ritual, cerco } = estado.bosque;
+        const { rodadas } = estado.tabuleiro.mapa.bosque;
+        reserva.innerHTML = `<strong>🌳 Nordrassil · Árvore do Mundo</strong><br>
+          Ritual ${ritual}/${rodadas} · Cerco ${cerco}/2<br>
+          Os aliados vencem ao completar o ritual de ${rodadas} rodadas.<br>
+          Os Mortos-Vivos vencem se ocuparem a Árvore no fim de uma rodada ou a cidade élfica no fim de duas rodadas seguidas.`;
+      } else if (cranio) {
         reserva.innerHTML = "<strong>⚡ Crânio das Tempestades</strong><br>Use unidades voadoras para atravessar a água e chegar aqui.<br>Na Coleta, escolha uma casa com tropas inimigas fora das cidades. Role 1 dado para cada 3 pontos de força das suas unidades no Crânio. Cada 1 ou 2 causa uma baixa à escolha do defensor.";
       } else if (altar) {
         reserva.innerHTML = "<strong>Altar de Chamas</strong><br>Termine o turno aqui com 3 unidades para vencer. Heróis contam, operários não.<br>Se começar o Movimento aqui, escolha uma tropa inimiga. Com 1 ou 2, pode trocá-la por uma sua da mesma classe.";
@@ -1767,7 +1783,7 @@ TD.Interface = class Interface {
       reserva.hidden = false;
       this.posicionarElementoJuntoDaFicha(reserva, hex);
       TD.relogio.cancelar(fecharReserva);
-      fecharReserva = TD.relogio.agendar(ocultarReserva, altar || cranio ? 11000 : 3500);
+      fecharReserva = TD.relogio.agendar(ocultarReserva, especial ? 11000 : 3500);
     });
     estado.eventos.on("recolha:solicitada", id => {
       if (!this.recolhendoTudo) this.recolherTerritorio(id);
@@ -1852,17 +1868,7 @@ TD.Interface = class Interface {
       case "movimento": return this.estado.avancarTurno();
       case "recolha": return !this.estado.ganhosDaColetaAutomatica && this.estado.encerrarRecolha(jogadorAtual.id);
       case "colocar-em-jogo":
-        if (this.recolherPesquisa) {
-          if (this.cartao.dialogo.open) this.cartao.dialogo.close();
-          if (!this.avisoPesquisa) {
-            this.dispensarAvisoDeFase();
-            const cartas = this.estado.cartasPesquisaPendentes;
-            this.filaDePontos = this.filaDePontos.then(() => {
-              if (this.recolherPesquisa && this.estado.cartasPesquisaPendentes === cartas) return this.animarPesquisa();
-            }).catch(erro => console.error(erro));
-          }
-          return false;
-        }
+        if (this.pesquisaPendente) return false;
         return this.estado.encerrarColocacao(jogadorAtual.id);
       case "compra": return this.estado.encerrarCompra(jogadorAtual.id);
       default: return false;
@@ -1943,10 +1949,10 @@ TD.Interface = class Interface {
     const [, rotulo] = FASES_DA_PARTIDA[this.estado.fase];
     this.atualizarReguaDeFases(this.estado.fase);
     const passar = !fim && !pendente && !temBatalhas && !temIndefesos;
-    this.el.botao.textContent = passar ? (this.recolherPesquisa || "Passar") : pendente ? "Continuar" : fim ? "" : "Começar combate";
-    if (passar && !this.recolherPesquisa) this.el.botao.setAttribute("aria-label", `Passar — ${rotulo}`);
+    this.el.botao.textContent = passar ? ("Passar") : pendente ? "Continuar" : fim ? "" : "Começar combate";
+    if (passar) this.el.botao.setAttribute("aria-label", `Passar — ${rotulo}`);
     else this.el.botao.removeAttribute("aria-label");
-    this.el.botao.hidden = fim || (!pendente && (!j.ehHumano || this.estado.combateEmResolucao || Boolean(coletaAutomatica)));
+    this.el.botao.hidden = fim || this.pesquisaPendente || (!pendente && (!j.ehHumano || this.estado.combateEmResolucao || Boolean(coletaAutomatica)));
     this.el.botao.disabled = this.el.botao.hidden || (!pendente &&
       ((movimento && !this.estado.podeEncerrarMovimento()) || (recolha && !this.estado.podeEncerrarRecolha())));
     const reviver = this.estado.podeReviverHeroi();
@@ -1999,7 +2005,8 @@ TD.Interface = class Interface {
         : this.movendoEstrutura.origem ? "Arraste ou toque no destino dourado." : "Toque ou arraste uma estrutura destacada."
       : aviso;
     this.el.avisoFase.textContent = textoDoAviso;
-    this.el.avisoFase.hidden = !textoDoAviso;
+    if (!movimento || this.avisoMovimentoFechado !== textoDoAviso) this.avisoMovimentoFechado = null;
+    this.el.avisoFase.hidden = !textoDoAviso || this.avisoMovimentoFechado === textoDoAviso;
     document.documentElement.style.setProperty("--cor-jogador", j.cor);
     this.atualizarCentro();
     this.atualizarCidade();
@@ -2063,7 +2070,9 @@ TD.Interface = class Interface {
         botao.onclick = () => {
           if (this.estado.batalhaAtual?.aura !== aura && this.estado.auraPesquisa !== aura) return;
           painel.remove();
+          const pesquisa = this.estado.auraPesquisa === aura;
           this.estado.escolherAura(aura.jogadorId, indice, posicao);
+          if (pesquisa) this.agendarPesquisa();
           if (this.estado.auraPesquisa) this.escolherBrilhantismo(this.estado.auraPesquisa);
         };
         rodape.append(botao);
@@ -2228,7 +2237,7 @@ TD.Interface = class Interface {
     });
   }
 
-  preencherCartaJogada(painel, { jogadorId, nome, magia, detalhe, poder, anulada, autorAnulada }) {
+  preencherCartaJogada(painel, { jogadorId, nome, magia, efeitoRecebido, detalhe, poder, anulada, autorAnulada }) {
     const jogador = this.estado.jogadores.find(j => j.id === jogadorId);
     const autor = this.nomeDoJogador(jogadorId);
     painel.classList.add("carta-no-tabuleiro", "carta-jogada");
@@ -2264,7 +2273,7 @@ TD.Interface = class Interface {
     if (!this.estado.batalhaAtual) {
       const faixa = document.createElement("strong");
       const descricao = poder && detalhe === poder.heroi.nome ? perfilCartaCombate(poder).texto : detalhe;
-      faixa.textContent = resumoDaJogada(nome, magia ? descricao : efeitoDaCarta(nome)) || autor;
+      faixa.textContent = efeitoRecebido || resumoDaJogada(nome, magia ? descricao : efeitoDaCarta(nome)) || autor;
       painel.append(faixa);
     }
     // O anúncio também aparece para a IA. Nunca copiar a carta privada aqui.
@@ -3079,9 +3088,7 @@ TD.Interface = class Interface {
       sorteio.replaceChildren();
       const operarios = this.estado.operariosIndefesos();
       const fortes = this.estado.fortesIndefesos();
-      titulo.textContent = fortes.length
-        ? (operarios.length ? "Operários e fortes indefesos" : "Fortes indefesos") : "Operários indefesos";
-      conteudo.innerHTML = this.painelRetirada(operarios, fortes);
+      conteudo.innerHTML = this.painelRetirada(operarios, fortes, titulo);
     }
     const abrindo = !dialogo.open;
     if (abrindo) dialogo.showModal();
@@ -3508,17 +3515,37 @@ TD.Interface = class Interface {
   }
 
   nomeDoCampo(id) {
+    const locais = this.estado.marcha?.locais;
+    if (locais && id) {
+      if (id === locais.A) return "Cripta de Infantaria";
+      if (id === locais.B) return "Cripta de Ataque à Distância";
+      if (id === locais.C) return "Cripta de Tropas Voadoras";
+      if (id === locais.D || id === locais.E) return "Templo de Evolução";
+    }
     const territorio = this.estado.tabuleiro.obter(id);
     return this.estado.tabuleiro.cidades.get(territorio.cidade)?.nome ||
       TD.aparenciaDoTerritorio(this.estado, territorio).curto;
   }
 
-  painelRetirada(operarios, fortes) {
+  painelRetirada(operarios, fortes, titulo) {
     const retirados = new Set([...operarios, ...fortes]);
     const locais = new Set([...retirados].map(o => o.territorioId));
     const hexagonos = [...locais].map(id => this.hexagonoDaRetirada(id, retirados));
-    const descricao = fortes.length ? "As fichas marcadas serão retiradas." : "Os operários marcados serão retirados.";
-    const acao = fortes.length ? "Confirmar baixas e continuar" : "Retirar operários e continuar";
+    const necromantes = operarios.filter(o => o.necromante).length;
+    let nome = "Operários indefesos";
+    let descricao = "Os operários marcados serão retirados.";
+    let acao = "Retirar operários e continuar";
+    if (necromantes && necromantes === retirados.size) {
+      const unico = necromantes === 1;
+      nome = unico ? "Necromante indefeso" : "Necromantes indefesos";
+      descricao = unico ? "O necromante marcado será eliminado." : "Os necromantes marcados serão eliminados.";
+      acao = unico ? "Eliminar necromante e continuar" : "Eliminar necromantes e continuar";
+    } else if (fortes.length || necromantes) {
+      nome = necromantes ? "Confirmar baixas" : operarios.length ? "Operários e fortes indefesos" : "Fortes indefesos";
+      descricao = "As fichas marcadas serão retiradas.";
+      acao = "Confirmar baixas e continuar";
+    }
+    if (titulo) titulo.textContent = nome;
     return `<div class="campos-retirada">${hexagonos.join("")}</div>
       <p class="retirada-status" role="status" data-retirada-status>${descricao}</p>
       <button type="button" class="btn-avancar" data-combate="retirar">${acao}</button>`;
@@ -3542,10 +3569,10 @@ TD.Interface = class Interface {
       const faccao = this._faccao(jogador.faccao)?.nome || jogador.nome;
       const baixa = retirados.has(peca);
       const nivel = peca.heroi ? peca.nivel : peca.tipo ? this.estado.perfilUnidade(peca.tipo, peca.jogadorId).nivel : null;
-      const iconePeca = peca.heroi ? TD.iconeDaMiniatura("heroi", nivel)
+      const iconePeca = peca.necromante ? "retrato-necromante" : peca.heroi ? TD.iconeDaMiniatura("heroi", nivel)
         : peca.tipo ? this.iconeDaTropa(peca, jogador, nivel) : iconeFicha;
-      const nomePeca = peca.tipo ? this.estado.rotuloDaTropa(peca, nivel) : `${tipo}${peca.numero ? ` ${peca.numero}` : ""}`;
-      const rotulo = `${nomePeca} · ${faccao}${baixa ? " · será retirado" : ""}`;
+      const nomePeca = peca.necromante ? "Necromante " + peca.numero : peca.tipo ? this.estado.rotuloDaTropa(peca, nivel) : `${tipo}${peca.numero ? ` ${peca.numero}` : ""}`;
+      const rotulo = `${nomePeca} · ${faccao}${baixa ? (peca.necromante ? " · será eliminado" : " · será retirado") : ""}`;
       const coluna = i % 3;
       const linha = Math.floor(i / 3);
       const pecasNaLinha = Math.min(3, pecas.length - linha * 3);
@@ -5548,10 +5575,19 @@ TD.Interface = class Interface {
     encerrarTurno.focus({ preventScroll: true });
   }
 
-  get recolherPesquisa() {
-    const { fase, jogadorAtual, auraPesquisa, cartasPesquisaPendentes } = this.estado;
-    if (fase !== "colocar-em-jogo" || !jogadorAtual.ehHumano || auraPesquisa || !cartasPesquisaPendentes.length) return "";
-    return cartasPesquisaPendentes.length === 1 ? "Recolher carta" : "Recolher cartas";
+  get pesquisaPendente() {
+    const { fase, jogadorAtual, cartasPesquisaPendentes } = this.estado;
+    return fase === "colocar-em-jogo" && jogadorAtual.ehHumano && cartasPesquisaPendentes.length > 0;
+  }
+
+  agendarPesquisa() {
+    if (!this.pesquisaPendente || this.estado.auraPesquisa) return;
+    const cartas = this.estado.cartasPesquisaPendentes;
+    this.filaDePontos = this.filaDePontos.then(() => {
+      if (this.pesquisaPendente && this.estado.cartasPesquisaPendentes === cartas && !this.avisoPesquisa) {
+        return this.animarPesquisa();
+      }
+    }).catch(erro => console.error(erro));
   }
 
   animarPesquisa() {
@@ -5566,19 +5602,8 @@ TD.Interface = class Interface {
     const cartas = aviso.querySelector(".cartas-pesquisa");
     aviso.oncancel = e => e.preventDefault();
     aviso.onkeydown = e => e.stopPropagation();
-    acao.onclick = async () => {
-      acao.disabled = true;
-      const ocultas = cartas.querySelectorAll(".sorteio-carta:not(:has(.carta-revelada))");
-      if (ocultas.length) {
-        for (const carta of ocultas) carta.click();
-        this.somDaPartida.efeito("revelar-carta");
-        await new Promise(resolve => TD.relogio.agendar(resolve, 1800));
-        if (!aviso.open) return;
-        if (!TD.animacoesReduzidas) {
-          await cartas.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(28px) scale(.84)" }],
-            { duration: 240, fill: "forwards" }).finished;
-        }
-      }
+    acao.disabled = true;
+    acao.onclick = () => {
       if (this.avisoPesquisa !== aviso) return;
       this.estado.cartasPesquisaPendentes = [];
       aviso.close();
@@ -5607,6 +5632,12 @@ TD.Interface = class Interface {
     this.avisoPesquisa = aviso;
     document.body.append(aviso);
     aviso.showModal();
+    TD.relogio.agendar(() => {
+      if (this.avisoPesquisa !== aviso || !aviso.open) return;
+      for (const carta of cartas.children) carta.click();
+      this.somDaPartida.efeito("revelar-carta");
+      acao.disabled = false;
+    }, TD.animacoesReduzidas ? 0 : 480);
     return new Promise(resolve => aviso.addEventListener("close", resolve, { once: true }));
   }
 
@@ -6103,6 +6134,8 @@ TD.Interface = class Interface {
       const atual = medir();
       const deslocamento = referencia.x - atual.x;
       const vertical = referencia.y - atual.y;
+      if (toque?.duplo && !ignorarClique && Math.hypot(deslocamento, vertical) >= 7 &&
+          (e.timeStamp - toque.inicio < 200 || Math.abs(vertical) < Math.abs(deslocamento))) toque.duplo = false;
       if (toque?.duplo) {
         const dy = atual.y - toque.y;
         if (!ignorarClique && Math.hypot(atual.x - toque.x, dy) < 7) return;
@@ -6228,9 +6261,9 @@ TD.Interface = class Interface {
     const colocacaoFinalizada = colocacao && !estado.obrasDaCidadeParaConcluir().length &&
       !estado.fortesParaConcluir().length && !this.destinosDisponiveis(jogador.id).size;
     acoesPlanta.hidden = !compra && !colocacaoFinalizada;
-    encerrarTurno.hidden = !colocacaoFinalizada && !(compraConfirmada && painelConstruir.hidden);
-    encerrarTurno.textContent = this.recolherPesquisa || "Passar";
-    encerrarTurno.setAttribute("aria-label", this.recolherPesquisa || (colocacao ? "Passar — Encerrar Colocar em Jogo" : "Passar — Encerrar Fortalecimento"));
+    encerrarTurno.hidden = this.pesquisaPendente || !colocacaoFinalizada && !(compraConfirmada && painelConstruir.hidden);
+    encerrarTurno.textContent = "Passar";
+    encerrarTurno.setAttribute("aria-label", (colocacao ? "Passar — Encerrar Colocar em Jogo" : "Passar — Encerrar Fortalecimento"));
     acoesPlanta.classList.toggle("continuar-obras", continuarObras);
     dialogo.classList.toggle("cidade-em-fortalecimento", compra);
     if (construindo && !construirForte.querySelector(".clareira-cidade")) {
@@ -7496,6 +7529,10 @@ TD.Interface = class Interface {
   async anunciarVez() {
     this.dispensarAvisoDeFase();
     const anuncio = this.anuncioAtual = {};
+    if (this.renderTabuleiro.exibindoDestruicoes) {
+      await this.renderTabuleiro.exibindoDestruicoes;
+      if (this.anuncioAtual !== anuncio) return;
+    }
     const { jogadorAtual, fase, turno } = this.estado;
     const [tituloFase] = FASES_DA_PARTIDA[fase];
     const estado = this.estado;
@@ -7554,11 +7591,12 @@ TD.Interface = class Interface {
       }
       return;
     }
-    if (!mostrarAviso) return;
+    if (!mostrarAviso) return this.agendarPesquisa();
     // Reserve a posição do aviso antes de aguardar cartas, pontos e resultados.
     const anterior = this.filaDePontos;
     const fim = new Promise(resolve => { this.liberarAviso = resolve; });
     this.filaDePontos = anterior.then(() => fim);
+    this.agendarPesquisa();
     await anterior;
     if (this.anuncioAtual !== anuncio) return;
     this.avisoCentralAtivo = true;
@@ -7604,11 +7642,11 @@ TD.Interface = class Interface {
       }
       this.ultimaRuina = chave;
       const dono = this.estado.jogadores.find(j => j.faccao === "mortos-vivos");
-      this.preencherCartaJogada(aviso, { jogadorId: dono.id, nome: "Raiz da Ruína" });
-      const ajuda = document.createElement("small");
-      ajuda.textContent = this.estado.tronoGelado ? "Movimento bloqueado. Toque para ver o alvo." : "−1 passo neste Movimento. Toque para ver o alvo.";
-      aviso.append(ajuda);
-      aviso.querySelector("button").onclick = () => aviso.close();
+      const efeitoRecebido = this.estado.tronoGelado
+        ? "Movimento das suas tropas bloqueado neste hexágono até o fim da fase."
+        : "Suas peças neste hexágono perdem 1 passo nesta fase.";
+      this.preencherCartaJogada(aviso, { jogadorId: dono.id, nome: "Raiz da Ruína", efeitoRecebido });
+      aviso.onclick = () => aviso.close();
       aviso.showModal();
       this.filaDePontos = new Promise(resolve => aviso.addEventListener("close", resolve, { once: true }));
       aviso.addEventListener("close", async () => {
@@ -7616,6 +7654,7 @@ TD.Interface = class Interface {
         await this.renderTabuleiro.enquadrarRaizes();
         if (this.ultimaRuina !== chave) return;
         mapa.classList.remove("aguardando-raizes");
+        this.somDaPartida.raizes();
         this.animarRaizes();
       }, { once: true });
     });
@@ -8200,6 +8239,24 @@ TD.Interface = class Interface {
       <div class="recursos recursos-com-icones">${recursos}</div>
       ${this.estado.operariosEmTreino.has(jogador.id) ? '<div class="jogador-faccao">1 operário em treino</div>' : ""}`;
     if (estado.elementos) this.mostrarElementos(li, jogador);
+    if (estado.bosque) {
+      const botao = li.querySelector(".jogador-pontos");
+      botao.setAttribute("aria-label","Nordrassil · Progresso do ritual e do cerco");
+      botao.innerHTML = '<span class="jogador-pontos-valor">🌳 ' + estado.bosque.ritual + '/8</span><span>Cerco ' + estado.bosque.cerco + '/2</span>';
+    }
+    if (estado.marcha) {
+      const botao = li.querySelector(".jogador-pontos");
+      botao.setAttribute("aria-label","Condições de vitória · Marcha dos Necromantes");
+      const n = estado.operarios.filter(o => o.necromante).length;
+      const locais = ["A","B","C"].filter(l => estado.marcha.locais[l]).length;
+      botao.innerHTML = '<span class="jogador-pontos-valor">☠ ' + n + '/2</span><span>Criptas ' + locais + '/3</span>';
+    }
+    if (estado.prisioneiros) {
+      const botao = li.querySelector(".jogador-pontos");
+      botao.setAttribute("aria-label", "Condições de vitória · Os Prisioneiros");
+      botao.innerHTML = '<span class="jogador-pontos-valor">🏆 Resgate</span><span>' +
+        (estado.resgatado(jogador) ? "Na cidade" : "Em disputa") + "</span>";
+    }
     if (estado.tabuleiro.mapa.portal) {
       const botao = li.querySelector(".jogador-pontos");
       botao.setAttribute("aria-label", "Condições de vitória · Portal Élfico");
@@ -8471,8 +8528,35 @@ TD.Interface = class Interface {
     }
   }
 
+  anunciarResgate(jogador) {
+    const aviso = document.createElement("div");
+    aviso.className = "aviso-resgate";
+    aviso.innerHTML = `<svg aria-hidden="true" viewBox="0 0 48 48">
+      <path d="M15 22V15a10 10 0 0 1 20 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+      <rect x="8" y="21" width="32" height="24" rx="5" fill="currentColor"/>
+      <path d="m17 33 5 5 10-11" fill="none" stroke="#39220d" stroke-width="4"/>
+    </svg><strong>Prisioneiro libertado!</strong><span></span>`;
+    aviso.lastElementChild.textContent = jogador.ehHumano
+      ? "Agora, escolte-o até sua cidade."
+      : TD.CONFIG.faccoes[jogador.faccao].nome + " iniciaram o resgate.";
+    this.el.avisoCartaJogada.textContent = aviso.textContent.trim();
+    document.querySelector(".aviso-resgate")?.remove();
+    document.body.append(aviso);
+    if (!TD.animacoesReduzidas) {
+      aviso.animate([
+        {opacity:0, transform:"translateY(12px) scale(.9)"},
+        {opacity:1, transform:"none", offset:.12},
+        {opacity:1, offset:.88},
+        {opacity:0}
+      ], {duration:3000, easing:"ease-out", fill:"forwards"});
+      aviso.firstElementChild.animate([{transform:"rotate(-18deg)"},{transform:"rotate(8deg)"},{transform:"none"}],
+        {duration:520, easing:"ease-out"});
+    }
+    TD.relogio.agendar(() => aviso.remove(), 3000);
+  }
+
   anunciarPontos(territorio) {
-    if (this.estado.tabuleiro.mapa.portal || this.estado.elementos || this.estado.altarDeChamas || this.estado.dragoes) return;
+    if (this.estado.bosque || this.estado.marcha || this.estado.prisioneiros || this.estado.tabuleiro.mapa.portal || this.estado.elementos || this.estado.altarDeChamas || this.estado.dragoes) return;
     this.filaDePontos = this.filaDePontos.then(async () => {
       const raios = document.querySelector(".painel-raios[open]");
       if (raios) await new Promise(resolve => raios.addEventListener("close", resolve, { once: true }));
@@ -8786,6 +8870,9 @@ TD.Interface = class Interface {
     if (altarDeChamas) {
       return `Termine o turno com pelo menos ${metaDeVitoria} unidades no Altar de Chamas ou elimine o adversário. Heróis contam. Operários ficam de fora.`;
     }
+    if (this.estado.bosque) return tabuleiro.mapa.regraBosque + " Todos começam no nível máximo. Só há movimento e combate. Tropas comuns dos Mortos-Vivos retornam na rodada seguinte se houver vagas nas bases livres.";
+    if (this.estado.marcha) return tabuleiro.mapa.regraMarcha + " Na Coleta, cada Cripta com um necromante invoca uma tropa da classe indicada (infantaria, ataque à distância ou voadora). No Fortalecimento, cada Templo com um necromante evolui uma das classes de menor nível.";
+    if (tabuleiro.mapa.prisioneiros) return tabuleiro.mapa.regraResgate;
     if (tabuleiro.mapa.portal) return tabuleiro.mapa.regraPortal;
     if (this.estado.elementos) return "Termine o turno com tropas em casas que somem 3 elementos ou vença quando o jogador à sua esquerda perder a cidade. Os elementos acompanham a tropa automaticamente, com preferência pelo herói. Toque no símbolo para soltar até o próximo Movimento ou vincular à tropa selecionada. Se começar e terminar o Movimento com o mesmo elemento, ganha seu poder até o fim do turno.";
     if (this.estado.dragoes) {
@@ -8848,6 +8935,41 @@ TD.Interface = class Interface {
         lista.append(item);
         continue;
       }
+      if (estado.bosque) {
+        const b = estado.bosque;
+        valor.textContent = id === "rubra" ? "Cerco " + b.cerco + "/2" : "Ritual " + b.ritual + "/8";
+        resumo.prepend(valor);
+        const texto = document.createElement("p");
+        texto.textContent = id === "rubra" ? "Aguardando retorno · " + b.baixas.length :
+          "Protejam a Árvore central e a cidade dos Elfos Noturnos.";
+        item.append(resumo,texto);
+        lista.append(item);
+        continue;
+      }
+      if (estado.marcha) {
+        const mortos = membros[0].id === estado.marcha.id;
+        valor.textContent = mortos ? "Invocar" : "Destruir";
+        resumo.prepend(valor);
+        const texto = document.createElement("p");
+        texto.textContent = mortos ? "Os necromantes andam até duas casas e não podem ficar juntos. A Necrópolis não produz tropas nem recursos." :
+          "Ocupe uma Cripta ou um Templo com tropas para destruir a construção. Só as Criptas contam para a vitória. A mina e a floresta junto ao Castelo não se esgotam.";
+        item.append(resumo,texto);
+        lista.append(item);
+        continue;
+      }
+      if (estado.prisioneiros) {
+        const j = membros[0];
+        const local = estado.prisioneiros[j.faccao];
+        valor.textContent = total < 0 ? "Eliminado" : estado.resgatado(j) ? "Na cidade" :
+          estado.unidadesDeCombate.some(u => u.jogadorId === j.id && u.territorioId === local) ? "Com escolta" : "Preso";
+        resumo.prepend(valor);
+        item.append(resumo);
+        const texto = document.createElement("p");
+        texto.textContent = "Procure o cadeado da sua cor. Apenas tropas e heróis podem escoltar o prisioneiro.";
+        item.append(texto);
+        lista.append(item);
+        continue;
+      }
       if (estado.tabuleiro.mapa.portal) {
         const { ocupa, inimigos } = estado.situacaoPortal(membros[0].id);
         valor.textContent = total < 0 ? "Eliminado" : ocupa ? "No portal" : "Fora";
@@ -8889,7 +9011,7 @@ TD.Interface = class Interface {
       info.textContent = estado.dragoes.motivo || (filhote.territorioId === mae.territorioId ? "O filhote chegou ao ninho. Proteja os dois até o fim do turno." :
         "Filhote A · " + filhote.territorioId + "   |   Ninho B · " + mae.territorioId);
       lista.append(info);
-    } else if (estado.porEquipes) lista.insertAdjacentHTML("beforeend", "<small>Territórios compartilhados contam uma só vez por equipe.</small>");
+    } else if (estado.porEquipes && !estado.bosque) lista.insertAdjacentHTML("beforeend", "<small>Territórios compartilhados contam uma só vez por equipe.</small>");
   }
 
   placarDoJogador(jogador) {

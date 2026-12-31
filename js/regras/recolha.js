@@ -28,7 +28,7 @@ TD.Recolha = {
     return [...produtores.mina.values(), ...produtores.floresta.values()];
   },
 
-  resolverTerritorio(quantidade, nivel, rolarDado) {
+  resolverTerritorio(quantidade, nivel, rolarDado, inesgotavel = false) {
     const rolagens = [];
     let total = 0;
     for (let i = 0; i < quantidade && nivel !== "total"; i++) {
@@ -38,16 +38,16 @@ TD.Recolha = {
       }
       rolagens.push(resultado);
       total += resultado;
-      if (resultado === 3) nivel = nivel === "parcial" ? "total" : "parcial";
+      if (!inesgotavel && resultado === 3) nivel = nivel === "parcial" ? "total" : "parcial";
     }
     return { rolagens, total, nivel };
   },
 
-  resolver(produtores, exaustaoPorTerritorio, rolarDado) {
+  resolver(produtores, exaustaoPorTerritorio, rolarDado, inesgotavel = () => false) {
     const ganhos = { ouro: 0, madeira: 0 };
     const exaustao = new Map(exaustaoPorTerritorio);
     for (const { territorio, recurso, quantidade } of produtores) {
-      const { total, nivel } = this.resolverTerritorio(quantidade, exaustao.get(territorio.id), rolarDado);
+      const { total, nivel } = this.resolverTerritorio(quantidade, exaustao.get(territorio.id), rolarDado, inesgotavel(territorio.id));
       ganhos[recurso] += total;
       if (nivel) exaustao.set(territorio.id, nivel);
     }

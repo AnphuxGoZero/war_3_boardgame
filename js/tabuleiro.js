@@ -97,6 +97,10 @@ TD.Tabuleiro = class Tabuleiro {
 
   naPosicao(q, r) { return this._porPosicao.get(TD.Hex.chave(q, r)) || null; }
 
+  temMuralha(a, b) {
+    return this.mapa.muralhas?.some(([x,y]) => (x === a && y === b) || (x === b && y === a)) ?? false;
+  }
+
   vizinhos(territorio) { return territorio.vizinhos.map(v => this.territorios.get(v.id)); }
 
   todos() { return [...this.territorios.values()]; }

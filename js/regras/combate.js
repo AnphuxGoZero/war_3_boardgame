@@ -56,7 +56,8 @@ TD.Combate = {
 
   participantes(tabuleiro, unidades, campoId) {
     const locais = new Set([campoId, ...this.flancos(tabuleiro, campoId)]);
-    return unidades.filter(u => locais.has(u.territorioId));
+    return unidades.filter(u => locais.has(u.territorioId) &&
+      (u.tipo === "voadora" || !tabuleiro.temMuralha(u.territorioId, campoId)));
   },
 
   rolarDado() { return Math.floor(Math.random() * 6) + 1; },

@@ -13,6 +13,7 @@ TD.Movimento = {
       const proximos = [];
       for (const { territorio, caminho } of fronteira) {
         for (const vizinho of tabuleiro.vizinhos(territorio)) {
+          if (peca.tipo !== "voadora" && tabuleiro.temMuralha(territorio.id, vizinho.id)) continue;
           const encontro = inimigos.has(vizinho.id);
           if (visitados.has(vizinho.id) || (peca.tipo !== "voadora" && ["montanha", "agua"].includes(vizinho.tipo)) ||
               (!peca.tipo && encontro && !aliados.has(vizinho.id))) continue;
@@ -29,7 +30,7 @@ TD.Movimento = {
 
   destinosDaInfantaria(tabuleiro, unidade) {
     const origem = tabuleiro.obter(unidade.territorioId);
-    return tabuleiro.vizinhos(origem).filter(t => !["montanha", "agua"].includes(t.tipo))
+    return tabuleiro.vizinhos(origem).filter(t => !tabuleiro.temMuralha(origem.id, t.id) && !["montanha", "agua"].includes(t.tipo))
       .map(territorio => ({ territorio, passos: 1, caminho: [origem, territorio] }));
   },
 
@@ -69,6 +70,7 @@ TD.Movimento = {
       const proximos = [];
       for (const { territorio, caminho } of fronteira) {
         for (const vizinho of tabuleiro.vizinhos(territorio)) {
+          if (tabuleiro.temMuralha(territorio.id, vizinho.id)) continue;
           if (visitados.has(vizinho.id) || ["montanha", "agua"].includes(vizinho.tipo) ||
               ocupadosPorInimigos.has(vizinho.id)) continue;
           visitados.add(vizinho.id);

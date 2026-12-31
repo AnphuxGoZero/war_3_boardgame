@@ -11,6 +11,10 @@ TD.MovimentoIA = class MovimentoIA {
     this.objetivos = this.tabuleiro.todos().filter(territorio => territorio.tipo === "objetivo");
     const inimigos = estado.jogadoresAtivos.filter(j => !estado.saoAliados(j.id, jogador.id));
     this.cidadesInimigas = cidades.filter(cidade => inimigos.some(j => j.faccao === cidade.faccao)).map(cidade => cidade.territorio);
+    if (estado.marcha) {
+      this.cidadesInimigas = jogador.id === estado.marcha.id ? [estado.marcha.castelo] : [];
+      this.objetivos = [];
+    }
     this.distancias = new Map();
   }
 
@@ -54,6 +58,7 @@ TD.MovimentoIA = class MovimentoIA {
       (u.tipo === "voadora" ? 2 : 1));
     this.guarnicao = this._noLocal(this.aliadas, this.casa).length;
     this.guarnicaoAlvo = Math.min(3, ameacas.length + 1);
+    if (this.estado.bosque || this.estado.marcha?.id === this.jogador.id) this.guarnicaoAlvo = 0;
     this.campos = this.estado.camposDeBatalha();
     this.pontosDosObjetivos = this.objetivos.reduce((pontos, objetivo) =>
       pontos + (this._noLocal(this.aliadas, objetivo.id).length ? this.estado.pontosDoTerritorio(objetivo) : 0), 0);
@@ -98,6 +103,25 @@ TD.MovimentoIA = class MovimentoIA {
         const passos = ganho(local);
         if (passos > 0) nota = Math.max(nota, 18 * passos + (local === id ? 22 : 0));
       }
+    }
+    if (this.estado.bosque) {
+      const {arvore,cidade} = this.tabuleiro.mapa.bosque;
+      const invasor = this.estado.bosque.id === this.jogador.id;
+      if (origem === arvore || (origem === cidade && (invasor || this.jogador.faccao === "elfos"))) return -100;
+      const alvo = !invasor && this.estado.bosque.cerco ? cidade : arvore;
+      return ganho(alvo) * 14 + (id === alvo ? 28 : 0) + (invasor && id === cidade ? 30 : 0);
+    }
+    if (this.estado.marcha) {
+      const {locais,castelo,id:dono} = this.estado.marcha;
+      const alvos = dono === this.jogador.id ? [castelo] :
+        [locais.A,locais.B,locais.C,...this.estado.operarios.filter(o => o.necromante).map(o => o.territorioId)].filter(Boolean);
+      if (alvos.includes(origem)) return -100;
+      for (const alvo of alvos) if (ganho(alvo)>0) nota = Math.max(nota,12*ganho(alvo)+(id===alvo?30:0));
+    }
+    if (this.estado.prisioneiros) {
+      const local = this.estado.prisioneiros[this.jogador.faccao];
+      const alvo = origem === local ? this.casa : local;
+      if (local !== this.casa && ganho(alvo) > 0) nota = 30 * ganho(alvo) + (id === alvo ? 40 : 0);
     }
     if (this.estado.dragoes) {
       const { filhote, mae } = this.estado.dragoes;
@@ -181,6 +205,7 @@ TD.MovimentoIA = class MovimentoIA {
       const fila = [this.tabuleiro.obter(alvo)];
       for (const territorio of fila) {
         for (const vizinho of this.tabuleiro.vizinhos(territorio)) {
+          if (!voa && this.tabuleiro.temMuralha(territorio.id, vizinho.id)) continue;
           if (distancias.has(vizinho.id) || (!voa && ["montanha", "agua"].includes(vizinho.tipo))) continue;
           distancias.set(vizinho.id, distancias.get(territorio.id) + 1);
           fila.push(vizinho);

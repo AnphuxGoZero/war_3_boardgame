@@ -97,6 +97,11 @@ TD.aparenciaDoTerritorio = function (estado, territorio) {
   return TD.TERRENOS[territorio.tipo];
 };
 
+function arteRitual(letra) {
+  const tipo = "ABC".includes(letra) ? "infantaria-1" : "voadora-3";
+  return "assets/construcoes/mortos-vivos-" + tipo + ".webp";
+}
+
 const artesDeObjetivo = Array.from({ length: 8 }, (_, i) => `objetivo-${i + 1}`);
 const inclinacaoDosTerrenosNaturais = 30;
 const arteSobreGrama = (nome, plano, exaustao) => {
@@ -121,7 +126,7 @@ const arquivoDeArte = nome => `assets/terrenos/${nome}.webp`;
 TD.arquivoDeArteDaCidade = faccao => arquivoDeArte(`cidade-${faccao}`);
 
 /** Adapta o terreno à orientação do hexágono e mantém as construções e bandeiras em pé. */
-function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, exaustao, arteObjetivo, valor, santuario }) {
+function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, exaustao, arteObjetivo, valor, santuario, bosque, altar }) {
   const { x, y } = centro;
   const altura = Math.sqrt(3) * raio;
   const arte = criar("g", { "aria-hidden": "true", class: "arte-hexagono" });
@@ -144,13 +149,19 @@ function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, e
     arte.appendChild(mar);
     return arte;
   }
-  if (territorio.id === santuario) {
-    const selo = criar("g", { class: "santuario-raios", transform: `translate(${x} ${y}) scale(${raio / 50})` });
-    selo.innerHTML = '<circle r="38" fill="#102743" stroke="#6ceaff" stroke-width="3"/><path fill="#ffda61" d="M-27 -29L-39 4H-28L-34 26L-14 -5H-25L-15 -29M27 -29L39 4H28L34 26L14 -5H25L15 -29"/><path fill="#ffefc9" d="M-19 -6A19 19 0 1 1 19 -6Q19 6 11 9V19H-11V9Q-19 6 -19 -6"/><path fill="#12233e" d="M-15 -9L-3 -5Q-8 7 -15 -9M15 -9L3 -5Q8 7 15 -9M0 0L4 7H-4ZM-6 12H-3V20H-6ZM3 12H6V20H3Z"/><text y="33" text-anchor="middle" fill="#ffda61" font-size="15" font-weight="bold">3</text>';
-    arte.appendChild(selo);
-    return arte;
+  const cranio = territorio.id === santuario;
+  const especial = cranio ? ["cranio", "santuario-raios", 1.72]
+    : territorio.id === bosque?.arvore ? ["nordrassil", "arvore-nordrassil", 1.52]
+    : territorio.id === altar ? ["altar", "altar-chamas", 1.46] : null;
+  if (especial) {
+    const [nome, classe, escala] = especial;
+    const lado = raio * escala;
+    terreno.appendChild(imagem(nome, {
+      x: x - lado / 2, y: y - lado / 2, width: lado, height: lado, class: classe
+    }));
+    if (cranio) valor = 3;
   }
-  const sobreGrama = arteSobreGrama(territorio.tipo, arteObjetivo, exaustao);
+  const sobreGrama = !especial && arteSobreGrama(territorio.tipo, arteObjetivo, exaustao);
   if (sobreGrama) {
     // Compensa a inclinação dos recortes naturais em relação ao eixo da tela.
     const alinhamento = territorio.tipo === "objetivo" ? {} : {
@@ -168,7 +179,7 @@ function ilustrarHexagono(criar, { territorio, centro, raio, vertical, faccao, e
     else arte.appendChild(criar("use", { href: "#ic-cidade",
       x: x - raio * .65, y: y - raio * .65, width: raio * 1.3, height: raio * 1.3 }));
   }
-  if (territorio.tipo === "objetivo" && valor) {
+  if (cranio || (!especial && territorio.tipo === "objetivo" && valor)) {
     const cantoX = x + raio * .44;
     const cantoY = y + raio * .20;
     if (valor === 1 || valor === 2) {
@@ -208,9 +219,13 @@ TD.miniaturaDoMapa = function (mapa) {
     maxY = Math.max(maxY, y);
     const points = TD.Hex.vertices(x, y, raio).map(p => `${p.x},${p.y}`).join(" ");
     const faccao = tabuleiro.cidades.get(territorio.cidade)?.faccao;
-    const arteObjetivo = territorio.tipo === "objetivo" ? artesDeObjetivo[indiceObjetivo++ % artesDeObjetivo.length] : undefined;
-    const valor = mapa.altarDeChamas ? 0 : TD.Pontuacao.valorDoTerritorio(territorio, valores);
-    svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor, santuario: mapa.santuario }));
+    const arteObjetivo = !mapa.rituais && territorio.tipo === "objetivo" ? artesDeObjetivo[indiceObjetivo++ % artesDeObjetivo.length] : undefined;
+    const valor = mapa.rituais || mapa.altarDeChamas ? 0 : TD.Pontuacao.valorDoTerritorio(territorio, valores);
+    svg.append(ilustrarHexagono(criar, { territorio, centro: { x, y }, raio, faccao, arteObjetivo, valor, santuario: mapa.santuario, bosque: mapa.bosque, altar: mapa.altarDeChamas }));
+    if (mapa.rituais) {
+      const letra = Object.keys(mapa.rituais).find(l => mapa.rituais[l] === territorio.id);
+      if (letra) svg.append(criar("image", {href:arteRitual(letra), x:x-raio*.65, y:y-raio*.65, width:raio*1.3, height:raio*1.3}));
+    }
     if (mapa.elementos) {
       const nome = Object.keys(mapa.elementos).find(e => mapa.elementos[e] === territorio.id);
       if (nome) {
@@ -226,9 +241,6 @@ TD.miniaturaDoMapa = function (mapa) {
       const letra = criar("text", { x, y: y + 4, "text-anchor": "middle", fill: "white", "font-size": 12 });
       letra.textContent = territorio.id === mapa.dragoes.inicio ? "A" : "B";
       svg.append(letra);
-    }
-    if (territorio.id === mapa.altarDeChamas) {
-      svg.append(criar("polygon", { points, fill: "#f65b16", stroke: "#ffd579", "stroke-width": 2 }));
     }
     svg.append(criar("polygon", { points, "data-casa": territorio.id, fill: "transparent", stroke: "#222a33", "stroke-width": .7 }));
   }
@@ -344,6 +356,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     this.svg.addEventListener("pointerleave", e => {
       if (!this.svg.hasPointerCapture(e.pointerId)) this._encerrarPonteiro(e);
     });
+    estado.eventos.on("construcao:destruida", alvo => this._animarDestruicao(alvo));
     estado.eventos.on("vidente:revelou", () => {
       this._desenharFichas();
       this._marcarDestinos();
@@ -489,7 +502,11 @@ TD.RenderTabuleiro = class RenderTabuleiro {
   }
 
   acompanharColeta(territorio) {
-    if (this.arrasteMapa || this.pinca) return;
+    return this._centralizarNoMapa(territorio, true);
+  }
+
+  _centralizarNoMapa(territorio, coleta = false) {
+    if (coleta && (this.arrasteMapa || this.pinca)) return;
     const area = this.svg.parentElement;
     const matriz = this.svg.getScreenCTM();
     if (!matriz) return;
@@ -497,12 +514,12 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const alvo = new DOMPoint(x, y).matrixTransform(matriz);
     const { left, top } = area.getBoundingClientRect();
     const altura = Math.min(area.clientHeight, window.innerHeight - top);
-    if (this.estado.reservasNaturais && alvo.x - left >= 50 && alvo.x - left <= area.clientWidth - 50 &&
+    if (coleta && this.estado.reservasNaturais && alvo.x - left >= 50 && alvo.x - left <= area.clientWidth - 50 &&
         alvo.y - top >= 100 && alvo.y - top <= altura - 40) return;
     return this._deslizarCamera({
       left: area.scrollLeft + alvo.x - left - area.clientWidth / 2,
       top: area.scrollTop + alvo.y - top - altura / 2
-    }, 280);
+    }, coleta ? 280 : 520);
   }
 
   _deslizarCamera({ left, top }, limiteMs = 520) {
@@ -615,8 +632,8 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     return ilustrarHexagono((nome, atributos) => this._el(nome, atributos), {
       territorio, centro, raio, vertical, faccao: this.estado.tabuleiro.cidades.get(territorio.cidade)?.faccao,
       exaustao: desgasteVisual(this.estado, territorio.id),
-      santuario: this.estado.tabuleiro.mapa.santuario,
-      arteObjetivo: this.artesDosObjetivos.get(territorio.id), valor: this.estado.pontosDoTerritorio(territorio)
+      santuario: this.estado.tabuleiro.mapa.santuario, bosque: this.estado.tabuleiro.mapa.bosque, altar: this.estado.altarDeChamas,
+      arteObjetivo: this.estado.marcha ? null : this.artesDosObjetivos.get(territorio.id), valor: this.estado.marcha ? 0 : this.estado.pontosDoTerritorio(territorio)
     });
   }
 
@@ -660,29 +677,15 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       const terreno = TD.TERRENOS[t.tipo];
       const cidade = tab.cidades.get(t.cidade);
       const g = this._el("g", { class: `territorio tipo-${t.tipo}`, "data-id": t.id }, this.camTerritorios);
-      const valor = this.estado.pontosDoTerritorio(t);
+      const valor = this.estado.marcha ? 0 : this.estado.pontosDoTerritorio(t);
       g.appendChild(this.ilustrarTerritorio(t, this._centro(t), raio, this.vertical));
       this._el("polygon", { points: this._pontos(this._vertices(t)), fill: "transparent" }, g);
       const titulo = this._el("title", {}, g);
       titulo.textContent = cidade?.nome || terreno.curto;
+      if (t.id === tab.mapa.bosque?.arvore) titulo.textContent = "Nordrassil · Árvore do Mundo";
       if (t.id === tab.mapa.santuario) titulo.textContent = "Crânio das Tempestades";
       if (t.id === this.estado.altarDeChamas) {
         titulo.textContent = "Altar de Chamas · Termine o turno com 3 unidades aqui";
-        const { x, y } = this._centro(t);
-        const marca = this._el("g", { class: "altar-chamas", transform: `translate(${x} ${y}) scale(${raio / 59})`, "pointer-events": "none" }, g);
-        marca.innerHTML = `
-          <ellipse cy="26" rx="43" ry="13" fill="#172012" opacity=".55"/>
-          <g stroke="#241821" stroke-width="2" stroke-linejoin="round">
-            <path fill="#534857" d="M-40 17L0 6 40 17V27L0 39 -40 27Z"/>
-            <path fill="#95818a" d="M-40 17L0 5 40 17 0 29Z"/>
-            <path fill="#392f41" d="M-28 1H28L20 14V20L0 26 -20 20V14Z"/>
-            <path fill="#bd7736" d="M-34 -7L0 -14 34 -7 26 6 0 13 -26 6Z"/>
-            <ellipse cy="-7" rx="33" ry="9" fill="#a42c17" stroke="#ffd174"/>
-            <path fill="#ff6520" stroke="#852019" d="M-19 -4Q-29 -15 -20 -30Q-19 -20 -13 -19C-17 -34 4 -37 -1 -49Q15 -40 10 -23Q19 -26 19 -34Q30 -12 16 -4Q0 4 -19 -4Z"/>
-          </g>
-          <path fill="#ffe464" d="M-12 -5Q-18 -12 -12 -19L-8 -13Q-8 -23 4 -34Q2 -23 9 -15L15 -21Q19 -9 10 -4Q0 0 -12 -5Z"/>
-          <path fill="#fffad2" d="M-5 -4Q-9 -9 1 -20Q2 -13 7 -8Q7 -1 -5 -4Z"/>
-          <path fill="#ffb132" d="M0 15L4 19 0 24 -4 19ZM-25 -38l3 5 -4 1ZM20 -44l3 4 -4 3Z"/>`;
       }
       if (this.estado.raciais && cidade?.faccao === "elfos") {
         titulo.textContent = "Árvore da Eternidade";
@@ -804,7 +807,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         const centroY = y + dy * this.raio;
         const largura = tamanho * this.raio;
         if (indice < tropas.length) {
-          if (this.estado.elementos) centros.set(peca, {peca, centroX, centroY, largura});
+          if (this.estado.elementos || this.estado.prisioneiros) centros.set(peca, {peca, centroX, centroY, largura});
           this._desenharFichaCombate(peca, centroX, centroY, largura);
         }
         else if (indice < tropas.length + operarios.length) {
@@ -818,6 +821,49 @@ TD.RenderTabuleiro = class RenderTabuleiro {
         } else if (this.estado.obraEmAndamento(peca) && quantidade === 1) {
           this._desenharFichaForte(peca, x, y, this.raio);
         } else this._desenharFichaForte(peca, centroX, centroY, largura);
+      }
+    }
+    if (this.estado.marcha) {
+      for (const [letra,id] of Object.entries(this.estado.marcha.locais)) {
+        const {x,y} = this._centro(this.estado.tabuleiro.obter(id));
+        const classe = {A:"Infantaria", B:"Distância", C:"Voadora"}[letra];
+        const g = this._el("g",{class:"selo-ritual","data-ritual":letra,"pointer-events":"none",
+          transform:"translate("+x+" "+y+") scale("+this.raio/50+")"},this.camFortes);
+        this._el("image",{href:arteRitual(letra),x:-39,y:-42,width:78,height:78},g);
+        this._el("rect",{x:-26,y:24,width:52,height:18,rx:5,fill:classe?"#392048":"#143f45",stroke:"#ffda87"},g);
+        const estilo = {"text-anchor":"middle",fill:"#fff4c5","font-size":8,"font-weight":700};
+        this._el("text",{...estilo,y:32},g).textContent = classe ? "Cripta" : "Templo";
+        this._el("text",{...estilo,y:40},g).textContent = classe || "Evolução";
+      }
+    }
+    if (this.estado.prisioneiros) {
+      this.selosResgate = new Map();
+      const camada = this._el("g", {"pointer-events":"none"}, this.camCombate);
+      const centro = id => this._centro(this.estado.tabuleiro.obter(id));
+      for (const [a,b] of this.estado.tabuleiro.mapa.muralhas) {
+        const p = centro(a), q = centro(b);
+        const angulo = Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+        const muro = this._el("g", {class:"muralha", transform:
+          `translate(${(p.x+q.x)/2} ${(p.y+q.y)/2}) rotate(${angulo}) scale(${this.raio/100})`}, camada);
+        this._el("rect",{x:-8,y:-47,width:16,height:94,rx:3,fill:"#40312d",stroke:"#ffdc94","stroke-width":3},muro);
+        for (const y of [-38,-12,14]) this._el("rect",{x:-6,y,width:12,height:18,fill:"#caa77b"},muro);
+      }
+      for (const [faccao,id] of Object.entries(this.estado.prisioneiros)) {
+        const {x,y} = centro(id);
+        const raca = TD.CONFIG.faccoes[faccao];
+        const presa = p => {
+          const f = centros.get(p);
+          if (f) return `translate(${f.centroX} ${f.centroY + f.largura*.94}) scale(${f.largura/90})`;
+        };
+        const selo = this._el("g",{class:"prisioneiro","data-casa":id,"data-faccao":faccao,
+          transform:presa(this.estado.escoltaPrisioneiro(faccao)) ||
+            `translate(${x + (faccao==="rubra"?-1:1)*this.raio*.22} ${y}) scale(${this.raio/145})`},camada);
+        this.selosResgate.set(faccao,{selo,presa});
+        this._el("title",{},selo).textContent = "Prisioneiro · " + raca.nome;
+        this._el("circle",{r:26,fill:"#201817",stroke:raca.cor,"stroke-width":6},selo);
+        this._el("path",{d:"M-10 -3V-9a10 10 0 0 1 20 0v6",fill:"none",stroke:"#ffdf90","stroke-width":5},selo);
+        this._el("rect",{x:-15,y:-4,width:30,height:21,rx:4,fill:"#ffdf90"},selo);
+        this._el("circle",{cy:6,r:4,fill:"#402318"},selo);
       }
     }
     const elementos = this.estado.elementos;
@@ -996,6 +1042,70 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       { delay: 230, duration: 290, fill: "backwards", easing: "ease-out" });
   }
 
+  _animarDestruicao({ forte, ritual }) {
+    const ficha = this.camFortes.querySelector(ritual
+      ? '[data-ritual="' + ritual + '"]' : '[data-forte-id="' + forte + '"]');
+    const arte = ficha?.querySelector(ritual ? "image" : "use:last-of-type");
+    if (!arte) return;
+    const id = ritual ? this.estado.tabuleiro.mapa.rituais[ritual] : ficha.dataset.territorioId;
+    const territorio = this.estado.tabuleiro.obter(id);
+    if (TD.animacoesReduzidas) {
+      this._centralizarNoMapa(territorio);
+      return;
+    }
+    // A camada das fichas é recriada quando o turno muda.
+    const grupo = this._el("g", { class:"destruicao", "aria-hidden":"true", "pointer-events":"none",
+      color:ficha.getAttribute("color") || "inherit", transform:ficha.getAttribute("transform") || "translate(0 0)" }, this.svg);
+    const lado = arte.width.baseVal.value;
+    const cena = this._el("g", { transform:`translate(${arte.x.baseVal.value + lado/2} ${arte.y.baseVal.value + lado/2}) scale(${lado/100})` }, grupo);
+    const ruina = arte.cloneNode(false);
+    for (const [k,v] of Object.entries({x:-50,y:-50,width:100,height:100})) ruina.setAttribute(k,v);
+    cena.append(ruina);
+    ficha.remove();
+    // Reúne as perdas da mesma casa antes de iniciar a câmera no próximo quadro.
+    this.destruicoes ??= new Map();
+    if (!this.destruicoes.has(territorio)) this.destruicoes.set(territorio, []);
+    this.destruicoes.get(territorio).push({ grupo, cena, ruina });
+    this.exibindoDestruicoes ??= this._mostrarDestruicoes();
+  }
+
+  async _mostrarDestruicoes() {
+    await new Promise(resolve => quadroDoMapa(resolve));
+    while (this.destruicoes.size) {
+      const [territorio, perdas] = this.destruicoes.entries().next().value;
+      await this._centralizarNoMapa(territorio);
+      this.destruicoes.delete(territorio);
+      for (const perda of perdas) this._desabar(perda);
+      await new Promise(resolve => TD.relogio.agendar(resolve, 1000));
+      for (const { grupo } of perdas) grupo.remove();
+    }
+    this.exibindoDestruicoes = null;
+  }
+
+  _desabar({ cena, ruina }) {
+    const animar = (el, quadros, duration, delay=0) =>
+      el.animate(quadros, { duration, delay, fill:"both", easing:"ease-out" });
+    animar(ruina, [
+      {transform:"translateX(0)"}, {transform:"translateX(-3px)",offset:.12},
+      {transform:"translateX(3px)",offset:.23}, {transform:"translateY(0)",offset:.35,opacity:1},
+      {transform:"translateY(29px) scaleY(.1)",opacity:0}
+    ], 610);
+    const luz = this._el("circle",{r:31,fill:"#ffcf62"},cena);
+    animar(luz,[{opacity:0,transform:"scale(.1)"},{opacity:.9,offset:.25},{opacity:0,transform:"scale(1.4)"}],330);
+    for (let i=0;i<10;i++) {
+      const x = (i%2 ? 1 : -1)*(14+i*5);
+      const pedra = this._el("path",{d:"M-4 0L-1 -5L5 -2L3 4L-3 3Z",fill:i%3 ? "#695449":"#ffb441",stroke:"#392832"},cena);
+      animar(pedra,[{transform:"translateY(4px)"},
+        {transform:"translate("+x*.55+"px,"+(-22-i%4*10)+"px) rotate(115deg)",offset:.4},
+        {transform:"translate("+x+"px,36px) rotate(280deg)",opacity:0}],510+i*14,110);
+    }
+    for (let i=-3;i<=3;i++) {
+      const poeira = this._el("circle",{r:16+i%2*3,fill:i%2 ? "#957d68":"#dbc5a1"},cena);
+      animar(poeira,[{transform:"translateY(30px) scale(.2)",opacity:0},
+        {opacity:.85,offset:.25},{transform:"translate("+i*17+"px,"+(Math.abs(i)*7-8)+"px) scale(1.45)",opacity:0}],650,240+Math.abs(i)*28);
+    }
+  }
+
   _desenharFichaForte(forte, x, y, tamanho) {
     const jogador = this.estado.jogadores.find(j => j.id === forte.jogadorId);
     const recebeReforcos = !this.alvosDaCarta && this.estado.jogadorAtual.ehHumano && this.estado.reforcosParaForte(forte).length > 0;
@@ -1026,13 +1136,13 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const selecionando = construtor && this.escolhendoForte;
     if (selecionando && this.ajudantesEmPrevia?.has(operario)) return;
     if (selecionando && this.fortesEmPrevia?.has(operario.id)) return this._previaDeForte(operario, x, y);
-    const rotulo = selecionando ? "Marcar forte · " + operario.territorioId
+    const rotulo = operario.necromante ? "Necromante " + operario.numero : selecionando ? "Marcar forte · " + operario.territorioId
       : construtor ? `Ver opção de forte com o operário ${operario.numero}`
       : `Selecionar operário ${operario.numero}${emObra ? " · em obra" : ""}`;
     const cartas = this.estado.cartasFase;
     const efeito = (cartas.enraizadas.has(operario) || cartas.raizesPreparadas.has(operario)) ? "Raiz da Ruína" : cartas.rapidas.has(operario) ? "Rapidez" : "";
     this._el("use", {
-      href: "#ic-operario",
+      href: operario.necromante ? "#retrato-necromante" : "#ic-operario",
       ...(selecionando ? { "aria-pressed": "false" } : {}),
       class: `ficha-operario${movel ? " ficha-movel" : ""}${emObra ? " operario-em-obra" : ""}${construtor ? " ficha-construtora" : ""}`,
       ...(efeito ? { "data-efeito-carta": efeito } : {}),
@@ -1041,7 +1151,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       "data-operario-id": operario.id,
       "data-territorio-id": operario.territorioId,
       x: x - tamanho / 2, y: y - tamanho / 2, width: tamanho, height: tamanho,
-      transform: `rotate(${angulo} ${x} ${y})`, color: jogador.cor
+      transform: `rotate(${operario.necromante ? 0 : angulo} ${x} ${y})`, color: jogador.cor
     }, this.camOperarios);
     if (efeito === "Raiz da Ruína") this._desenharRaizes(this.camOperarios, x, y, tamanho, operario);
   }
@@ -1300,7 +1410,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     }
     if (this.estado.fase === "recolha" && this.estado.territoriosParaRecolher().some(p => p.territorio.id === id)) {
       this.estado.eventos.emit("recolha:solicitada", id);
-    } else if (id === this.estado.tabuleiro.mapa.santuario || id === this.estado.altarDeChamas || this.estado.reservasNaturais?.has(id)) {
+    } else if (id === this.estado.tabuleiro.mapa.bosque?.arvore || id === this.estado.tabuleiro.mapa.santuario || id === this.estado.altarDeChamas || this.estado.reservasNaturais?.has(id)) {
       this.estado.eventos.emit("reserva:consultada", id);
     }
     return false;
@@ -1479,7 +1589,7 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     const toque = this.toqueMapa;
     if (toque?.ponteiro === e.pointerId) {
       const dx = e.clientX - toque.clientX, dy = e.clientY - toque.clientY;
-      if (!toque.ativo && Math.hypot(dx, dy) < 7) return;
+      if (!toque.ativo && Math.hypot(dx, dy) < (toque.duplo ? 18 : 7)) return;
       if (toque.duplo && (toque.ativo || Math.abs(dy) >= Math.abs(dx))) {
         if (!toque.ativo) {
           this._encerrarArraste(e.pointerId);
@@ -1532,6 +1642,24 @@ TD.RenderTabuleiro = class RenderTabuleiro {
       arraste.fichas = [...this.svg.querySelectorAll(".ficha-movel, .elemento-cenario")]
         .filter(ficha => ficha.dataset.elemento ? elementos.includes(ficha.dataset.elemento) : ids.has(this._idDaFicha(ficha)))
         .map(ficha => ({ ficha, transformacao: ficha.getAttribute("transform") || "" }));
+      if (this.estado.prisioneiros) {
+        const faccao = this.estado.jogadorAtual.faccao;
+        const escolta = this.estado.escoltaPrisioneiro(faccao, this.estado.pecasSelecionadas);
+        const marca = this.selosResgate.get(faccao);
+        const item = escolta && arraste.fichas.find(({ficha}) => ficha.dataset.unidadeId === String(escolta.id));
+        if (item && marca) {
+          // Uma única transformação mantém o cadeado preso à ficha durante todo o gesto.
+          const grupo = this._el("g", {class:"escolta-em-arraste", "pointer-events":"none"}, this.camCombate);
+          const {selo} = marca;
+          arraste.escolta = [item.ficha, selo].map(no => ({
+            no, pai:no.parentNode, seguinte:no.nextSibling, transformacao:no.getAttribute("transform")
+          }));
+          selo.setAttribute("transform", marca.presa(escolta) || selo.getAttribute("transform"));
+          grupo.append(item.ficha, selo);
+          item.ficha = grupo;
+          item.transformacao = "";
+        }
+      }
       this.svg.setPointerCapture(e.pointerId);
       this.svg.classList.add("arrastando-ficha");
     }
@@ -1587,6 +1715,16 @@ TD.RenderTabuleiro = class RenderTabuleiro {
     if (!arraste || arraste.ponteiro !== ponteiro) return;
     this.arraste = null;
     if (arraste.espectro) this.preverEstrutura(this.alvosDaCarta?.previa);
+    if (arraste.escolta) {
+      const grupo = arraste.escolta[0].no.parentNode;
+      if (grupo.isConnected) {
+        for (const {no, pai, seguinte, transformacao} of arraste.escolta) {
+          pai.insertBefore(no, seguinte);
+          if (transformacao) no.setAttribute("transform", transformacao);
+        }
+      }
+      grupo.remove();
+    }
     for (const { ficha, transformacao } of arraste.fichas) {
       if (transformacao) ficha.setAttribute("transform", transformacao);
       else ficha.removeAttribute("transform");

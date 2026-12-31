@@ -183,6 +183,13 @@ window.TD = window.TD || {};
         dados.arvore = null;
       }
       if (!Object.hasOwn(dados, "elementos")) dados.elementos = null;
+      if (!Object.hasOwn(dados, "bosque")) dados.bosque = null;
+      if (!Object.hasOwn(dados, "marcha")) dados.marcha = null;
+      if (!Object.hasOwn(dados, "prisioneiros")) dados.prisioneiros = null;
+      if (!Object.hasOwn(dados, "escoltas")) {
+        dados.escoltas = {};
+        for (const [m] of dados.movimentosDaVez || []) if (m.resgate) dados.escoltas[m.resgate] = m.escoltaId;
+      }
       if (!Object.hasOwn(dados, "dragoes")) dados.dragoes = null;
       if (!Object.hasOwn(dados, "criaturas")) dados.criaturas = new Map();
       if (!Object.hasOwn(dados, "herois")) dados.herois = new Map();

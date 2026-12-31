@@ -37,11 +37,16 @@ TD.IA = {
     return plano && { plano };
   },
 
-  acompanhar(estado, animarMovimento, { retomada = false, mostrarRaios, mostrarAltar } = {}) {
-    const agendar = () => {
+  acompanhar(estado, animarMovimento, { retomada = false, mostrarRaios, mostrarAltar, aguardarDestruicoes } = {}) {
+    const agendar = async () => {
       const jogador = estado.jogadorAtual;
       const fase = estado.fase;
       const turno = estado.turno;
+      const destruicoes = aguardarDestruicoes?.();
+      if (destruicoes) {
+        await destruicoes;
+        if (estado.jogadorAtual !== jogador || estado.fase !== fase || estado.turno !== turno) return;
+      }
       const inicio = fase === "movimento" ? estado.cartasFase.oferecerRuina() : null;
       if (jogador.ehHumano || fase === "fim") return;
       // Dá tempo à interface para exibir quem está jogando.
@@ -227,6 +232,27 @@ TD.IA = {
   async moverOperarios(estado, animarMovimento, aindaNoMovimento) {
     const jogador = estado.jogadorAtual;
     const operarios = estado.operariosLivres.filter(o => o.jogadorId === jogador.id);
+    if (estado.marcha?.id === jogador.id) {
+      const locais = estado.marcha.locais;
+      const invocar = [locais.A,locais.B,locais.C].filter(Boolean);
+      const rotas = new TD.MovimentoIA(estado,jogador);
+      for (const o of operarios) {
+        const atual = o.territorioId;
+        const evoluir = estado.turno % 4 === 3 && o.numero === 1;
+        if (!evoluir && invocar.includes(atual) && estado.unidadesDeCombate.filter(u => u.territorioId === atual).length < 3) continue;
+        const metas = (evoluir ? [locais.D,locais.E,...invocar] : [locais.C,...invocar])
+          .filter(t => t && !operarios.some(outro => outro.territorioId === t));
+        if (!metas.length) continue;
+        const distancia = t => rotas._distancia(t,metas[0],"infantaria");
+        const destino = estado.destinosDoOperario(o).filter(d => distancia(d.territorio.id)<distancia(atual))
+          .sort((a,b) => distancia(a.territorio.id)-distancia(b.territorio.id))[0];
+        if (!destino) continue;
+        await animarMovimento(o,destino.caminho);
+        if (!aindaNoMovimento()) return;
+        estado.moverOperario(destino.territorio.id,o.id);
+      }
+      return;
+    }
     const comTrabalhador = estado.cartasFase.locaisDeRapidez(jogador.id).find(id => operarios.some(o => o.territorioId === id &&
       !["mina", "floresta"].includes(estado.tabuleiro.obter(id).tipo)));
     if (comTrabalhador) estado.cartasFase.usarRapidez(jogador.id, comTrabalhador);

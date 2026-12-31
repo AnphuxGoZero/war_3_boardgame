@@ -18,7 +18,7 @@
     try { preferenciaAnimacoes = localStorage.getItem("td.animacoes"); } catch { /* Mantém o padrão. */ }
     TD.aplicarAnimacoes(preferenciaAnimacoes);
   </script>
-  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.58k">
+  <link id="estilo-jogo" rel="stylesheet" href="css/style.css?v=2.62d">
 </head>
 <body>
   <dialog id="confirmar-partida" aria-labelledby="pergunta-partida" aria-describedby="aviso-partida">
@@ -72,6 +72,33 @@
         const botao = document.getElementById("baixar-offline");
         const aviso = menu.querySelector("p");
         const versao = document.getElementById("numero-versao").textContent.slice(1);
+        if (/^https?:$/.test(location.protocol)) {
+          const tela = document.getElementById("tela-inicial");
+          const numero = document.getElementById("numero-versao");
+          let consultando = false;
+          async function conferirVersao() {
+            if (consultando || document.hidden || tela.hidden || !navigator.onLine ||
+                document.getElementById("modos-jogo")?.hidden || numero.querySelector("button")) return;
+            consultando = true;
+            try {
+              const resposta = await fetch("./index.html", {cache:"no-store"});
+              if (!resposta.ok) return;
+              const nova = (await resposta.text()).match(/id="estilo-jogo"[^>]*href="css\/style\.css\?v=([\d.]+[a-z]*)"/)?.[1];
+              if (!nova || nova === versao || tela.hidden) return;
+              const atualizar = document.createElement("button");
+              atualizar.type = "button";
+              atualizar.textContent = "Atualizar para v" + nova;
+              atualizar.onclick = () => location.reload();
+              document.getElementById("estado-offline").hidden = true;
+              numero.replaceChildren(atualizar);
+            } catch { /* A consulta não impede jogar offline. */ }
+            finally { consultando = false; }
+          }
+          document.addEventListener("visibilitychange", conferirVersao);
+          window.addEventListener("online", conferirVersao);
+          window.addEventListener("pageshow", conferirVersao);
+          setInterval(conferirVersao, 60000);
+        }
         const campos = menu.querySelectorAll("button[data-chave]");
         const erro = menu.querySelector("small");
         const estilos = menu.querySelectorAll("[data-estilo]");
@@ -248,7 +275,7 @@
             <input type="hidden" name="herois" value="1">
           </div>
           <label class="modo-estrategico" hidden>
-            <input type="checkbox" name="estrategico" value="1" disabled>
+            <input type="checkbox" name="estrategico" value="1" checked disabled>
             Expansão · Vitória com 20 pontos em vez de 30
           </label>
         </fieldset>
@@ -646,43 +673,43 @@
 
   <template id="scripts-jogo">
   <!-- Ordem importa: cada arquivo registra suas peças no namespace global "TD". -->
-  <script data-configurar src="js/config.js?v=2.58k"></script>
+  <script data-configurar src="js/config.js?v=2.60b"></script>
   <script src="js/eventos.js"></script>
   <script data-configurar src="js/hex.js"></script>
   <!-- dados do tabuleiro (sem regras) -->
   <script data-configurar src="js/dados/terrenos.js?v=2.49a"></script>
   <script data-configurar src="js/dados/pecas.js"></script>
   <script data-configurar src="js/mapas/dois-jogadores.js?v=2.21a"></script>
-  <script data-configurar src="js/mapas/variantes.js?v=2.49a"></script>
-  <script data-configurar src="js/mapas/mais-jogadores.js?v=2.58k"></script>
+  <script data-configurar src="js/mapas/variantes.js?v=2.61g"></script>
+  <script data-configurar src="js/mapas/mais-jogadores.js?v=2.62b"></script>
   <!-- modelo -->
   <script data-configurar src="js/conexoes.js?v=2.49a"></script>
-  <script data-configurar src="js/tabuleiro.js?v=2.21a"></script>
+  <script data-configurar src="js/tabuleiro.js?v=2.59a"></script>
   <script src="js/jogadores.js"></script>
   <script src="js/regras/operarios.js"></script>
   <script src="js/regras/infantaria.js?v=2.51a"></script>
   <script src="js/regras/distancia.js"></script>
   <script src="js/regras/voadora.js"></script>
   <script src="js/regras/construcoes.js"></script>
-  <script src="js/regras/movimento.js?v=2.49a"></script>
-  <script src="js/regras/recolha.js"></script>
-  <script src="js/regras/combate.js?v=2.48bh"></script>
+  <script src="js/regras/movimento.js?v=2.59a"></script>
+  <script src="js/regras/recolha.js?v=2.61g"></script>
+  <script src="js/regras/combate.js?v=2.59a"></script>
   <script src="js/regras/experiencia.js?v=2.55a"></script>
   <script src="js/regras/cartas-batalha.js?v=2.57y"></script>
   <script src="js/regras/cartas-fase.js?v=2.58k"></script>
   <script data-configurar src="js/regras/pontuacao.js"></script>
   <script data-menu src="js/regras/herois.js?v=2.48bh"></script>
-  <script src="js/estado.js?v=2.58k"></script>
-  <script data-menu src="js/salvamento.js?v=2.58k"></script>
+  <script src="js/estado.js?v=2.62b"></script>
+  <script data-menu src="js/salvamento.js?v=2.62b"></script>
   <script src="js/dados/cenario-batalha.js"></script>
-  <script src="js/ia-movimento.js?v=2.58k"></script>
-  <script src="js/ia.js?v=2.57q"></script>
+  <script src="js/ia-movimento.js?v=2.62b"></script>
+  <script src="js/ia.js?v=2.61g"></script>
   <!-- visual -->
   <script data-configurar src="js/icones.js?v=2.57y"></script>
-  <script data-configurar src="js/render.js?v=2.58k"></script>
-  <script src="js/som-da-partida.js?v=2.50i"></script>
-  <script src="js/ui.js?v=2.58k"></script>
-  <script data-menu src="js/main.js?v=2.58k"></script>
+  <script data-configurar src="js/render.js?v=2.62d"></script>
+  <script src="js/som-da-partida.js?v=2.61g"></script>
+  <script src="js/ui.js?v=2.62c"></script>
+  <script data-menu src="js/main.js?v=2.62b"></script>
   </template>
   <script>
     // Baixar em paralelo e executar na ordem das dependências.

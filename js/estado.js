@@ -14,7 +14,7 @@ TD.Estado = class Estado {
     this.tabuleiro = new TD.Tabuleiro(mapa);
     this.jogadores = config.jogadores.map(j => new TD.Jogador(j));
     this.nomesDasUnidades = config.nomesDasUnidades || {};
-    this.indicePrimeiroJogador = Math.floor(Math.random() * this.jogadores.length);
+    this.indicePrimeiroJogador = mapa.rituais ? this.jogadores.findIndex(j => j.faccao === "mortos-vivos") : Math.floor(Math.random() * this.jogadores.length);
     this.indiceJogador = this.indicePrimeiroJogador;
     this.experiencia = new Map(this.jogadores.map(j => [j.id, TD.Experiencia.preparar(j.faccao, { edicao: config.edicao })]));
     this.cartasFase = new TD.CartasFase(this);
@@ -42,6 +42,8 @@ TD.Estado = class Estado {
     this.arvore = null;
     this.criaturas = new Map();
     this.elementos = mapa.elementos ? { casas: {...mapa.elementos}, poderes: new Map() } : null;
+    this.escoltas = {};
+    this.prisioneiros = mapa.prisioneiros ? {...mapa.prisioneiros} : null;
     this.dragoes = null;
     if (mapa.dragoes) {
       const pilhas = TD.Combate.pilhasDeCriaturas();
@@ -86,6 +88,39 @@ TD.Estado = class Estado {
     this.reservasOcultas = null;
     this.territoriosRecolhidos = new Set();
     this.recolhaEmAndamento = false;
+    this.marcha = null;
+    if (mapa.rituais) {
+      const mortos = this.jogadorAtual;
+      const castelo = this._cidadeDoJogador(this.jogadores.find(j => j !== mortos)).territorio;
+      this.marcha = {id:mortos.id, castelo, locais:{...mapa.rituais}};
+      mortos.recursos = {ouro:0,madeira:0};
+      this.infantaria = this.infantaria.filter(u => u.jogadorId !== mortos.id);
+      for (const u of this.infantaria) u.territorioId = castelo;
+      this.operarios = this.operarios.filter(o => o.jogadorId !== mortos.id);
+      for (const [i,casa] of [mapa.rituais.A,mapa.rituais.B].entries()) {
+        this.operarios.push({...TD.Operarios.criar(mortos.id,i+1,casa),necromante:true});
+      }
+    }
+    this.bosque = null;
+    if (mapa.bosque) {
+      const mortos = this.jogadores.find(j => j.faccao === "mortos-vivos");
+      this.bosque = {id:mortos.id, cerco:0, baixas:[], ritual:0};
+      this.indiceJogador = this.indicePrimeiroJogador = this.jogadores.findIndex(j => j.faccao === "elfos");
+      this.operarios = [];
+      this.infantaria = [];
+      for (const j of this.jogadores) {
+        j.equipe = j === mortos ? "rubra" : "azul";
+        j.recursos = {ouro:0,madeira:0};
+        for (const tipos of [this.evolucaoInfantaria,this.evolucaoDistancia,this.evolucaoVoadora]) {
+          const progresso = tipos.get(j.id);
+          progresso.nivel = progresso.perfis.length;
+        }
+        const bases = j === mortos ? mapa.bosque.retornos : [this._cidadeDoJogador(j).territorio];
+        for (const local of bases) for (const tipo of ["infantaria","distancia","voadora"]) {
+          this._colocarDaReserva(j.id,tipo,local).moveu = false;
+        }
+      }
+    }
     this.resumosColeta = new Map();
     this.ganhosDaColetaAutomatica = null;
   }
@@ -431,6 +466,11 @@ TD.Estado = class Estado {
     if (!peca || !this.podeMover(peca)) return [];
     const origem = this.origensDoMovimento.get(peca)?.origem ?? peca.territorioId;
     const destinos = this._destinosDesdeOrigem(peca, origem);
+    if (peca.necromante) {
+      const outro = this.operarios.find(o => o.necromante && o !== peca);
+      return [...(origem === peca.territorioId ? [] : [{territorio:this.tabuleiro.obter(origem),passos:0,caminho:[this.tabuleiro.obter(origem)]}]),...destinos]
+        .filter(d => d.passos <= 2 && d.territorio.id !== outro?.territorioId && d.territorio.id !== peca.territorioId);
+    }
     if (origem === peca.territorioId) return destinos;
     const territorio = this.tabuleiro.obter(origem);
     return [{ territorio, passos: 0, caminho: [territorio] },
@@ -652,13 +692,28 @@ TD.Estado = class Estado {
     return this._moverPecas(this.grupoSelecionado, territorioId, escoltar);
   }
 
+  escoltaPrisioneiro(faccao, pecas = []) {
+    const casa = this.prisioneiros?.[faccao];
+    if (!casa) return;
+    const titular = this.unidadesDeCombate.find(p => p.id === this.escoltas[faccao] && p.territorioId === casa);
+    return titular || pecas.find(p => p.tipo && p.territorioId === casa && !this.origensDoMovimento.has(p));
+  }
+
   _moverPecas(pecas, territorioId, escoltar) {
+    if (this.marcha && pecas.filter(p => p.necromante).length > 1) return false;
     const levados = Array.isArray(escoltar) ? escoltar : this.elementosDisponiveis(pecas);
     if (levados.some(e => !this.elementosDisponiveis(pecas).includes(e))) return false;
     if (escoltar === true && !this.podeEscoltar(pecas)) return false;
     const guardiao = this.criaturas.get(territorioId);
     if (guardiao?.aliada) guardiao.revelada = guardiao.aliada.revelada = true;
     const portadores = levados.map(nome => this.portadorElemento(nome));
+    const faccao = this.jogadorAtual.faccao;
+    const escolta = this.escoltaPrisioneiro(faccao, pecas);
+    const encontrou = this.prisioneiros?.[faccao] === territorioId &&
+      this.tabuleiro.mapa.prisioneiros[faccao] === territorioId &&
+      pecas.some(p => p.tipo && p.territorioId !== territorioId &&
+        this.origensDoMovimento.get(p)?.origem !== territorioId) &&
+      !this.unidadesDeCombate.some(p => p.jogadorId === this.jogadorAtual.id && p.territorioId === territorioId);
     const movimentos = pecas.map(peca => {
       const origem = peca.territorioId;
       const primeiroMovimento = !this.origensDoMovimento.has(peca);
@@ -668,6 +723,13 @@ TD.Estado = class Estado {
       this._posicionarPeca(peca, territorioId);
       return { peca, origem, primeiroMovimento };
     });
+    if (escolta && pecas.includes(escolta)) {
+      movimentos[0].escoltaAnterior = this.escoltas[faccao] ?? null;
+      this.escoltas[faccao] = escolta.id;
+      movimentos[0].resgate = faccao;
+      movimentos[0].escoltaId = escolta.id;
+      this.prisioneiros[faccao] = territorioId;
+    }
     if (levados.length) {
       movimentos[0].levados = [...levados];
       for (const e of levados) {
@@ -684,6 +746,7 @@ TD.Estado = class Estado {
     const vidente = pecas.find(p => p.heroi && this.herois.get(p.jogadorId) === "vidente");
     if (vidente) vidente.visaoUsada = false;
     this._aposMoverPecas(pecas);
+    if (encontrou) this.eventos.emit("prisioneiro:encontrado", this.jogadorAtual);
     return true;
   }
 
@@ -729,6 +792,11 @@ TD.Estado = class Estado {
     const movimentos = this.movimentosDaVez.pop();
     if (!movimentos) return false;
     for (const e of movimentos[0].levados || []) this.elementos.casas[e] = movimentos[0].origem;
+    const {resgate, escoltaAnterior} = movimentos[0];
+    if (resgate) {
+      this.prisioneiros[resgate] = movimentos[0].origem;
+      this.escoltas[resgate] = escoltaAnterior ?? this.movimentosDaVez.find(g => g[0].resgate === resgate)?.[0].escoltaId ?? null;
+    }
     if (movimentos[0].origemFilhote) this.dragoes.filhote.territorioId = movimentos[0].origemFilhote;
     for (const { peca, origem, primeiroMovimento } of movimentos) {
       this._posicionarPeca(peca, origem);
@@ -1483,7 +1551,7 @@ TD.Estado = class Estado {
     const unidade = regra.criar(jogadorId, numero, territorioId);
     unidade.moveu = true;
     this[tipo].push(unidade);
-    this.batalhaAtual.invocadas.push(unidade);
+    this.batalhaAtual?.invocadas.push(unidade);
     return unidade;
   }
 
@@ -2040,10 +2108,17 @@ TD.Estado = class Estado {
     if (unidade.armado) {
       this.cartasFase.armados.delete(unidade.id);
       this.operarios = this.operarios.filter(o => o !== unidade.armado);
-      this.fortes = this.fortes.filter(f => f.operario !== unidade.armado);
+      const obra = this.fortes.find(f => f.operario === unidade.armado);
+      if (obra) {
+        this.fortes = this.fortes.filter(f => f !== obra);
+        this.eventos.emit("construcao:destruida", { forte: obra.id });
+      }
       return;
     }
     const lista = this[unidade.tipo];
+    if (this.bosque?.id === unidade.jogadorId && lista.includes(unidade)) {
+      this.bosque.baixas.push({tipo:unidade.tipo, origem:unidade.territorioId});
+    }
     lista.splice(lista.indexOf(unidade), 1);
   }
 
@@ -2089,6 +2164,7 @@ TD.Estado = class Estado {
     if (!retirados.size && !destruidos.size) return false;
     this.operarios = this.operarios.filter(o => !retirados.has(o));
     this.fortes = this.fortes.filter(f => !destruidos.has(f));
+    for (const forte of destruidos) this.eventos.emit("construcao:destruida", { forte: forte.id });
     this._concluirMovimento();
     this.eventos.emit("combate:mudou");
     return true;
@@ -2153,8 +2229,76 @@ TD.Estado = class Estado {
   }
 
   /** Verifica todas as cidades ao terminar a fase global de Movimento. */
+  _resolverMarcha() {
+    const {id,locais} = this.marcha;
+    for (const [letra,casa] of Object.entries(locais)) {
+      if (this.unidadesDeCombate.some(u => u.jogadorId !== id && u.territorioId === casa)) {
+        delete locais[letra];
+        this.eventos.emit("construcao:destruida", { ritual: letra });
+      }
+    }
+    const mortos = !this.operarios.some(o => o.necromante);
+    if (!mortos && (locais.A || locais.B || locais.C)) return false;
+    this.vitoriaPorPontos = {jogador:this.jogadores.find(j => j.id !== id),
+      motivo:mortos ? "Necromantes eliminados" : "Três Criptas destruídas"};
+    return true;
+  }
+
+  _ativarRituais() {
+    const {id,locais} = this.marcha;
+    const ativos = Object.keys(locais).filter(l => this.operarios.some(o => o.necromante && o.territorioId === locais[l]));
+    const classes = {A:"infantaria",B:"distancia",C:"voadora"};
+    if (this.fase === "recolha") {
+      for (const l of ativos) {
+        const tipo = classes[l];
+        if (tipo && this.reservasParaInvocar(id).includes(tipo) &&
+            this.unidadesDeCombate.filter(u => !u.heroi && u.territorioId === locais[l]).length < 3)
+          this._colocarDaReserva(id,tipo,locais[l]);
+      }
+    } else if (this.fase === "compra") {
+      const opcoes = [this.evolucaoInfantaria,this.evolucaoDistancia,this.evolucaoVoadora]
+        .map(m => m.get(id)).filter(p => p.nivel < p.perfis.length).sort((a,b) => a.nivel-b.nivel);
+      for (const l of ativos) if (!classes[l] && opcoes.length) opcoes.shift().nivel++;
+    }
+  }
+
+  _resolverBosque() {
+    const b = this.bosque;
+    const {arvore,cidade,rodadas} = this.tabuleiro.mapa.bosque;
+    const ocupa = local => this.unidadesDeCombate.some(u => u.jogadorId === b.id && u.territorioId === local);
+    b.cerco = ocupa(cidade) ? b.cerco + 1 : 0;
+    const idCidade = this.tabuleiro.obter(cidade).cidade;
+    if (b.cerco) this.cidadesMarcadas.add(idCidade);
+    else this.cidadesMarcadas.delete(idCidade);
+    const invasao = ocupa(arvore) || b.cerco >= 2;
+    if (!invasao && ++b.ritual < rodadas) return false;
+    const jogador = this.jogadores.find(j => invasao ? j.id === b.id : j.faccao === "elfos");
+    const motivo = ocupa(arvore) ? "Nordrassil conquistada" : invasao ? "Cidade élfica conquistada" : "Ritual de Nordrassil concluído";
+    this.vitoriaPorPontos = {jogador,motivo};
+    return true;
+  }
+
+  _retornarAoBosque() {
+    const b = this.bosque;
+    const tab = this.tabuleiro;
+    b.baixas = b.baixas.filter(({tipo,origem}) => {
+      if (!this.reservasParaInvocar(b.id).includes(tipo)) return false;
+      const distancia = id => TD.Hex.distancia(tab.obter(origem), tab.obter(id));
+      const base = [...tab.mapa.bosque.retornos].sort((a,c) => distancia(a)-distancia(c)).find(id => {
+        const tropas = this.unidadesDeCombate.filter(u => u.territorioId === id);
+        return tropas.every(u => u.jogadorId === b.id) && tropas.filter(u => !u.heroi).length < 3;
+      });
+      if (!base) return true;
+      this._colocarDaReserva(b.id,tipo,base);
+      return false;
+    });
+  }
+
   _resolverOcupacoes() {
+    if (this.bosque) return this._resolverBosque();
+    if (this.marcha && this._resolverMarcha()) return true;
     for (const cidade of this.tabuleiro.cidades.values()) {
+      if (this.marcha && cidade.territorio !== this.marcha.castelo) continue;
       if (!this.cidadeOcupada(cidade)) continue;
       if (this.cidadesMarcadas.has(cidade.id)) {
         const dono = this.jogadores.find(j => j.faccao === cidade.faccao);
@@ -2198,6 +2342,7 @@ TD.Estado = class Estado {
   }
 
   territoriosParaRecolher() {
+    if (this.marcha?.id === this.jogadorAtual.id) return [];
     if (this.fase !== "recolha") return [];
     const operarios = this.operariosLivres.filter(o => o.jogadorId === this.jogadorAtual.id);
     const trios = new Set();
@@ -2248,7 +2393,12 @@ TD.Estado = class Estado {
     }
   }
 
+  _fonteDoCastelo(id) {
+    return this.marcha && this.tabuleiro.obter(this.marcha.castelo).vizinhos.some(v => v.id === id);
+  }
+
   coletaFixa(id, quantidade) {
+    if (this._fonteDoCastelo(id)) return {total:2*quantidade,restante:this.reservasNaturais.get(id),rolagens:[],nivel:null};
     const saldo = this.reservasNaturais.get(id);
     const total = Math.min(saldo, 2 * quantidade);
     return { total, restante: saldo - total, revelado: this.reservasOcultas?.has(id) ? saldo : null, rolagens: [], nivel: saldo === total ? "total" : null };
@@ -2291,7 +2441,7 @@ TD.Estado = class Estado {
       }
       const { quantidade, recurso } = produtor;
       const resultado = this.reservasNaturais ? this.coletaFixa(id, quantidade)
-        : TD.Recolha.resolverTerritorio(quantidade, this.exaustaoPorTerritorio.get(id), rolarDado);
+        : TD.Recolha.resolverTerritorio(quantidade, this.exaustaoPorTerritorio.get(id), rolarDado, this._fonteDoCastelo(id));
       await apresentar({ ...produtor, ...resultado });
       if (this.fase !== "recolha" || this.jogadorAtual !== jogador) return false;
       const destino = this.ganhosDaColetaAutomatica || jogador.recursos;
@@ -2316,7 +2466,7 @@ TD.Estado = class Estado {
     const produtores = this.territoriosParaRecolher();
     const { ganhos, exaustao } = this.reservasNaturais
       ? { ganhos: { ouro: 0, madeira: 0 }, exaustao: this.exaustaoPorTerritorio }
-      : TD.Recolha.resolver(produtores, this.exaustaoPorTerritorio, rolarDado);
+      : TD.Recolha.resolver(produtores, this.exaustaoPorTerritorio, rolarDado, id => this._fonteDoCastelo(id));
     if (this.reservasNaturais) {
       for (const { territorio, recurso, quantidade } of produtores) {
         const resultado = this.coletaFixa(territorio.id, quantidade);
@@ -2403,6 +2553,7 @@ TD.Estado = class Estado {
   }
 
   podeGastarEm(opcao) {
+    if (this.marcha?.id === this.jogadorAtual.id) return false;
     return this.fase === "compra" && (!this.opcaoCompraAtual || this.opcaoCompraAtual === opcao);
   }
 
@@ -3050,7 +3201,7 @@ TD.Estado = class Estado {
   encerrarCompra(jogadorId) {
     if (this.fase !== "compra" || this.jogadorAtual.id !== jogadorId) return false;
     const { total } = this.pontuacaoDoJogador(jogadorId);
-    if (!this.altarDeChamas && !this.tabuleiro.mapa.santuario && (this.jogadores.length === 2 || this.tabuleiro.mapa.vitoriaNaPropriaCompra) && total >= this.metaDeVitoria) {
+    if (!this.marcha && !this.prisioneiros && !this.altarDeChamas && !this.tabuleiro.mapa.santuario && (this.jogadores.length === 2 || this.tabuleiro.mapa.vitoriaNaPropriaCompra) && total >= this.metaDeVitoria) {
       this.vitoriaPorPontos = { jogador: this.jogadorAtual, total };
       this.fase = "fim";
       this._anunciarParticipacao();
@@ -3065,6 +3216,10 @@ TD.Estado = class Estado {
     } while (this.indiceJogador !== this.indicePrimeiroJogador && this.jogadoresEliminados.has(this.jogadorAtual.id));
     if (this.indiceJogador === this.indicePrimeiroJogador) {
       if (proximaFase === "recolha" && this._resolverOcupacoes()) proximaFase = "fim";
+      if (this.bosque && proximaFase === "recolha") {
+        this._retornarAoBosque();
+        proximaFase = "movimento";
+      }
       if (proximaFase === "colocar-em-jogo") {
         // Obras autônomas terminam mesmo quando não há reforços e a fase seria pulada.
         for (const obra of [...this.construcoes, ...this.fortes]) {
@@ -3084,7 +3239,7 @@ TD.Estado = class Estado {
       }
       this.fase = proximaFase;
       if (proximaFase === "movimento") {
-        if ((this.tabuleiro.mapa.santuario || this.altarDeChamas || this.jogadores.length > 2) && this._resolverVitoriaPorPontos()) {
+        if ((this.prisioneiros || this.tabuleiro.mapa.santuario || this.altarDeChamas || this.jogadores.length > 2) && this._resolverVitoriaPorPontos()) {
           this.fase = "fim";
           this._anunciarParticipacao();
           return;
@@ -3111,6 +3266,7 @@ TD.Estado = class Estado {
         while (this.jogadoresEliminados.has(this.jogadorAtual.id));
       }
     }
+    if (this.marcha?.id === this.jogadorAtual.id) this._ativarRituais();
     this._anunciarParticipacao();
   }
 
@@ -3124,7 +3280,21 @@ TD.Estado = class Estado {
     return { ocupa, inimigos };
   }
 
+  resgatado(j) {
+    const casa = this._cidadeDoJogador(j).territorio;
+    return this.prisioneiros[j.faccao] === casa &&
+      this.unidadesDeCombate.some(u => u.jogadorId === j.id && u.territorioId === casa);
+  }
+
   _resolverVitoriaPorPontos() {
+    if (this.bosque) return false;
+    if (this.prisioneiros) {
+      const salvos = this.jogadoresAtivos.filter(j => this.resgatado(j));
+      if (!salvos.length) return false;
+      const jogador = salvos.find(j => j === this.jogadores[this.indicePrimeiroJogador]) || salvos[0];
+      this.vitoriaPorPontos = { jogador, motivo: "Prisioneiro resgatado" };
+      return true;
+    }
     if (this.tabuleiro.mapa.portal) {
       const jogador = this.jogadoresAtivos.find(j => {
         const { ocupa, inimigos } = this.situacaoPortal(j.id);

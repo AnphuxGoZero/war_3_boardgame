@@ -41,7 +41,7 @@
       }
       if (audio.canPlayType("audio/wav")) {
         this.#selecaoNoFortalecimento = carregar("marcar-recrutamento.wav");
-        for (const nome of ["cartas", "revelar-carta", "pontos-vitoria", "fim-vitoria", "fim-derrota", "ataque-distancia", "ataque-voadora", "ataque-infantaria"]) {
+        for (const nome of ["cartas", "revelar-carta", "madeira", "pontos-vitoria", "fim-vitoria", "fim-derrota", "ataque-distancia", "ataque-voadora", "ataque-infantaria"]) {
           this.#efeitos.set(nome, carregar(`${nome}.wav`));
         }
       }
@@ -68,7 +68,7 @@
             this.#contexto ??= new Contexto();
             if (this.#contexto.state !== "running") this.#contexto.resume().catch(() => {});
             if (!vitoria || location.protocol === "file:") return;
-            for (const nome of ["revelar-carta", "pontos-vitoria", "fim-vitoria", "fim-derrota"]) {
+            for (const nome of ["revelar-carta", "madeira", "pontos-vitoria", "fim-vitoria", "fim-derrota"]) {
               if (this.#sonsPreparados.has(nome)) continue;
               this.#sonsPreparados.set(nome, fetch(this.#efeitos.get(nome).src)
                 .then(resposta => resposta.arrayBuffer())
@@ -206,6 +206,29 @@
         return;
       }
       this.#tocar(this.#efeitos.get(nome), nome === "pontos-vitoria" || nome.startsWith("fim-") ? .55 : .35);
+    }
+
+    async raizes() {
+      if (!this.#ativo || document.hidden) return;
+      const ctx = this.#contexto;
+      const madeira = await this.#sonsPreparados.get("madeira");
+      if (!this.#ativo || document.hidden) return;
+      if (!madeira || ctx?.state !== "running") return this.efeito("madeira");
+      // Os estalos acompanham o crescimento das raízes durante 1,3 s.
+      const inicio = ctx.currentTime;
+      for (const [atraso, velocidade, volume] of [
+        [0, .39, .23], [.14, .74, .12], [.29, .51, .16], [.55, .83, .12], [.67, .56, .19]
+      ]) {
+        const fonte = ctx.createBufferSource(), ganho = ctx.createGain();
+        fonte.buffer = madeira;
+        fonte.playbackRate.value = velocidade;
+        ganho.gain.value = volume;
+        fonte.connect(ganho).connect(ctx.destination);
+        const controle = { pause: () => fonte.stop() };
+        this.#tocando.add(controle);
+        fonte.onended = () => this.#tocando.delete(controle);
+        fonte.start(inicio + atraso);
+      }
     }
 
     serrarMadeira() {

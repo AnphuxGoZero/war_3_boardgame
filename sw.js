@@ -1,5 +1,5 @@
 // O escopo inclui a subpasta do GitHub Pages. Não altere caches de outros jogos.
-const versao = "2.58k";
+const versao = "2.62d";
 const raiz = self.registration.scope;
 const prefixo = "tabuleiro-offline:" + raiz;
 const nomeCache = prefixo + versao;
@@ -33,19 +33,20 @@ const imagens = [
   ...["soldado", "maquina", "esqueleto"].map(id => "retratos/" + id + ".png"),
   ...["vazio", "montanha", "floresta", "floresta-parcial", "floresta-exaurida",
     "mina", "mina-parcial", "mina-exaurida", "pv-1", "pv-2",
+    "altar", "nordrassil", "cranio",
     ...Array.from({ length: 8 }, (_, i) => "objetivo-" + (i + 1)),
     ...faccoes.map(id => "cidade-" + id)].map(id => "terrenos/" + id + ".webp"),
   ...faccoes.flatMap(id => ["infantaria", "distancia", "voadora"].flatMap(tipo =>
     [1, 2, 3].map(n => "construcoes/" + id + "-" + tipo + "-" + n + ".webp")))
 ];
 const sons = ["preparando-dados.mp3", "rolando-dados.mp3", "marcar-recrutamento.wav",
-  "cartas.wav", "revelar-carta.wav", "pontos-vitoria.wav", "fim-vitoria.wav", "fim-derrota.wav",
+  "madeira.wav", "cartas.wav", "revelar-carta.wav", "pontos-vitoria.wav", "fim-vitoria.wav", "fim-derrota.wav",
   "ataque-distancia.wav", "ataque-voadora.wav", "ataque-infantaria.wav"];
 
 // O navegador também atualiza registros antigos sem um clique do jogador.
 const solicitado = new URL(self.location.href).searchParams.get("baixar") === versao;
 async function instalar() {
-  if (!solicitado) return;
+  if (!solicitado) return self.skipWaiting();
   const pagina = await fetch(inicio, { cache: "reload" });
   const html = await pagina.clone().text();
   if (!pagina.ok || !html.includes("css/style.css?v=" + versao + '"')) throw Error("Versão incompleta");
@@ -95,18 +96,36 @@ self.addEventListener("fetch", evento => {
   const caminho = pedido.url.split("?")[0];
   const pagina = caminho === raiz || caminho === inicio;
   evento.respondWith((async () => {
+    // A página determina as versões dos scripts. Preserve o último download completo.
+    if (pagina) {
+      let resposta;
+      try {
+        resposta = await fetch(pedido, { cache: "no-store" });
+        if (resposta.ok) return resposta;
+      } catch { /* Sem rede, use a última instalação completa. */ }
+      for (const chave of (await caches.keys()).reverse()) {
+        if (!chave.startsWith(prefixo)) continue;
+        const salva = await caches.match(inicio, { cacheName: chave });
+        if (salva) return salva;
+      }
+      return resposta || Response.error();
+    }
     if (!solicitado) {
       try { return await fetch(pedido); }
       catch (erro) {
-        const anterior = (await caches.keys()).reverse().find(chave => chave.startsWith(prefixo));
-        const salva = anterior && await caches.match(pagina ? inicio : pedido, { cacheName: anterior });
+        let salva;
+        for (const chave of (await caches.keys()).reverse()) {
+          if (!chave.startsWith(prefixo) || !await caches.match(inicio, {cacheName: chave})) continue;
+          salva = await caches.match(pedido, {cacheName: chave});
+          break;
+        }
         if (!salva) throw erro;
         const intervalo = pedido.headers.get("Range");
         return intervalo ? trecho(salva, intervalo) : salva;
       }
     }
     const cache = await caches.open(nomeCache);
-    const resposta = await cache.match(pagina ? inicio : pedido);
+    const resposta = await cache.match(pedido);
     if (!resposta) return fetch(pedido);
     const intervalo = pedido.headers.get("Range");
     return intervalo ? trecho(resposta, intervalo) : resposta;

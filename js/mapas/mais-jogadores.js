@@ -140,3 +140,28 @@ TD.MAPAS = TD.MAPAS || {};
   TD.MAPAS[id] = {id, nome:"Batalha dos Elementos", jogadores:4, formato:"livre", pecas,
     elementos: {Fogo:"T16-1", Terra:"T04-1", Água:"T18-1", Ar:"T11-1"}};
 }
+
+
+// Nordrassil · três caminhos de defesa e duas frentes de invasão.
+{
+  const pecas = [];
+  function setor(numero, casas, faccao) {
+    const molde = "BOSQUE_" + numero;
+    TD.PECAS[molde] = {nome:"Bosque " + numero,
+      territorios:casas.map(([q,r,tipo="vazio"]) => ({q,r,tipo}))};
+    const p = {numero,molde,origem:{q:0,r:0}};
+    if (faccao) Object.assign(p,{faccao,cidade:{id:"C"+numero,nome:TD.CONFIG.faccoes[faccao].cidade}});
+    pecas.push(p);
+  }
+  setor(1,[[-3,1,"cidade"],[-2,1],[-2,0],[-2,2,"floresta"],[-3,2],[-3,0,"mina"]],"elfos");
+  setor(2,[[0,-3,"cidade"],[0,-2],[-1,-2,"floresta"],[-1,-1],[1,-3],[1,-2],[2,-3,"montanha"]],"azul");
+  setor(3,[[-1,3,"cidade"],[-1,2],[-2,3,"mina"],[0,2],[0,3],[1,2,"montanha"],[1,1]],"rubra");
+  setor(4,[[5,-2,"cidade"],[3,-2],[3,0],[4,-2],[4,-1],[4,0],[5,-1],[5,-3],[4,-3],[3,-3],[3,-1],[2,-2],[2,-1],[2,0],[2,1]],"mortos-vivos");
+  setor(5,[[0,0,"objetivo"],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]);
+  TD.MAPAS.nordrassil = {
+    id:"nordrassil",nome:"Nordrassil",formato:"equipes",jogadores:4,pecas,
+    equipes:{azul:["elfos","azul","rubra"],rubra:["mortos-vivos"]},
+    bosque:{arvore:"T05-1",cidade:"T01-1",retornos:["T04-2","T04-3","T04-1"],rodadas:8},
+    regraBosque:"Defendam a Árvore por 8 rodadas. Mortos-Vivos vencem ao terminar uma rodada na Árvore ou duas seguidas na cidade élfica."
+  };
+}
