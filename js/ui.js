@@ -552,13 +552,17 @@ function iconeDaCarta(nome) {
 
 function efeitoDaCarta(nome) {
   if (TD.jogo?.estado?.tronoGelado) {
+    if (nome === "Devorar") return "No início da rodada, retire da batalha uma unidade inimiga de infantaria ou à distância que não seja herói. Se você vencer, elimine-a. Em caso de empate ou derrota, ela permanece na casa original.";
+    if (nome === "Pilhagem") return "Quando um adversário retirar uma tropa por uma baixa que você causou, tome dele o custo dela em ouro e madeira, até o saldo disponível de cada recurso.";
+    if (nome === "Ciclone") return "No início da rodada, escolha uma unidade inimiga que não seja herói. Ela mantém as habilidades, mas não ataca nem sofre baixas nesta rodada.";
+    if (nome === "Mira Certeira") return "Depois que o adversário escolher uma baixa causada por você, transfira essa baixa para outra unidade válida dele.";
+    if (nome === "Revigorar Floresta" && !TD.jogo.estado.reservasNaturais) return "No início da Coleta, reduza a exaustão de uma floresta em um grau, de total para parcial ou de parcial para nenhuma.";
     if (nome === "Apelo às Armas") return "Antes de se mover, transforme seus operários em infantaria até o fim do turno. Eles não podem coletar recursos neste turno.";
     if (nome === "Invisibilidade") return "Antes das baixas, evite uma baixa de um jogador ou cure um ferimento de um herói à sua escolha.";
     if (nome === "Dispersar Magia") return "Cancele uma carta de batalha ou habilidade de herói antes da resolução do efeito.";
     if (nome === "Teia Funesta") return "No início da rodada, impeça o ataque aéreo de um adversário nesta rodada. Suas voadoras podem sofrer baixas no corpo a corpo até o fim da batalha.";
-    if (nome === "Raiz da Ruína") return TD.jogo.estado.cartasFase.ruinaAntecipada
-      ? "Escolha um hexágono. As peças inimigas ali não poderão se mover no próximo Movimento de seus donos."
-      : "No início do Movimento inimigo, bloqueie o movimento das peças de um hexágono durante esta fase.";
+    if (nome === "Portal de Cidade") return "Antes dos combates, leve suas tropas de um hexágono para uma cidade ou forte pronto seu ou de um aliado.";
+    if (nome === "Raiz da Ruína") return "Na sua vez, escolha uma raça inimiga e um hexágono. As peças dessa raça ali não poderão se mover no próximo Movimento dela.";
   }
   if (nome === "Gume Lunar" && TD.jogo?.estado?.tronoGelado)
     return "Após os ataques, faça um ataque extra de força 2 por acerto obtido nesta etapa.";
@@ -586,7 +590,7 @@ function resumoDaJogada(nome, texto) {
     Nuvem: "Ninguém ataca à distância nesta rodada.",
     Recursos: "Ganhe 2 de ouro ou 2 de madeira.",
     Rapidez: "Peças ainda imóveis de uma casa podem andar até 3 passos.",
-    "Portal de Cidade": "Leve as tropas de uma casa à sua cidade ou forte.",
+    "Portal de Cidade": trono ? "Leve suas tropas a uma cidade ou forte seu ou de um aliado." : "Leve as tropas de uma casa à sua cidade ou forte.",
     "Apelo às Armas": trono ? "Operários viram infantaria e não coletam neste turno." : "Operários atacados lutam até o fim do Movimento.",
     Invisibilidade: trono ? "Evite uma baixa ou cure 1 ferimento de herói." : "Evite uma baixa da sua facção.",
     Polimorfo: "O alvo não ataca nesta rodada, mas mantém as habilidades.",
@@ -597,7 +601,7 @@ function resumoDaJogada(nome, texto) {
     Pilhagem: "Tome do inimigo até o custo da unidade perdida.",
     Sentinela: "Consulte em segredo a mão de um adversário.",
     Ciclone: "Nesta rodada, o alvo não ataca nem sofre baixas. Mantém as habilidades.",
-    "Mira Certeira": "Escolha a próxima baixa inimiga válida.",
+    "Mira Certeira": trono ? "Transfira a baixa escolhida pelo adversário para outra unidade válida." : "Escolha a próxima baixa inimiga válida.",
     "Gume Lunar": trono ? "Faça um ataque extra de força 2 por acerto nesta etapa." : "Role mais 1 dado por baixa causada.",
     "Frenesi Profano": "Ataque à distância com 2 dados por unidade. Sofra 1 baixa extra ao fim da etapa.",
     Possessão: "Elimine uma tropa inimiga e substitua por outra do mesmo tipo, se houver na reserva.",
@@ -1623,6 +1627,16 @@ TD.Interface = class Interface {
       this.resultadosMagias.push(entrada);
       this.filaDePontos = entrada.antes.then(() => pausa);
     });
+    estado.eventos.on("combate:pilhagem", ({ jogadorId, ganhos }) => {
+      if (estado.combateAutomatico) return;
+      const batalha = estado.batalhaAtual;
+      const fim = this.filaDePontos = this.filaDePontos
+        .then(() => this.animarPilhagem(batalha, jogadorId, ganhos)).catch(erro => console.error(erro));
+      this.pilhagemEmCurso = fim;
+      fim.then(() => {
+        if (this.pilhagemEmCurso === fim) this.pilhagemEmCurso = null;
+      });
+    });
     estado.eventos.on("combate:selo", defesa => apresentarJogada({ nome: defesa.nome || "Selo Funesto", defesa }));
     estado.eventos.on("combate:acao", acao => {
       const impacto = acao.magia && impactosDeMagia[acao.nome];
@@ -2302,6 +2316,43 @@ TD.Interface = class Interface {
     }
     this.el.avisoCartaJogada.textContent = autor + " usou " + nome + (anulada ? " e cancelou " + anulada : "");
     this.somDaPartida.magia(nome);
+  }
+
+  async animarPilhagem(batalha, jogadorId, ganhos) {
+    const { dialogo, conteudo } = this.combate;
+    if (!dialogo.open || batalha !== this.estado.batalhaAtual) return;
+    const painel = document.createElement("div");
+    painel.className = "carta-no-tabuleiro resultado-pilhagem";
+    painel.setAttribute("role", "status");
+    const jogador = this.estado.jogadores.find(j => j.id === jogadorId);
+    const recursos = ["ouro", "madeira"].map(tipo =>
+      `<svg data-saque="${tipo}" viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-${tipo}"/></svg>`.repeat(ganhos[tipo])
+    ).join("");
+    painel.innerHTML = `<strong>Pilhagem</strong>${recursos || "<span>Nenhum recurso obtido</span>"}`;
+    painel.prepend(TD.brasao(jogador.faccao));
+    painel.setAttribute("aria-label", `Pilhagem de ${this.nomeDoJogador(jogadorId)}. Ouro: ${ganhos.ouro}. Madeira: ${ganhos.madeira}.`);
+    if (painel.showPopover) painel.popover = "manual";
+    (painel.showPopover ? document.body : dialogo).append(painel);
+    try {
+      painel.showPopover?.();
+      if (!TD.animacoesReduzidas) {
+        painel.animate([{ opacity: 0, transform: "translate(-50%, -50%) scale(.85)" },
+          { opacity: 1, transform: "translate(-50%, -50%)" }], { duration: 210, easing: "ease-out" });
+      }
+      await new Promise(resolve => TD.relogio.agendar(resolve, 1350));
+      if (TD.animacoesReduzidas || !dialogo.open || batalha !== this.estado.batalhaAtual) return;
+      const brasao = conteudo.querySelector(`[data-lado-jogador="${jogadorId}"] h3 .brasao-unidade`);
+      const destino = brasao || new DOMRect(innerWidth / 2, -32, 0, 0);
+      const voos = Array.from(painel.querySelectorAll("[data-saque]"), (icone, i) => {
+        const arte = icone.outerHTML;
+        icone.style.visibility = "hidden";
+        return this.voarEfeito(icone, destino, arte, "pilhagem", 620, i * 110);
+      });
+      const saida = painel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" });
+      await Promise.allSettled([saida.finished, ...voos]);
+    } finally {
+      painel.remove();
+    }
   }
 
   async animarCartaJogada(jogada) {
@@ -3066,6 +3117,11 @@ TD.Interface = class Interface {
       const alturaAnterior = mapaAnterior?.querySelector(".vista-combate")?.offsetHeight;
       const expirados = this.efeitosEncerrados(batalha);
       conteudo.innerHTML = this.painelBatalha(batalha, curaAtiva);
+      if (this.pilhagemEmCurso) {
+        const controles = conteudo.querySelectorAll(".arena-batalha, .confronto-batalha, .batalha-acoes");
+        controles.forEach(el => { el.inert = true; });
+        this.pilhagemEmCurso.then(() => controles.forEach(el => { el.inert = false; }));
+      }
       if (this.defesaEmCurso) {
         const arena = conteudo.querySelector(".arena-batalha");
         if (arena) {
@@ -3113,7 +3169,8 @@ TD.Interface = class Interface {
       resultado.addEventListener("cancel", evento => evento.preventDefault());
       const revisao = conteudo.querySelector(".batalha-acoes") || conteudo.querySelector(".confronto-batalha");
       revisao.scrollIntoView({ block: "nearest", behavior: "instant" });
-      TD.relogio.agendar(() => {
+      TD.relogio.agendar(async () => {
+        if (this.pilhagemEmCurso) await this.pilhagemEmCurso;
         if (!resultado.isConnected || !dialogo.open || this.estado.batalhaAtual !== batalha) return;
         resultado.showModal();
         this.apresentarRecompensaDaBatalha(batalha, resultado);
@@ -3507,7 +3564,9 @@ TD.Interface = class Interface {
           : baixa
             ? `class="tropa-baixa" aria-pressed="false" role="button" tabindex="0" data-combate="baixa" data-id="${unidade.id}" aria-label="Remover ${nome}"`
           : `class="tropa-consulta" role="button" tabindex="0" aria-label="Consultar ${nome}" aria-controls="mini-cartao-batalha" aria-expanded="false"`;
-        const realce = batalha.escolhaHabilidade?.tropas?.[0] === unidade
+        const realce = batalha.baixaIndicada === unidade
+          ? `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#ff7863" stroke-width="1.4" pointer-events="none" aria-hidden="true"/>`
+          : batalha.escolhaHabilidade?.tropas?.[0] === unidade
           ? `<circle class="driade-atual" cx="${x}" cy="${y}" r="9" aria-hidden="true"/>` : "";
         const raizes = efeito === "Raízes Enredantes" ? `<path class="marca-raizes" transform="translate(${x} ${y})"
           pathLength="1" d="M0 8Q-10 4 -6 -4M-5 5Q2 0 7 1M1 8Q10 5 6 -6M5 4Q-1 1 -6 0" aria-hidden="true"/>` : "";
@@ -3652,7 +3711,9 @@ TD.Interface = class Interface {
       this.opcaoParaConsulta(batalha.cartas, this.jogadorHumano.id, this.cartaDeBatalhaAberta);
     const nomeAlvo = cartaSelecionada?.nome;
     const perfilCarta = perfilCartaCombate(cartaSelecionada);
-    const explicacao = cartaSelecionada?.natureza ? "2 entes por floresta não esgotada. Corpo a corpo · Força 2." :
+    const indicada = nomeAlvo === "Mira Certeira" && batalha.baixaIndicada;
+    const explicacao = indicada ? `Baixa indicada pelo adversário · ${this.estado.rotuloDaTropa(indicada)}. Escolha outra unidade para receber a baixa.` :
+      cartaSelecionada?.natureza ? "2 entes por floresta não esgotada. Corpo a corpo · Força 2." :
       cartaSelecionada?.sombra ? "Marque um inimigo. A cada rodada, 1 ou 2 causa uma baixa." : perfilCarta?.texto;
     const previaCura = perfilCarta?.tipo === "cura" && curaAtiva !== nomeAlvo;
     const alvosDaCarta = ["unidade", "cura", "faccao"].includes(perfilCarta?.tipo)
@@ -3823,7 +3884,7 @@ TD.Interface = class Interface {
       const dadosDoLado = `<div class="confronto-lado confronto-${posicao}" style="--cor-lado:${cor}">
         <div class="dados-batalha" role="group" aria-label="Dados de ${nome}" data-dados-batalha="${id}">${dados || ""}</div>
       </div>`;
-      const cartao = `<section class="lado-batalha lado-${posicao}${alvoDeCarta ? " lado-alvo-carta" : ""}" style="--cor-lado:${cor}">
+      const cartao = `<section class="lado-batalha lado-${posicao}${alvoDeCarta ? " lado-alvo-carta" : ""}" data-lado-jogador="${id}" style="--cor-lado:${cor}">
         <div class="conteudo-lado-batalha">
           <h3>${rotulo}</h3>
           ${id === 0 ? (criaturaAtiva ? `<div class="perfil-unidade-dados"${consultaRetrato(guardiao)}>
@@ -4752,7 +4813,7 @@ TD.Interface = class Interface {
     }
     if (carta.movimento) return this.prepararCaminharNoVento(carta, painel, usar, aviso);
     if (carta.antecipada) {
-      usar.textContent = nome === "Mira Certeira" ? "Escolher alvo" : "Avançar";
+      usar.textContent = nome === "Mira Certeira" && !this.estado.tronoGelado ? "Escolher alvo" : "Avançar";
       usar.disabled = false;
       const avancar = () => {
         this.cartaDeBatalhaAberta = null;
@@ -4963,7 +5024,7 @@ TD.Interface = class Interface {
     const atual = cartas.opcoes(id).find(carta => carta.nome === nome);
     if (atual) return atual;
     if (cartas.proximaCartaDeBaixa(id) === nome) {
-      const alvos = nome === "Mira Certeira" ? this.estado.batalhaAtual.ataques
+      const alvos = nome === "Mira Certeira" && !this.estado.tronoGelado ? this.estado.batalhaAtual.ataques
         .filter(a => a.jogadorId && !this.estado.saoAliados(id, a.jogadorId))
         .flatMap(a => this.estado.alvosDaBaixa(a.jogadorId)) : [];
       return { nome, alvos, antecipada: true };
@@ -8667,7 +8728,7 @@ TD.Interface = class Interface {
       document.getElementById("consulta-cartas").close();
       this.estado.limparSelecao();
       cartas.usarApeloDoTurno(jogador.id);
-    } else if (CARTAS_COM_JANELA_DE_ESCOLHA.has(nome)) {
+    } else if (CARTAS_COM_JANELA_DE_ESCOLHA.has(nome) || (nome === "Raiz da Ruína" && this.estado.tronoGelado)) {
       this.cartaConsultada = null;
       this.atualizarConsultaDeCarta();
       this.cartaDaFaseAberta = nome;
@@ -8825,6 +8886,13 @@ TD.Interface = class Interface {
     if (!nome || !botao) return;
     const id = this.jogadorHumano.id;
     const { cartasFase } = this.estado;
+    if (nome === "Raiz da Ruína") {
+      const alvoId = Number(botao.value);
+      if (!cartasFase.adversariosDaRuina(id).some(j => j.id === alvoId)) return;
+      this.fecharCartaDaFase();
+      this.iniciarEscolhaCartaNoMapa(nome, alvoId);
+      return;
+    }
     if (nome === "Sentinela") {
       const rival = Number(botao.value);
       const mao = cartasFase.usarSentinela(id, rival);
@@ -8864,6 +8932,9 @@ TD.Interface = class Interface {
           <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#ic-recurso-${recurso}"/></svg>
           <span>${rotulo}</span><strong>+2</strong>
         </button>`).join("");
+    } else if (nome === "Raiz da Ruína") {
+      escolhas = this.estado.cartasFase.adversariosDaRuina(jogadorId).map(j =>
+        `<button type="submit" class="opcao-carta-obra alvo-ruina" value="${j.id}">${TD.brasao(j.faccao).outerHTML}${this.nomeDoJogador(j.id)}</button>`).join("");
     } else if (nome === "Sentinela") {
       escolhas = this.estado.cartasFase.adversariosDaSentinela(jogadorId).map(j =>
         `<button type="submit" class="opcao-carta-obra" value="${j.id}">${this.nomeDoJogador(j.id)}</button>`).join("");
@@ -8874,7 +8945,8 @@ TD.Interface = class Interface {
     }
     titulo.textContent = nome;
     icone.innerHTML = iconeDaCarta(nome);
-    descricao.textContent = nome === "Recursos" ? "Escolha o recurso que deseja adicionar ao estoque." : efeitoDaCarta(nome);
+    descricao.textContent = nome === "Raiz da Ruína" ? "Escolha a raça inimiga que deseja imobilizar." :
+      nome === "Recursos" ? "Escolha o recurso que deseja adicionar ao estoque." : efeitoDaCarta(nome);
     conteudo.innerHTML = `<form class="acao-carta">
       ${escolhas ? `<div class="opcoes-carta-experiencia">${escolhas}</div>` : ""}
       <p class="erro-carta" data-erro-carta role="alert"></p>
@@ -8885,12 +8957,12 @@ TD.Interface = class Interface {
     if (!dialogo.open) dialogo.showModal();
   }
 
-  iniciarEscolhaCartaNoMapa(nome) {
+  iniciarEscolhaCartaNoMapa(nome, alvoId = null) {
     this.cancelarEstrutura();
     if (this.cartaConsultada) this.fecharConsultaDeCarta();
     document.getElementById("consulta-cartas").close();
     this.cartaConsultada = null;
-    this.escolhaCartaNoMapa = { nome, origem: null, destino: null, para: {} };
+    this.escolhaCartaNoMapa = { nome, alvoId, origem: null, destino: null, para: {} };
     if (nome === "Raiz da Ruína" && this.cartaAguardandoDecisao?.tipo === "ruina") {
       this.escolhaCartaNoMapa.ofertaRuina = true;
     }
@@ -8912,7 +8984,8 @@ TD.Interface = class Interface {
       instrucao = "Escolha um hexágono destacado.";
     } else if (escolha.nome === "Revigorar Floresta") {
       escolha.locais = cartas.florestasParaRevigorar(jogadorId);
-      instrucao = this.estado.reservasNaturais ? "Escolha uma floresta para adicionar 10 de madeira." : "Escolha uma floresta exausta para restaurar.";
+      instrucao = this.estado.reservasNaturais ? "Escolha uma floresta para adicionar 10 de madeira." :
+        this.estado.tronoGelado ? "Escolha uma floresta para reduzir a exaustão em um grau." : "Escolha uma floresta exausta para restaurar.";
     } else if (escolha.nome === "Raiz da Ruína") {
       if (escolha.ofertaRuina) {
         escolha.locais = [];
@@ -8920,8 +8993,8 @@ TD.Interface = class Interface {
         if (focar) document.getElementById("mini-ruina").focus({ preventScroll: true });
         return;
       }
-      escolha.locais = cartas.locaisParaRuina(jogadorId);
-      instrucao = this.estado.tronoGelado ? "Escolha um hexágono para impedir o movimento das peças inimigas." : "Escolha um hexágono para reduzir o alcance das peças inimigas.";
+      escolha.locais = cartas.locaisParaRuina(jogadorId, escolha.alvoId);
+      instrucao = this.estado.tronoGelado ? this.nomeDoJogador(escolha.alvoId) + " · Escolha um hexágono para bloquear o próximo movimento." : "Escolha um hexágono para reduzir o alcance das peças inimigas.";
     } else if (escolha.nome === "Apelo às Armas") {
       escolha.locais = [this.cartaAguardandoDecisao.territorioId];
       instrucao = "Clique no hexágono destacado para armar os operários.";
@@ -8988,7 +9061,7 @@ TD.Interface = class Interface {
     if (escolha.nome === "Rapidez") cartas.usarRapidez(jogadorId, id);
     else if (escolha.nome === "Revigorar Floresta") cartas.revigorarFloresta(jogadorId, id);
     else if (escolha.nome === "Raiz da Ruína") {
-      if (cartas.ruinaAntecipada) cartas.prepararRuina(jogadorId, id);
+      if (cartas.ruinaAntecipada) cartas.prepararRuina(jogadorId, id, escolha.alvoId);
       else cartas.decidirRuina(jogadorId, id);
     }
     else if (this.cartaAguardandoDecisao?.territorioId === id) cartas.decidirApelo(jogadorId, true);

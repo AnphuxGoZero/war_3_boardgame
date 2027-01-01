@@ -227,12 +227,12 @@ TD.CartasBatalha = class CartasBatalha {
     this.abrir("dados", tipo, () => {});
   }
 
-  abrir(tipo, alvo, continuar) {
+  abrir(tipo, alvo, continuar, autorDaBaixa = null) {
     if (tipo === "depois-dados") this.passesDeBaixa.clear();
     const { jogadores, indicePrimeiroJogador, batalhaAtual } = this.estado;
     const ordem = jogadores.slice(indicePrimeiroJogador).concat(jogadores.slice(0, indicePrimeiroJogador))
       .map(j => j.id).filter(id => batalhaAtual.ids.includes(id));
-    this.janela = { tipo, alvo, continuar, passes: 0, jogadas: [], ordem, vez: ordem[0] };
+    this.janela = { tipo, alvo, continuar, autorDaBaixa, passes: 0, jogadas: [], ordem, vez: ordem[0] };
     this._processar();
   }
 
@@ -245,7 +245,7 @@ TD.CartasBatalha = class CartasBatalha {
     const batalha = this.estado.batalhaAtual;
     if (!batalha.ataques.some(a => a.jogadorId === id && a.baixas > 0)) return;
     if (tipo !== "antes-baixa" && mao.includes("Mira Certeira")) return "Mira Certeira";
-    if (mao.includes("Pilhagem") && this.estado.jogadores.some(j => j.ehHumano &&
+    if (mao.includes("Pilhagem") && this.estado.jogadores.some(j => (this.estado.tronoGelado || j.ehHumano) &&
       batalha.ids.includes(j.id) && !this.estado.saoAliados(id, j.id))) return "Pilhagem";
   }
 
@@ -284,8 +284,8 @@ TD.CartasBatalha = class CartasBatalha {
         incluir("Tambores de Guerra", [null]);
         incluir("Rugido", [null]);
       }
-      incluir("Ciclone", [...inimigas, ...unidades.filter(u => jogo.saoAliados(u.jogadorId, jogadorId))]
-        .filter(u => !u.heroi && !this.emCiclone(u)));
+      const alvosCiclone = jogo.tronoGelado ? inimigas : [...inimigas, ...unidades.filter(u => jogo.saoAliados(u.jogadorId, jogadorId))];
+      incluir("Ciclone", alvosCiclone.filter(u => !u.heroi && !this.emCiclone(u)));
       incluir("Possessão", inimigas.filter(u => !u.heroi && !this.emCiclone(u) && !this.escudos.has(u.id)));
       if (jogo.tronoGelado) {
         const lados = [...new Set(inimigas.filter(u =>
@@ -337,9 +337,17 @@ TD.CartasBatalha = class CartasBatalha {
       if (jogo.tronoGelado && mao.includes("Invisibilidade")) incluir("Invisibilidade", this.alvosDeCura(unidades));
     }
     const passouBaixa = this.passesDeBaixa.has(jogadorId) || this.passesDeBaixa.has(this._chaveDaBaixa(jogadorId));
-    if (!passouBaixa && tipo === "baixa" && !jogo.saoAliados(alvo.jogadorId, jogadorId)) incluir("Pilhagem", [alvo]);
+    if (!passouBaixa && tipo === "baixa" && (!jogo.tronoGelado ||
+        (this.janela.autorDaBaixa === jogadorId && !this.janela.jogadas.includes("Pilhagem"))) &&
+        !jogo.saoAliados(alvo.jogadorId, jogadorId)) incluir("Pilhagem", [alvo]);
     if (!passouBaixa && tipo === "antes-baixa" && !jogo.saoAliados(alvo, jogadorId) && !jogo.batalhaAtual.baixaEscolhidaPorCarta) {
-      incluir("Mira Certeira", jogo.alvosDaBaixa(alvo));
+      if (!jogo.tronoGelado) incluir("Mira Certeira", jogo.alvosDaBaixa(alvo));
+      else if (this.janela.autorDaBaixa === jogadorId && !this.janela.jogadas.includes("Mira Certeira")) {
+        const original = jogo.batalhaAtual.baixaIndicada;
+        const fila = jogo.batalhaAtual.ataques.find(a => a.jogadorId === alvo)?.filaDeBaixas || [];
+        incluir("Mira Certeira", jogo.alvosDaBaixa(alvo).filter(u => u !== original &&
+          fila.filter(id => id === u.id).length < (u.heroi ? u.vida - u.ferimentos : 1)));
+      }
     }
     const h = proprias.find(u => u.heroi);
     if (h && !this.silenciadas.has(h.id) && !this.pendente) {
@@ -861,6 +869,7 @@ TD.CartasBatalha = class CartasBatalha {
       vencedor.recursos[recurso] += tomado;
       ganhos[recurso] = tomado;
     }
+    this.estado.eventos.emit("combate:pilhagem", { jogadorId, ganhos });
     return ganhos;
   }
 

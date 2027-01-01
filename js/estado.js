@@ -144,6 +144,25 @@ TD.Estado = class Estado {
 
   get jogadoresAtivos() { return this.jogadores.filter(j => !this.jogadoresEliminados.has(j.id)); }
 
+  prepararCriaturasOpcionais(herois) {
+    // O Portal e os quatro pares obrigatórios já são montados no construtor.
+    if (this.tabuleiro.mapa.portal) return;
+    if (this.elementos) {
+      if (herois) this.prepararGuardioes(true);
+      return;
+    }
+    const pilhas = TD.Combate.pilhasDeCriaturas();
+    if (this.dragoes) {
+      for (const dragao of [this.dragoes.filhote, this.dragoes.mae]) {
+        const pilha = pilhas[dragao.pontos];
+        const indice = pilha.findIndex(f => f.foto === dragao.foto && f.x === dragao.x && f.y === dragao.y);
+        if (indice < 0) throw new Error("Ficha de dragão ausente na pilha.");
+        pilha.splice(indice, 1);
+      }
+    }
+    this.criaturas = TD.Combate.sortearCriaturas(this.valoresDosObjetivos, pilhas);
+  }
+
   prepararGuardioes(herois) {
     const casas = Object.values(this.elementos.casas);
     const objetivos = herois ? {...this.valoresDosObjetivos} : {};
@@ -1598,15 +1617,22 @@ TD.Estado = class Estado {
       const total = adversarios.reduce((soma, a) => soma + a.baixas, 0);
       const acertos = adversarios.reduce((soma, a) => soma + a.acertos, 0);
       const receptores = ataques.filter(a => lado.includes(a.jogadorId));
-      for (const ataque of receptores) ataque.baixasSofridas = 0;
+      // Siga a ordem dos ataques ao distribuir baixas entre defensores aliados.
+      const autores = this.tronoGelado ? adversarios.flatMap(a => Array(a.baixas).fill(a.jogadorId)) : null;
+      for (const ataque of receptores) {
+        ataque.baixasSofridas = 0;
+        if (autores) ataque.autoresDasBaixas = [];
+      }
       if (receptores.length === 1) {
         receptores[0].baixasSofridas = total;
+        if (autores) receptores[0].autoresDasBaixas = autores;
       } else {
         const vagas = new Map(lado.map(id => [id, this.capacidadeDeBaixas(id)]));
         for (let restantes = total; restantes > 0;) {
           const aptos = receptores.filter(a => a.baixasSofridas < vagas.get(a.jogadorId));
           if (!aptos.length) break;
           for (const ataque of aptos.slice(0, restantes)) {
+            if (autores) ataque.autoresDasBaixas.push(autores[total - restantes]);
             ataque.baixasSofridas++;
             restantes--;
           }
@@ -1649,7 +1675,13 @@ TD.Estado = class Estado {
           continue;
         }
         const atribuidas = Math.min(Math.max(0, baixasSofridas - baixasEvitadas - invisibilidade), alvos);
-        batalha.baixas.set(jogadorId, this._protegerBaixas(jogadorId, atribuidas, ataques));
+        const total = this._protegerBaixas(jogadorId, atribuidas, ataques);
+        batalha.baixas.set(jogadorId, total);
+        if (ataque.autoresDasBaixas) {
+          // Custos de Frenesi e Força Berserker não pertencem a um oponente.
+          ataque.autoresDasBaixas = ataque.autoresDasBaixas.slice(0, total);
+          while (ataque.autoresDasBaixas.length < total) ataque.autoresDasBaixas.push(null);
+        }
       }
       batalha.vezDaBaixa = ataques.find(a => batalha.baixas.get(a.jogadorId) > 0)?.jogadorId ?? null;
       this._baixarUnidadesDoComputador();
@@ -1696,7 +1728,32 @@ TD.Estado = class Estado {
     return true;
   }
 
+  _retirarComPilhagem(unidade) {
+    const b = this.batalhaAtual;
+    const ataque = b.ataques.find(a => a.jogadorId === unidade.jogadorId);
+    const autores = !b.reacaoMagia && ataque?.autoresDasBaixas;
+    const autor = autores?.[0];
+    if (!b.baixaJaOferecida && autor && this.experiencia.get(autor)?.mao.includes("Mira Certeira")) {
+      b.baixaJaOferecida = true;
+      b.baixaIndicada = unidade;
+      b.cartas.abrir("antes-baixa", unidade.jogadorId, () => {
+        delete b.baixaIndicada;
+        this._aplicarBaixaHumana(b.baixaEscolhidaPorCarta || unidade);
+      }, autor);
+      return true;
+    }
+    if (autores) autores.shift();
+    this._removerBaixa(unidade);
+    if (!autor || unidade.heroi || unidade.invocador || !this.experiencia.get(autor)?.mao.includes("Pilhagem")) return false;
+    b.cartas.abrir("baixa", unidade, () => this._baixarUnidadesDoComputador(), autor);
+    return true;
+  }
+
   _aplicarBaixaHumana(unidade) {
+    if (this.tronoGelado) {
+      if (!this._retirarComPilhagem(unidade) && !this.batalhaAtual.esperaTauren) this._baixarUnidadesDoComputador();
+      return;
+    }
     const batalha = this.batalhaAtual;
     this._removerBaixa(unidade);
     if (unidade.heroi || unidade.invocador) this._baixarUnidadesDoComputador();
@@ -1707,7 +1764,7 @@ TD.Estado = class Estado {
     const batalha = this.batalhaAtual;
     if (batalha.esperaTauren) return;
     while (batalha.vezDaBaixa !== null) {
-      const podeEscolherBaixa = batalha.ids.some(id => !this.saoAliados(id, batalha.vezDaBaixa) &&
+      const podeEscolherBaixa = !this.tronoGelado && batalha.ids.some(id => !this.saoAliados(id, batalha.vezDaBaixa) &&
         this.experiencia.get(id)?.mao.includes("Mira Certeira"));
       if (!batalha.baixaJaOferecida && podeEscolherBaixa) {
         batalha.baixaJaOferecida = true;
@@ -1730,7 +1787,10 @@ TD.Estado = class Estado {
         return;
       }
       const unidades = this.alvosDaBaixa(batalha.vezDaBaixa);
-      this._removerBaixa(unidades.find(u => u.territorioId !== batalha.campoId) || unidades[0]);
+      const alvo = unidades.find(u => u.territorioId !== batalha.campoId) || unidades[0];
+      if (this.tronoGelado) {
+        if (this._retirarComPilhagem(alvo)) return;
+      } else this._removerBaixa(alvo);
       if (batalha.esperaTauren) return;
     }
     if (batalha.vezDaBaixa !== null) return;
@@ -1804,7 +1864,8 @@ TD.Estado = class Estado {
     batalha.causaDoEncerramento = causa;
     batalha.cartas.janela = null;
     for (const [id, { unidade, jogadorId }] of batalha.cartas.devoradas) {
-      if (batalha.vencedorId === null || this.saoAliados(batalha.vencedorId, jogadorId)) this._registrarBaixaDaBatalha(unidade);
+      const venceu = batalha.vencedorId === null ? !this.tronoGelado : this.saoAliados(batalha.vencedorId, jogadorId);
+      if (venceu) this._registrarBaixaDaBatalha(unidade);
       else batalha.cartas.devoradas.delete(id);
     }
     batalha.temporarias = [];

@@ -101,7 +101,9 @@ TD.CartasFase = class CartasFase {
     if (!this.florestasParaRevigorar(jogadorId).includes(id)) return false;
     const reservas = this.estado.reservasNaturais;
     if (reservas) reservas.set(id, reservas.get(id) + 10);
-    this.estado.exaustaoPorTerritorio.delete(id);
+    const exaustao = this.estado.exaustaoPorTerritorio;
+    if (!reservas && this.estado.tronoGelado && exaustao.get(id) === "total") exaustao.set(id, "parcial");
+    else exaustao.delete(id);
     this._jogar(jogadorId, "Revigorar Floresta", id);
     this.estado.eventos.emit("recolha:mudou");
     return true;
@@ -175,13 +177,21 @@ TD.CartasFase = class CartasFase {
   }
 
   get ruinaAntecipada() {
+    if (this.estado.tronoGelado) return true;
     const humanos = this.estado.jogadores.filter(j => j.ehHumano);
     return humanos.length > 1 && humanos.some(j => j.faccao === "mortos-vivos");
   }
 
-  prepararRuina(jogadorId, id) {
-    if (!this.ruinaAntecipada || !this.locaisParaRuina(jogadorId).includes(id)) return false;
+  adversariosDaRuina(jogadorId) {
+    return this.estado.jogadoresAtivos.filter(j => !this.estado.saoAliados(jogadorId, j.id) &&
+      this.locaisParaRuina(jogadorId, j.id).length);
+  }
+
+  prepararRuina(jogadorId, id, alvoId) {
+    if (this.estado.tronoGelado && !this.adversariosDaRuina(jogadorId).some(j => j.id === alvoId)) return false;
+    if (!this.ruinaAntecipada || !this.locaisParaRuina(jogadorId, alvoId).includes(id)) return false;
     for (const peca of this.estado.pecasEmJogo) {
+      if (this.estado.tronoGelado && (peca.jogadorId !== alvoId || this.raizesPreparadas.has(peca))) continue;
       if (peca.territorioId === id && !this.estado.saoAliados(jogadorId, peca.jogadorId)) {
         this.raizesPreparadas.set(peca, (this.raizesPreparadas.get(peca) || 0) + 1);
       }
@@ -190,14 +200,15 @@ TD.CartasFase = class CartasFase {
     return true;
   }
 
-  locaisParaRuina(jogadorId) {
+  locaisParaRuina(jogadorId, alvoId) {
     if (this.ruinaAntecipada) {
       const jogo = this.estado;
       if (jogo.fase === "fim" || jogo.combateEmResolucao || jogo.recolhaEmAndamento ||
           jogo.ganhosDaColetaAutomatica || this.pendente || jogo.jogadorAtual.id !== jogadorId ||
           jogo.jogadorAtual.faccao !== "mortos-vivos" || !this._tem(jogadorId, "Raiz da Ruína")) return [];
       return [...new Set(jogo.pecasEmJogo.filter(p => !jogo.saoAliados(jogadorId, p.jogadorId) &&
-        (!jogo.tronoGelado || !this.raizesPreparadas.has(p))).map(p => p.territorioId))];
+        (!jogo.tronoGelado || ((alvoId == null || p.jogadorId === alvoId) &&
+          !jogo.jogadoresEliminados.has(p.jogadorId) && !this.raizesPreparadas.has(p)))).map(p => p.territorioId))];
     }
     const jogo = this.estado;
     if (jogo.fase !== "movimento" || jogo.saoAliados(jogo.jogadorAtual.id, jogadorId) || jogo.combateEmResolucao ||
@@ -207,8 +218,19 @@ TD.CartasFase = class CartasFase {
   }
 
   oferecerRuina() {
-    if (this.ruinaAntecipada) return Promise.resolve();
     const jogo = this.estado;
+    if (this.ruinaAntecipada) {
+      const autor = jogo.jogadorAtual;
+      if (jogo.tronoGelado && !autor.ehHumano && jogo.fase === "movimento") {
+        const tropas = jogo.unidadesDeCombate;
+        const opcoes = this.adversariosDaRuina(autor.id).flatMap(j =>
+          this.locaisParaRuina(autor.id, j.id).map(id => ({ id, alvoId: j.id,
+            total: tropas.filter(u => u.jogadorId === j.id && u.territorioId === id && !this.raizesPreparadas.has(u)).length })));
+        const melhor = opcoes.sort((a, b) => b.total - a.total)[0];
+        if (melhor?.total) this.prepararRuina(autor.id, melhor.id, melhor.alvoId);
+      }
+      return Promise.resolve();
+    }
     const defensor = jogo.jogadoresAtivos.find(j => this.locaisParaRuina(j.id).length);
     if (!defensor) return Promise.resolve();
     const locais = this.locaisParaRuina(defensor.id);
@@ -244,8 +266,9 @@ TD.CartasFase = class CartasFase {
   }
 
   _usarRuina(jogadorId, id) {
-    for (const peca of this.estado.pecasEmJogo) {
-      if (peca.jogadorId === this.estado.jogadorAtual.id && peca.territorioId === id) {
+    const jogo = this.estado;
+    for (const peca of jogo.pecasEmJogo) {
+      if (peca.territorioId === id && peca.jogadorId === jogo.jogadorAtual.id) {
         this.enraizadas.set(peca, (this.enraizadas.get(peca) || 0) + 1);
       }
     }
@@ -392,9 +415,15 @@ TD.CartasFase = class CartasFase {
   _rotasDePortal(jogadorId) {
     const jogo = this.estado;
     if (!this._tem(jogadorId, "Portal de Cidade")) return [];
-    const jogador = jogo.jogadores.find(j => j.id === jogadorId);
-    const cidade = [...jogo.tabuleiro.cidades.values()].find(c => c.faccao === jogador.faccao);
-    const locais = new Set([cidade.territorio, ...jogo.fortesDoJogador(jogadorId).filter(f => !jogo.obraEmAndamento(f)).map(f => f.territorioId)]);
+    const locais = new Set();
+    for (const j of jogo.jogadoresAtivos) {
+      if (j.id !== jogadorId && !(jogo.tronoGelado && jogo.saoAliados(jogadorId, j.id))) continue;
+      const cidade = jogo._cidadeDoJogador(j);
+      if (cidade) locais.add(cidade.territorio);
+      for (const forte of jogo.fortesDoJogador(j.id)) {
+        if (!jogo.obraEmAndamento(forte)) locais.add(forte.territorioId);
+      }
+    }
     const origens = new Set(jogo.unidadesDeCombate.filter(u => u.jogadorId === jogadorId &&
       !jogo.cidadesComSaidaBloqueada.has(u.territorioId)).map(u => u.territorioId));
     return [...origens].flatMap(origem => [...locais].filter(destino => destino !== origem).map(destino =>

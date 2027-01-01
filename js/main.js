@@ -105,12 +105,7 @@
   if (!mapa.bosque && !batalha && !partidaSalva && ["1", "ocultas"].includes(coleta)) estado.iniciarReservasNaturais(coleta === "ocultas");
   estado.raciais = !batalha && parametros.get("raciais") === "1";
   if (!batalha && !partidaSalva && (parametros.get("criaturas") === "1" || parametros.get("herois") === "1")) {
-    const pilhas = TD.Combate.pilhasDeCriaturas();
-    if (estado.dragoes) {
-      for (const nivel of [1, 2]) pilhas[nivel] = pilhas[nivel].filter(f => f.tipo !== "voadora");
-    }
-    if (estado.elementos) estado.prepararGuardioes(parametros.get("herois") === "1");
-    else if (!mapa.portal) estado.criaturas = TD.Combate.sortearCriaturas(estado.valoresDosObjetivos, pilhas);
+    estado.prepararCriaturasOpcionais(parametros.get("herois") === "1");
   }
   let artesSalvas;
   if (partidaSalva) {
